@@ -902,6 +902,37 @@ def decode_s8k_unfwht(raw_bytes: bytes, rows: int, cols: int) -> np.ndarray:
     return w.reshape(rows, cols).astype(np.float32)
 
 
+def _decode_e8p12_sb_to_f32(raw_bytes: bytes, rows: int, cols: int) -> np.ndarray:
+    """Exact pure-NumPy decoder for Strata code 11 (E8P12, 70 B / 256 weights) -> float32 [rows, cols]."""
+    from .e8p_hip import build_e8p12_codebook_u8
+    cb_u8, par_u8 = build_e8p12_codebook_u8()  # [256, 8] uint8 odd mags, [256] uint8 parity
+    cb = cb_u8.cpu().numpy().astype(np.int32)
+    par = par_u8.cpu().numpy().astype(np.int32)
+    n_sb = cols // 256
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8).reshape(rows, n_sb, 70)
+    d = np.ascontiguousarray(arr[..., :2]).view(np.float16).reshape(rows, n_sb, 1).astype(np.float32)
+    sub = arr[..., 2:6].astype(np.float32) * np.float32(1.0 / 255.0)
+    eff = (d * sub).reshape(rows, n_sb, 4, 1, 1)  # [rows, n_sb, 4 grp, 1, 1]
+    pl = arr[..., 6:].reshape(rows, n_sb, 32, 2)
+    idx = pl[..., 0].astype(np.int32)
+    flags = pl[..., 1].astype(np.int32)
+    sg7 = flags & 0x7F
+    odd_shift = (flags >> 7) & 1  # 0 => +1, 1 => -1
+    # Compute bit7 = parity(sg7) ^ par[idx]
+    pop = np.zeros_like(sg7)
+    for b in range(7):
+        pop ^= (sg7 >> b) & 1
+    bit7 = pop ^ par[idx]
+    sg = sg7 | (bit7 << 7)
+    signs = np.empty((*sg.shape, 8), dtype=np.int32)
+    for b in range(8):
+        signs[..., b] = np.where((sg >> b) & 1, -1, 1)
+    mags = cb[idx]  # [rows, n_sb, 32, 8]
+    q = (mags * 2) * signs + np.where(odd_shift[..., None] != 0, -1, 1)
+    q = q.reshape(rows, n_sb, 4, 8, 8).astype(np.float32) * eff
+    return q.reshape(rows, cols).astype(np.float32)
+
+
 def export_from_strata(
     strata_path: Path,
     out_dir: Path,
@@ -1130,10 +1161,76 @@ def export_from_strata(
                     writer.add_tensor(f"blk.{il}.ffn_up_exps.weight", (2048, 512, n_experts), u_gt, u_arr)
                     writer.add_tensor(f"blk.{il}.ffn_down_exps.weight", (512, 2048, n_experts), d_gt, d_arr)
                 else:
-                    raise RuntimeError(
-                        f"Layer {il} has mixed expert codes gu={sorted(gu_codes)} dn={sorted(dn_codes)}; "
-                        "per-expert mixed GGUF export is not yet supported for this layout."
-                    )
+                    all_codes = gu_codes | dn_codes
+                    if len(all_codes) != 2 or not all_codes.issubset(STRATA_SB_BYTES.keys()):
+                        raise RuntimeError(
+                            f"Layer {il} has unsupported mixed expert codes gu={sorted(gu_codes)} dn={sorted(dn_codes)}"
+                        )
+                    hot_code = max(all_codes)
+                    cold_code = min(all_codes)
+                    g_blobs: Dict[int, bytes] = {}
+                    u_blobs: Dict[int, bytes] = {}
+                    d_blobs: Dict[int, bytes] = {}
+                    b_hh: List[int] = []
+                    b_hc: List[int] = []
+                    b_cc: List[int] = []
+                    upgraded = 0
+                    for e in layer_entries:
+                        eid, gc, dc, _cl, _fl, boff, _bb, dnoff, _a0, _a1 = e
+                        g_row_b = 512 * (2048 // 256) * STRATA_SB_BYTES[gc]
+                        d_row_b = 2048 * (512 // 256) * STRATA_SB_BYTES[dc]
+                        sf.seek(s4_off + boff + 1024)
+                        gu_raw = sf.read(2 * g_row_b)
+                        g_raw = gu_raw[:g_row_b]
+                        u_raw = gu_raw[g_row_b:]
+                        sf.seek(s4_off + boff + dnoff)
+                        d_raw = sf.read(d_row_b)
+                        if gc == cold_code and dc == hot_code:
+                            # Rare (cold, hot) expert: upgrade gate/up from cold_code -> hot_code
+                            if cold_code != 11 or hot_code not in (12, 13):
+                                raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il} e{eid}")
+                            k_bits = 5 if hot_code == 12 else 6
+                            g_f = _decode_e8p12_sb_to_f32(g_raw, 512, 2048)
+                            u_f = _decode_e8p12_sb_to_f32(u_raw, 512, 2048)
+                            g_pk, _ = pack_odce8_qtip_gguf(g_f, k_bits=k_bits, cd_sweeps=0)
+                            u_pk, _ = pack_odce8_qtip_gguf(u_f, k_bits=k_bits, cd_sweeps=0)
+                            g_raw = g_pk.tobytes()
+                            u_raw = u_pk.tobytes()
+                            gc = hot_code
+                            upgraded += 1
+                        g_blobs[eid] = g_raw
+                        u_blobs[eid] = u_raw
+                        d_blobs[eid] = d_raw
+                        if gc == hot_code and dc == hot_code:
+                            b_hh.append(eid)
+                        elif gc == hot_code and dc == cold_code:
+                            b_hc.append(eid)
+                        else:
+                            b_cc.append(eid)
+                    b_hh.sort(); b_hc.sort(); b_cc.sort()
+                    if upgraded:
+                        print(f"  [mix] L{il}: upgraded {upgraded} rare ({cold_code},{hot_code}) experts -> ({hot_code},{hot_code})", flush=True)
+                    perm = b_hh + b_hc + b_cc
+                    writer.add_tensor(f"blk.{il}.ffn_gate_inp.weight", (2048, n_experts), GGML_TYPE_F32, router[perm].astype(np.float32))
+
+                    def _emit_split(gnm: str, in_d: int, out_d: int, blobs: Dict[int, bytes], hot_ids: List[int], cold_ids: List[int]) -> None:
+                        if not cold_ids:
+                            arr, gt = repack_strata_tier2_to_gguf(b"".join(blobs[i] for i in hot_ids), hot_code)
+                            writer.add_tensor(f"blk.{il}.{gnm}.weight", (in_d, out_d, len(hot_ids)), gt, arr)
+                        elif not hot_ids:
+                            arr, gt = repack_strata_tier2_to_gguf(b"".join(blobs[i] for i in cold_ids), cold_code)
+                            writer.add_tensor(f"blk.{il}.{gnm}.weight", (in_d, out_d, len(cold_ids)), gt, arr)
+                        else:
+                            ah, gth = repack_strata_tier2_to_gguf(b"".join(blobs[i] for i in hot_ids), hot_code)
+                            ac, gtc = repack_strata_tier2_to_gguf(b"".join(blobs[i] for i in cold_ids), cold_code)
+                            writer.add_tensor(f"blk.{il}.{gnm}.weight", (in_d, out_d, len(hot_ids)), gth, ah)
+                            writer.add_tensor(f"blk.{il}.{gnm}.weight_2b", (in_d, out_d, len(cold_ids)), gtc, ac)
+
+                    hot_gu = b_hh + b_hc
+                    cold_gu = b_cc
+                    _emit_split("ffn_gate_exps", 2048, 512, g_blobs, hot_gu, cold_gu)
+                    _emit_split("ffn_up_exps", 2048, 512, u_blobs, hot_gu, cold_gu)
+                    _emit_split("ffn_down_exps", 512, 2048, d_blobs, b_hh, b_hc + b_cc)
 
                 if (il + 1) % 10 == 0:
                     print(f"  layer {il+1}/{n_layers} done ({time.perf_counter()-t0:.1f}s, RAM={_ram_gb_str()} GB)", flush=True)
