@@ -26,15 +26,24 @@ Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-gene
 
 ## Reference Benchmarks (`Qwen4-35B-A3B`)
 
-| Variant | Total Size (GiB) | Layout | 1× RX 9070 XT `MTP(2)` Dec |
-| --- | ---: | --- | ---: |
-| **`OQ2_3_Compact`** | `22.32` | Mixed 2-bit/3-bit experts (`~12.6 GiB` active GPU footprint) | **`99.93 t/s`** (`16/16`, `0` loops) |
-| **`OQ3_UltraSmall`** | `21.87` | 3-bit experts + `ODCE8_3B_128` compressed CPU Engram | `70.56 t/s` (`16/16`, `0` loops) |
-| **`OQ3_Light`** | `24.68` | 3-bit experts + compact INT4-class dense/dict | `63.08 t/s` (`16/16`, `0` loops) |
-| **`OQ3_Balanced`** | `25.15` | 3-bit experts + balanced dense | `74.38 t/s` (`16/16`, `0` loops) |
-| **`OQ3_HQ`** | `33.87` | 3-bit experts + `Q8_0` dense (`-ctk/-ctv q8_0`) | `81.16 t/s` (`16/16`, `0` loops) |
+Benchmarked on **1× 16 GB AMD Radeon RX 9070 XT (`gfx1201`)** vs **2× RX 9070 XT Unsloth `UD-Q4_K_M` (`-sm layer`)**.
+- **WikiText-2 PPL:** `llama-perplexity`, `-c 512 --chunks 60` (`30,720` tokens)
+- **GSM8K (`50q`) & 16-Prompt:** greedy `temp=0.0`, `enable_thinking=False` (`MTP(2)` enabled for OctaQuanta)
 
-*(Baseline: 2× RX 9070 XT Unsloth `UD-Q4_K_M` scored `16/16` at `62.29–74.19 t/s`.)*
+| Variant | Total Size (GiB) | WT2 PPL | `ΔPPL` vs Q4 | `GSM8K (50q)` | 16-Prompt | `MTP(2)` Dec |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| *Unsloth `UD-Q4_K_M` (2 GPUs)* | `32.77` | `7.1628 ± 0.1558` | `0.00` (`0.0%`) | `47/50` (`94.0%`) | `16/16` (`0`) | `62.29–74.19 t/s` *(no MTP)* |
+| **`OQ3_HQ`** (`-ctk/-ctv q8_0`) | `33.87` | **`7.5018 ± 0.1653`** | **`+0.34` (`+4.7%`)** | `46/50` (`92.0%`) | `16/16` (`0`) | **`81.16 t/s`** |
+| **`OQ3_Balanced`** | `25.15` | `7.5597 ± 0.1668` | `+0.40` (`+5.5%`) | `47/50` (`94.0%`) | `16/16` (`0`) | `74.38 t/s` |
+| **`OQ3_UltraSmall`** | **`21.87`** | `7.5750 ± 0.1673` | `+0.41` (`+5.8%`) | **`49/50` (`98.0%`)** | `16/16` (`0`) | `70.56 t/s` |
+| **`OQ3_Light`** | `24.68` | `7.8506 ± 0.1746` | `+0.69` (`+9.6%`) | `48/50` (`96.0%`) | `16/16` (`0`) | `63.08 t/s` |
+| **`OQ2_3_Compact`** | `22.32` | `8.0946 ± 0.1797` | `+0.93` (`+13.0%`) | `45/50` (`90.0%`) | `16/16` (`0`) | **`99.93 t/s`** |
+
+### Notes & Recommendations
+
+- **INT8 dictionary advantage:** Keeping the embedding / `lm_head` dictionary in `INT8` (`OQ3_UltraSmall` `7.5750` PPL, `OQ3_Balanced` `7.5597` PPL) saves **`~0.28–0.30` PPL** over the `INT4` dictionary in `OQ3_Light` (`7.8506` PPL).
+- **Variant selection:** **`OQ3_HQ`** for best quality (`+4.7%` PPL vs `UD-Q4_K_M`, `92.9 t/s` GSM8K); **`OQ3_UltraSmall`** for best disk-size-to-quality ratio (`21.87 GiB`, `49/50` = `98.0%` GSM8K); **`OQ3_Balanced`** for balanced 3-bit quality/speed; **`OQ2_3_Compact`** for lowest active VRAM (`12.45 GB`) and highest single-GPU headroom (`99.93 t/s` MTP(2) peak).
+- **Thinking mode (`<think>`):** Quick smoke-verified on `OQ2_3_Compact` (`llama-server`, `enable_thinking=True`, `temp=0.0`, `max_tokens=1024`) — cleanly generated reasoning (`562` completion tokens, `finish_reason=stop`, `80.5 t/s`, `324/474` MTP(2) draft acceptance) and answered `$0.05` on the bat-and-ball test. Quantization calibration and primary benchmarks were run in non-thinking mode; long multi-thousand-token `<think>` chains are still lightly tested.
 
 ## Installation
 
