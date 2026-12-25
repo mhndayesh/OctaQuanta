@@ -289,9 +289,16 @@ def test_rht_and_e8_roundtrip() -> None:
         assert qtip_cos[2.0] > cos_e12, f"QTIP-2.0 ({qtip_cos[2.0]:.5f}) <= E8P12 ({cos_e12:.5f})"
         assert qtip_cos[2.5] > 0.978, f"QTIP-2.5 ({qtip_cos[2.5]:.5f}) too low"
         assert qtip_cos[3.0] > cos_o3_t, f"QTIP-3.0 ({qtip_cos[3.0]:.5f}) <= ODCE8_3B ({cos_o3_t:.5f})"
+        # Regression: CPU packing before CUDA packing must never poison GPU device LUT/codebook caches
+        pack_qtip_opt_hip(Wg[:64, :256].cpu(), None, None, bits=2.5, group_size=64, cd_sweeps=0, use_gptq=False)
+        _, pk_iso, _ = pack_qtip_opt_hip(Wg[:64, :256], None, None, bits=2.5, group_size=64, cd_sweeps=0, use_gptq=False)
+        _ = pk_iso.cpu()
+        pack_e8p12_2bit_opt_hip(Wg[:64, :256].cpu(), torch.eye(256), torch.eye(256), group_size=64, cd_sweeps=0)
+        _, pke_iso, _ = pack_e8p12_2bit_opt_hip(Wg[:64, :256], Hg[:256, :256], Hg[:256, :256], group_size=64, cd_sweeps=0)
+        _ = pke_iso.cpu()
         print(
             f"  PASS: T-009 QTIP (2.0={qtip_cos[2.0]:.5f} > E8P12 {cos_e12:.5f} | "
-            f"2.5={qtip_cos[2.5]:.5f} | 3.0={qtip_cos[3.0]:.5f} > ODCE8_3B {cos_o3_t:.5f})"
+            f"2.5={qtip_cos[2.5]:.5f} | 3.0={qtip_cos[3.0]:.5f} > ODCE8_3B {cos_o3_t:.5f} | cpu->cuda cache iso)"
         )
 
         # Verify T-010 TieredEmbeddingTable (INT8 hot + INT4-g64 cold, prefix & permuted)

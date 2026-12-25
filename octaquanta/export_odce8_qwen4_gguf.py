@@ -125,9 +125,16 @@ def pack_odce8_qtip_gguf(
     w = torch.as_tensor(w_f32_2d, dtype=torch.float32)
     M, N = w.shape
     assert N % 256 == 0, f"QTIP requires N % 256 == 0, got {N}"
-    H = H_rot if H_rot is not None else torch.eye(N, device=w.device, dtype=torch.float32)
-    U = torch.linalg.cholesky(H).t().contiguous()
-    _, pk, inv_eff = pack_qtip_opt_hip(w, U, H, bits=bits, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8")
+    if H_rot is None:
+        _, pk, inv_eff = pack_qtip_opt_hip(
+            w, None, None, bits=bits, group_size=64, cd_sweeps=0, scale_format="strata_u8", use_gptq=False
+        )
+    else:
+        H = H_rot.to(device=w.device, dtype=torch.float32)
+        U = torch.linalg.cholesky(H).t().contiguous()
+        _, pk, inv_eff = pack_qtip_opt_hip(
+            w, U, H, bits=bits, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", use_gptq=True
+        )
     _, sc_i8_d, sc_i8 = build_qtip_gauss_lut_i8()
     _, d_f16, u8 = quantize_qtip_strata_subscales_f32(inv_eff, sc_i8)
     pk_np = pk.detach().cpu().numpy().reshape(M, N // 256, pb)
@@ -640,8 +647,65 @@ def add_dense_proj(
         writer.add_tensor(f"{gguf_name}.weight", (in_dim, out_dim), GGML_TYPE_Q8_0, pack_q8_0(w))
 
 
-def copy_blk40_mtp_tensors(writer: StreamingGGUFWriter, src_gguf: Path) -> int:
-    """Stream-copy all blk.40.* (native Qwen4 MTP/NextN head) tensors verbatim from src_gguf."""
+def _build_rht_matrix_from_signs(signs_i8: np.ndarray, device: torch.device) -> torch.Tensor:
+    """Build exact orthogonal RHT matrix Q = H @ diag(signs) matching odc_e8_runtime.make_rht_matrix."""
+    dim = int(signs_i8.shape[0])
+    assert dim > 0 and (dim & (dim - 1)) == 0, f"Expected power-of-2 dim for RHT matrix, got {dim}"
+    H = torch.tensor([[1.0]], dtype=torch.float32, device=device)
+    while H.shape[0] < dim:
+        H = torch.cat([torch.cat([H, H], dim=1), torch.cat([H, -H], dim=1)], dim=0)
+    H = H / float(np.sqrt(dim))
+    s = torch.as_tensor(signs_i8, dtype=torch.float32, device=device)
+    return (H * s.unsqueeze(0)).contiguous()
+
+
+def dequant_q5_k(raw_bytes: bytes, n_elems: int) -> np.ndarray:
+    """Exact NumPy dequantizer for GGML block_q5_K (176 B / 256 weights)."""
+    assert n_elems % 256 == 0
+    nb = n_elems // 256
+    assert len(raw_bytes) == nb * 176, f"Expected {nb * 176} bytes for Q5_K, got {len(raw_bytes)}"
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8).reshape(nb, 176)
+    d = np.ascontiguousarray(arr[:, 0:2]).view(np.float16).reshape(nb, 1).astype(np.float32)
+    dmin = np.ascontiguousarray(arr[:, 2:4]).view(np.float16).reshape(nb, 1).astype(np.float32)
+    sc = arr[:, 4:16]  # [nb, 12]
+    qh = arr[:, 16:48]  # [nb, 32]
+    qs = arr[:, 48:176].reshape(nb, 4, 32)  # [nb, 4 chunks of 64, 32 bytes]
+
+    # Decode 8 (scale, min) pairs per block (exact ggml get_scale_min_k4)
+    scales = np.empty((nb, 8), dtype=np.float32)
+    mins = np.empty((nb, 8), dtype=np.float32)
+    for j in range(4):
+        scales[:, j] = (sc[:, j] & 63).astype(np.float32)
+        mins[:, j] = (sc[:, j + 4] & 63).astype(np.float32)
+    for j in range(4, 8):
+        scales[:, j] = ((sc[:, j + 4] & 0x0F) | ((sc[:, j - 4] >> 6) << 4)).astype(np.float32)
+        mins[:, j] = ((sc[:, j + 4] >> 4) | ((sc[:, j] >> 6) << 4)).astype(np.float32)
+
+    out = np.empty((nb, 256), dtype=np.float32)
+    for g in range(4):
+        d1 = d * scales[:, 2 * g : 2 * g + 1]
+        m1 = dmin * mins[:, 2 * g : 2 * g + 1]
+        d2 = d * scales[:, 2 * g + 1 : 2 * g + 2]
+        m2 = dmin * mins[:, 2 * g + 1 : 2 * g + 2]
+        lo4 = (qs[:, g, :] & 0x0F).astype(np.float32)
+        hi4 = (qs[:, g, :] >> 4).astype(np.float32)
+        b_lo = ((qh >> (2 * g)) & 1).astype(np.float32) * 16.0
+        b_hi = ((qh >> (2 * g + 1)) & 1).astype(np.float32) * 16.0
+        out[:, g * 64 : g * 64 + 32] = d1 * (lo4 + b_lo) - m1
+        out[:, g * 64 + 32 : g * 64 + 64] = d2 * (hi4 + b_hi) - m2
+    return out.reshape(-1)
+
+
+def copy_blk40_mtp_tensors(
+    writer: StreamingGGUFWriter,
+    src_gguf: Path,
+    mtp_codec: str = "copy",
+    rht_signs: Optional[Dict[int, np.ndarray]] = None,
+) -> int:
+    """Stream-copy all blk.40.* (native Qwen4 MTP/NextN head) tensors from src_gguf.
+    When mtp_codec in ('qtip25', 'e8p12'), quantizes the 3 giant Q5_K MoE expert tensors
+    (553.65 MB -> ~270 MB / ~220 MB) into rotated ODCE8 Tier 2 format matching rht_signs.
+    """
     def _skip_val(f, t: int) -> None:
         sz = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
         if t in sz:
@@ -658,6 +722,14 @@ def copy_blk40_mtp_tensors(writer: StreamingGGUFWriter, src_gguf: Path) -> int:
                     _skip_val(f, et)
 
     fsize = src_gguf.stat().st_size
+    moe_names = {"blk.40.ffn_gate_exps.weight", "blk.40.ffn_up_exps.weight", "blk.40.ffn_down_exps.weight"}
+    rht_mats: Dict[int, torch.Tensor] = {}
+    pack_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if mtp_codec != "copy":
+        assert rht_signs and 2048 in rht_signs and 512 in rht_signs, "rht_signs[2048, 512] required for MTP quantization"
+        rht_mats[2048] = _build_rht_matrix_from_signs(rht_signs[2048], pack_dev)
+        rht_mats[512] = _build_rht_matrix_from_signs(rht_signs[512], pack_dev)
+
     with open(src_gguf, "rb") as f:
         magic, ver, nt, nkv = struct.unpack("<4sIQQ", f.read(24))
         assert magic == b"GGUF" and ver == 3
@@ -676,6 +748,8 @@ def copy_blk40_mtp_tensors(writer: StreamingGGUFWriter, src_gguf: Path) -> int:
         infos_sorted = sorted(infos, key=lambda x: x[3])
         added = 0
         total_bytes = 0
+        orig_moe_bytes = 0
+        new_moe_bytes = 0
         for i, (name, dims, gtype, off) in enumerate(infos_sorted):
             if not name.startswith("blk.40."):
                 continue
@@ -684,10 +758,79 @@ def copy_blk40_mtp_tensors(writer: StreamingGGUFWriter, src_gguf: Path) -> int:
             f.seek(data_start + off)
             raw = f.read(nbytes)
             assert len(raw) == nbytes
-            writer.add_tensor(name, dims, gtype, raw)
-            added += 1
-            total_bytes += nbytes
-    print(f"  [mtp] copied {added} blk.40.* tensors ({total_bytes / 1e6:.2f} MB) verbatim from {src_gguf.name}")
+            if mtp_codec != "copy" and name in moe_names and gtype == 13 and len(dims) == 3:
+                in_d, out_d, n_exp = int(dims[0]), int(dims[1]), int(dims[2])
+                assert in_d % 256 == 0 and (in_d * out_d) % 256 == 0, f"Unexpected {name} dims {dims}"
+                orig_moe_bytes += nbytes
+                n_exp_bytes = (in_d * out_d // 256) * 176
+                expected_bytes = n_exp * n_exp_bytes
+                assert nbytes >= expected_bytes, f"Short {name} byte size {nbytes} < {expected_bytes}"
+                raw_mv = memoryview(raw)[:expected_bytes]
+                Q_m = rht_mats[out_d]
+                Q_n_T = rht_mats[in_d].t().contiguous()
+                from .qtip_hip import build_qtip_gauss_lut_i8, pack_qtip_opt_hip, quantize_qtip_strata_subscales_f32
+                from .e8p_hip import pack_e8p12_2bit_opt_hip
+                _, _, qtip_sc_i8 = build_qtip_gauss_lut_i8()
+                chunks: List[np.ndarray] = []
+                out_gt = GGML_TYPE_ODCE8_QTIP25 if mtp_codec == "qtip25" else GGML_TYPE_ODCE8_E8P12
+                if mtp_codec == "qtip25":
+                    chunk_exp = 16
+                    for e0 in range(0, n_exp, chunk_exp):
+                        e1 = min(n_exp, e0 + chunk_exp)
+                        c = e1 - e0
+                        wf = np.empty((c, out_d, in_d), dtype=np.float32)
+                        for idx_e, e in enumerate(range(e0, e1)):
+                            eraw = raw_mv[e * n_exp_bytes : (e + 1) * n_exp_bytes]
+                            wf[idx_e] = dequant_q5_k(eraw, out_d * in_d).reshape(out_d, in_d)
+                        wt = torch.from_numpy(wf).to(device=pack_dev, dtype=torch.float32)
+                        w_rot = torch.matmul(torch.matmul(Q_m, wt), Q_n_T).reshape(c * out_d, in_d).contiguous()
+                        _, pk_t, inv_eff = pack_qtip_opt_hip(
+                            w_rot, None, None, bits=2.5, group_size=64, cd_sweeps=0,
+                            scale_format="strata_u8", use_gptq=False,
+                        )
+                        _, d_f16, u8 = quantize_qtip_strata_subscales_f32(inv_eff, qtip_sc_i8)
+                        pk_np = pk_t.detach().cpu().numpy().reshape(c * out_d, in_d // 256, 80)
+                        out_c = np.empty((c * out_d, in_d // 256, 86), dtype=np.uint8)
+                        out_c[..., :2] = d_f16.detach().cpu().numpy().view(np.uint8).reshape(c * out_d, in_d // 256, 2)
+                        out_c[..., 2:6] = u8.detach().cpu().numpy().reshape(c * out_d, in_d // 256, 4)
+                        out_c[..., 6:] = pk_np
+                        chunks.append(out_c.reshape(-1))
+                        del wt, w_rot, pk_t, inv_eff, d_f16, u8
+                        if pack_dev.type == "cuda":
+                            torch.cuda.synchronize()
+                else:
+                    H_eye = torch.eye(in_d, device=pack_dev, dtype=torch.float32)
+                    for e in range(n_exp):
+                        eraw = raw_mv[e * n_exp_bytes : (e + 1) * n_exp_bytes]
+                        wf = dequant_q5_k(eraw, out_d * in_d).reshape(out_d, in_d)
+                        wt = torch.from_numpy(wf).to(device=pack_dev, dtype=torch.float32)
+                        w_rot = (Q_m @ wt @ Q_n_T).contiguous()
+                        _, pk_t, inv_eff = pack_e8p12_2bit_opt_hip(w_rot, H_eye, H_eye, group_size=64, cd_sweeps=0, scale_format="strata_u8")
+                        inv_np = inv_eff.detach().cpu().numpy().reshape(out_d, in_d // 256, 4)
+                        pk_np = pk_t.detach().cpu().numpy().reshape(out_d, in_d // 256, 64)
+                        pk = _pack_strata_tier2_hdr(inv_np, pk_np, 70)
+                        chunks.append(pk)
+                        if (e + 1) % 64 == 0 and pack_dev.type == "cuda":
+                            torch.cuda.empty_cache()
+                packed_all = np.concatenate(chunks, axis=0)
+                new_moe_bytes += int(packed_all.nbytes)
+                writer.add_tensor(name, dims, out_gt, packed_all)
+                added += 1
+                total_bytes += int(packed_all.nbytes)
+                print(f"  [mtp] quantized {name} Q5_K ({expected_bytes/1e6:.2f} MB) -> {mtp_codec} ({packed_all.nbytes/1e6:.2f} MB)", flush=True)
+            else:
+                if mtp_codec != "copy" and name in moe_names:
+                    print(f"  [mtp] WARNING: {name} has gtype={gtype} (expected Q5_K=13); copying verbatim", flush=True)
+                writer.add_tensor(name, dims, gtype, raw)
+                added += 1
+                total_bytes += nbytes
+    rht_mats.clear()
+    if pack_dev.type == "cuda":
+        torch.cuda.empty_cache()
+    if orig_moe_bytes > 0:
+        print(f"  [mtp] blk.40 total: {added} tensors, {total_bytes/1e6:.2f} MB (MoE {orig_moe_bytes/1e6:.2f} -> {new_moe_bytes/1e6:.2f} MB, saved {(orig_moe_bytes-new_moe_bytes)/1e6:.2f} MB)", flush=True)
+    else:
+        print(f"  [mtp] copied {added} blk.40.* tensors ({total_bytes / 1e6:.2f} MB) verbatim from {src_gguf.name}", flush=True)
     return added
 
 
@@ -939,6 +1082,8 @@ def export_from_strata(
     src_gguf: Path,
     ple_gguf: Path,
     with_mtp: bool = True,
+    mtp_codec: str = "qtip25",
+    model_name_override: Optional[str] = None,
 ) -> Path:
     """Stream-export a Tier 2 `.strata v1.1` Qwen4-35B-A3B file into 2-shard GGUF v3 (types 47/48/49)."""
     import zstandard as zstd
@@ -949,7 +1094,7 @@ def export_from_strata(
     STRATA_EXP_FMT = "<HBBHHQIIII"
 
     t0 = time.perf_counter()
-    model_name = strata_path.stem
+    model_name = model_name_override or strata_path.stem
     model_out = out_dir / model_name
     model_out.mkdir(parents=True, exist_ok=True)
     shard1 = model_out / f"{model_name}-00001-of-00002.gguf"
@@ -1190,10 +1335,11 @@ def export_from_strata(
                             if cold_code != 11 or hot_code not in (12, 13):
                                 raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il} e{eid}")
                             k_bits = 5 if hot_code == 12 else 6
-                            g_f = _decode_e8p12_sb_to_f32(g_raw, 512, 2048)
-                            u_f = _decode_e8p12_sb_to_f32(u_raw, 512, 2048)
-                            g_pk, _ = pack_odce8_qtip_gguf(g_f, k_bits=k_bits, cd_sweeps=0)
-                            u_pk, _ = pack_odce8_qtip_gguf(u_f, k_bits=k_bits, cd_sweeps=0)
+                            up_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                            g_t = torch.from_numpy(_decode_e8p12_sb_to_f32(g_raw, 512, 2048)).to(up_dev)
+                            u_t = torch.from_numpy(_decode_e8p12_sb_to_f32(u_raw, 512, 2048)).to(up_dev)
+                            g_pk, _ = pack_odce8_qtip_gguf(g_t, k_bits=k_bits, cd_sweeps=0)
+                            u_pk, _ = pack_odce8_qtip_gguf(u_t, k_bits=k_bits, cd_sweeps=0)
                             g_raw = g_pk.tobytes()
                             u_raw = u_pk.tobytes()
                             gc = hot_code
@@ -1236,7 +1382,13 @@ def export_from_strata(
                     print(f"  layer {il+1}/{n_layers} done ({time.perf_counter()-t0:.1f}s, RAM={_ram_gb_str()} GB)", flush=True)
 
             if with_mtp:
-                copy_blk40_mtp_tensors(writer, src_gguf)
+                rht_signs_map = {}
+                for dim in (2048, 512):
+                    if f"odce8.rht_signs.{dim}" in tmap:
+                        rht_signs_map[dim] = np.frombuffer(read_raw(f"odce8.rht_signs.{dim}"), dtype=np.int8).copy()
+                    else:
+                        rht_signs_map[dim] = make_rht_signs_i8(dim, DEFAULT_RHT_SEEDS[dim], torch.device("cpu")).numpy().astype(np.int8)
+                copy_blk40_mtp_tensors(writer, src_gguf, mtp_codec=mtp_codec, rht_signs=rht_signs_map)
 
             n_total = len(writer.tensors) + 1
             writer.kvs[-1] = ("split.tensors.count", GGUF_TYPE_I32, struct.pack("<i", n_total))
@@ -1288,6 +1440,9 @@ def main() -> None:
     ap.add_argument("--ckpt-root", default=None, help="Input checkpoints root (default: ./checkpoints or OCTAQUANTA_CKPT_ROOT)")
     ap.add_argument("--out-dir", default=None, help="Output GGUF directory (default: <ckpt-root>/gguf_odce8 or OCTAQUANTA_OUT_DIR)")
     ap.add_argument("--no-mtp", action="store_true", help="Omit blk.40 native MTP head")
+    ap.add_argument("--mtp-codec", default=None, choices=["copy", "qtip25", "e8p12"],
+                    help="Quantize blk.40 MTP MoE experts (default: qtip25 for --from-strata, copy otherwise)")
+    ap.add_argument("--out-name", default=None, help="Optional output model folder/file stem override for --from-strata")
     ap.add_argument("--ram-cap", type=float, default=40.0, help="Host RAM cap in GB")
     args = ap.parse_args()
 
@@ -1317,7 +1472,12 @@ def main() -> None:
         if not ple_p.exists():
             raise SystemExit(f"ERROR: --ple-gguf path does not exist: {ple_p}")
         enforce_ram_cap(args.ram_cap)
-        export_from_strata(strata_p, OUT_ROOT, SRC_GGUF_META, ple_p, with_mtp=not args.no_mtp)
+        export_from_strata(
+            strata_p, OUT_ROOT, SRC_GGUF_META, ple_p,
+            with_mtp=not args.no_mtp,
+            mtp_codec=args.mtp_codec or "qtip25",
+            model_name_override=args.out_name,
+        )
         return
     targets = ["v3c_mixed_2b3b", "v1_int4", "v3a_balanced", "v3b_e8_engram", "v2_int8"] if "all" in args.models else args.models
     if "v2_int8" in targets and (FP8_SRC_DIR is None or not FP8_SRC_DIR.exists()):

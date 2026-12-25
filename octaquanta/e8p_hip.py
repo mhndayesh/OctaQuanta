@@ -959,9 +959,9 @@ __global__ void e8p12_decode_2bit_to_f32(
 
 _E8P_SUITE = None
 _CB_CPU_CACHE: Optional[torch.Tensor] = None
-_CB_DEV_CACHE: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
+_CB_DEV_CACHE: Dict[Tuple[str, int], Tuple[torch.Tensor, torch.Tensor]] = {}
 _CB12_CPU_CACHE: Optional[Tuple[torch.Tensor, torch.Tensor]] = None
-_CB12_DEV_CACHE: Dict[int, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
+_CB12_DEV_CACHE: Dict[Tuple[str, int], Tuple[torch.Tensor, torch.Tensor, torch.Tensor]] = {}
 
 
 def build_e8p_codebook_u8() -> torch.Tensor:
@@ -1027,13 +1027,13 @@ def build_e8p_codebook_u8() -> torch.Tensor:
 
 
 def _get_e8p_cb_gpu(device: torch.device) -> Tuple[torch.Tensor, torch.Tensor]:
-    idx = int(device.index if device.index is not None else 0)
-    cached = _CB_DEV_CACHE.get(idx)
+    key = (device.type, int(device.index if device.index is not None else 0))
+    cached = _CB_DEV_CACHE.get(key)
     if cached is not None:
         return cached
     cb_u8 = build_e8p_codebook_u8().to(device=device).contiguous()
     cb_n2 = (cb_u8.float() ** 2).sum(dim=1).contiguous()
-    _CB_DEV_CACHE[idx] = (cb_u8, cb_n2)
+    _CB_DEV_CACHE[key] = (cb_u8, cb_n2)
     return cb_u8, cb_n2
 
 
@@ -1066,15 +1066,15 @@ def build_e8p12_codebook_u8() -> Tuple[torch.Tensor, torch.Tensor]:
 
 
 def _get_e8p12_cb_gpu(device: torch.device) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    idx = int(device.index if device.index is not None else 0)
-    cached = _CB12_DEV_CACHE.get(idx)
+    key = (device.type, int(device.index if device.index is not None else 0))
+    cached = _CB12_DEV_CACHE.get(key)
     if cached is not None:
         return cached
     cb_cpu, par_cpu = build_e8p12_codebook_u8()
     cb_u8 = cb_cpu.to(device=device).contiguous()
     cb_par = par_cpu.to(device=device).contiguous()
     cb_n2 = ((2.0 * cb_u8.float()) ** 2).sum(dim=1).contiguous()
-    _CB12_DEV_CACHE[idx] = (cb_u8, cb_par, cb_n2)
+    _CB12_DEV_CACHE[key] = (cb_u8, cb_par, cb_n2)
     return cb_u8, cb_par, cb_n2
 
 

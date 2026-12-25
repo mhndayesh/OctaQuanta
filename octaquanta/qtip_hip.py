@@ -262,7 +262,7 @@ _QTIP_SRC = _gen_qtip_kernels()
 
 _QTIP_SUITE = None
 _LUT_CPU_CACHE: Optional[Tuple[torch.Tensor, torch.Tensor, float]] = None
-_LUT_DEV_CACHE: Dict[int, torch.Tensor] = {}
+_LUT_DEV_CACHE: Dict[Tuple[str, int], torch.Tensor] = {}
 
 
 def build_qtip_gauss_lut_i8() -> Tuple[torch.Tensor, torch.Tensor, float]:
@@ -283,13 +283,13 @@ def build_qtip_gauss_lut_i8() -> Tuple[torch.Tensor, torch.Tensor, float]:
 
 
 def _get_lut_unit_gpu(device: torch.device) -> torch.Tensor:
-    idx = int(device.index if device.index is not None else 0)
-    cached = _LUT_DEV_CACHE.get(idx)
+    key = (device.type, int(device.index if device.index is not None else 0))
+    cached = _LUT_DEV_CACHE.get(key)
     if cached is not None:
         return cached
     _, lut_unit, _ = build_qtip_gauss_lut_i8()
     t = lut_unit.to(device=device).contiguous()
-    _LUT_DEV_CACHE[idx] = t
+    _LUT_DEV_CACHE[key] = t
     return t
 
 
@@ -459,20 +459,23 @@ def _viterbi_sb256(
     N_total: int,
     j0: int,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
+    if not W_sb.is_cuda:
+        return _fb_viterbi_sb256(W_sb, h_diag_sb, c_scale_2d, K, N_total, j0)
     suite = get_qtip_suite()
-    if suite.backend == "pytorch_fallback" or not W_sb.is_cuda:
+    if suite.backend == "pytorch_fallback":
         return _fb_viterbi_sb256(W_sb, h_diag_sb, c_scale_2d, K, N_total, j0)
     M = W_sb.size(0)
     n_grp = c_scale_2d.size(1)
     pb = (128 * K) // 8
     W_c = W_sb.to(torch.float32).contiguous()
     hd_c = h_diag_sb.to(device=W_c.device, dtype=torch.float32).contiguous()
+    sc_c = c_scale_2d.to(device=W_c.device, dtype=torch.float32).contiguous()
     lut_u = _get_lut_unit_gpu(W_c.device)
     Q_sb = torch.empty((M, 256), device=W_c.device, dtype=torch.float32)
     pk_sb = torch.empty((M, pb), device=W_c.device, dtype=torch.uint8)
     p_w = ctypes.c_void_p(W_c.data_ptr())
     p_h = ctypes.c_void_p(hd_c.data_ptr())
-    p_sc = ctypes.c_void_p(c_scale_2d.data_ptr())
+    p_sc = ctypes.c_void_p(sc_c.data_ptr())
     p_l = ctypes.c_void_p(lut_u.data_ptr())
     p_q = ctypes.c_void_p(Q_sb.data_ptr())
     p_pk = ctypes.c_void_p(pk_sb.data_ptr())
@@ -489,7 +492,7 @@ def _viterbi_sb256(
         ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
     )
-    suite.launch(f"qtip_viterbi_sb256_k{K}_f32", (M, 1, 1), (256, 1, 1), params)
+    suite.launch(f"qtip_viterbi_sb256_k{K}_f32", (M, 1, 1), (256, 1, 1), params, device_index=W_c.device.index)
     return Q_sb, pk_sb
 
 
@@ -571,14 +574,17 @@ def _run_cd_sweeps_qtip(
 @torch.no_grad()
 def pack_qtip_opt_hip(
     W_rot: torch.Tensor,
-    U: torch.Tensor,
-    H_rot: torch.Tensor,
+    U: Optional[torch.Tensor],
+    H_rot: Optional[torch.Tensor],
     bits: float = 2.5,
     group_size: int = 64,
     cd_sweeps: int = 2,
     scale_format: str = "strata_u8",
+    use_gptq: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Unified QTIP Block-256 GPTQ + Hessian Block CD + Gauss-Seidel scale refit.
+    When `use_gptq=False` (or `U`/`H_rot` is None), runs the identity-Hessian fast path
+    with zero `rocBLAS trsm` / `N x N` matmul calls and closed-form group-64 scale refit.
     Returns `(Q_rot_f32 [M, N], packed_u8 [M, N//256, pb], inv_scale_unit_eff [M, n_grp])`.
     """
     K = _bits_to_k(bits)
@@ -590,9 +596,7 @@ def pack_qtip_opt_hip(
     n_sb = N // 256
     pb = (128 * K) // 8
 
-    W_work = W_rot.to(torch.float32).contiguous().clone()
-    H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
-    U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
+    W_work = W_rot.to(torch.float32).contiguous()
 
     # Initial unit-RMS scale per group (exact match to unit-variance Gaussian LUT)
     rms = W_work.view(M, n_grp, gs).pow(2).mean(dim=-1).clamp(min=1e-16).sqrt()
@@ -600,6 +604,25 @@ def pack_qtip_opt_hip(
 
     Q_rot = torch.empty_like(W_work)
     packed_out = torch.empty((M, n_sb, pb), device=W_work.device, dtype=torch.uint8)
+
+    do_gptq = bool(use_gptq and U is not None and H_rot is not None)
+    if not do_gptq:
+        h_ones = torch.ones(256, device=W_work.device, dtype=torch.float32)
+        for sb, j0 in enumerate(range(0, N, 256)):
+            j1 = j0 + 256
+            Q_sb, pk_sb = _viterbi_sb256(W_work[:, j0:j1], h_ones, c_init, K, N, j0)
+            Q_rot[:, j0:j1] = Q_sb
+            packed_out[:, sb, :] = pk_sb
+        P = (Q_rot * c_init.repeat_interleave(gs, dim=1)).view(M, n_grp, gs)
+        Wf = W_work.view(M, n_grp, gs)
+        inv_sc = ((P * Wf).sum(dim=-1) / (P * P).sum(dim=-1).clamp(min=1e-12)).clamp(min=1e-7)
+        inv_eff = _round_inv_scales_qtip(inv_sc, scale_format)
+        Q_rot = (P * inv_eff.unsqueeze(-1)).reshape(M, N).contiguous()
+        return Q_rot, packed_out, inv_eff
+
+    H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
+    U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
+    W_work = W_work.clone()
     I_256 = torch.eye(256, device=W_work.device, dtype=torch.float32)
 
     for sb, j0 in enumerate(range(0, N, 256)):
@@ -689,8 +712,10 @@ def decode_qtip_f32_hip(
     n_sb = N // 256
     n_grp = 1 if inv_scale_f32.ndim == 1 else int(inv_scale_f32.size(1))
     sc = inv_scale_f32.to(device=packed_u8.device, dtype=torch.float32).contiguous()
+    if not packed_u8.is_cuda:
+        return _fb_decode_qtip_f32(packed_u8, sc, M, N, bits=bits)
     suite = get_qtip_suite()
-    if suite.backend == "pytorch_fallback" or not packed_u8.is_cuda:
+    if suite.backend == "pytorch_fallback":
         return _fb_decode_qtip_f32(packed_u8, sc, M, N, bits=bits)
     lut_u = _get_lut_unit_gpu(packed_u8.device)
     out = torch.empty((M, N), device=packed_u8.device, dtype=torch.float32)
@@ -709,7 +734,7 @@ def decode_qtip_f32_hip(
         ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
     )
     total = M * n_sb * 128
-    suite.launch(f"qtip_decode_sb256_k{K}_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch(f"qtip_decode_sb256_k{K}_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params, device_index=packed_u8.device.index)
     return out
 
 

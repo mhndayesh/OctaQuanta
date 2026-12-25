@@ -8,9 +8,39 @@ Never delete a ticket. Only one ticket may be FIXING at a time.
 _none_
 
 ## Fixing
-_none_
+
+### T-016 — Build, export, benchmark & re-audit ALL 4 Tier 2 (`v4`) `Qwen4-35B-A3B` variants (`E8P12`, `QTIP-2.5`, `Mix`, `QTIP-3.0`)
+- **Status:** FIXING
+- **Opened:** 2026-12-26
+- **Area:** `OctaQuanta` (`build_qwen4_strata_v2.py`, `export_odce8_qwen4_gguf.py`, `benchmarks/`), `Strata-odce8`, `octaquanta-llama.cpp`
+- **Problem:** Only `QTIP-2.5` and `Mix E8P12+QTIP-3.0` `.strata` models exist so far; pure `E8P12` (~11.4 GB, fastest prefill) and pure `QTIP-3.0` (~16.3 GB, max quality) have not been built, and `qwen4_v4_qtip25_mtp25` GGUF has not been exported yet.
+- **Target:** Build `qwen4_v4_e8p12.strata` and `qwen4_v4_qtip30.strata` (dual RX 9070 XT, `cd_sweeps=2`), export `*_mtp25` GGUFs for all 4 variants, benchmark every variant on both `Strata-odce8` (16-question accuracy + speed) and `octaquanta-llama.cpp` (`llama-bench` + `llama-speculative-simple`), save consolidated `audits/qwen4_v4_all4_master_bench.json`, run review audit, commit locally, and fast-forward merge `enhancement` to `main`.
 
 ## Closed
+
+### T-015 — Compact `blk.40` MTP quantization (`QTIP-2.5`) + GPU D2D `h_nextn` persistence in `octaquanta-llama.cpp`
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `octaquanta-llama.cpp` (`0eef081`), `OctaQuanta` (`qtip_hip.py`, `e8p_hip.py`, `export_odce8_qwen4_gguf.py`, `odc_hw_backend.py`, `tests/test_verify.py`)
+- **Resolution:**
+  1. Added `llama_copy_embeddings_nextn_row(ctx, int64_t dst_row, int64_t src_row)` (`ggml_view_2d` + `ggml_backend_view_init` + `ggml_backend_tensor_copy_async` + `ev_h_nextn_written` sync in `set_h_nextn_rows`) and device-resident `pending_in_dev` in `common_speculative_impl_draft_mtp` with uniform batch `state_row` handling. Verified on `Mix E8P12+QTIP-3.0` (`Q5_K blk.40`): **`110.99 → 112.05 t/s`**, acceptance **`66.67% → 67.27%`** (`+1.06 t/s`, zero quality loss).
+  2. Fixed two crashes in `OctaQuanta` Tier 2 export: (a) added identity-Hessian fast path (`use_gptq=False`) in `pack_qtip_opt_hip` eliminating `5,376` redundant `rocBLAS trsm` calls, and (b) fixed `_LUT_DEV_CACHE` / `_CB_DEV_CACHE` / `_CB12_DEV_CACHE` CPU-poisons-GPU cache-key collision (`device.index` → `(device.type, index)`), plus moved L39 rare upgrade to GPU (`93s → 11s`) and batched `blk.40` (`chunk_exp=16`, `553.65 → 270.53 MB`, `-283.12 MB`). Added `device_index` in `suite.launch`, `nbytes >= expected_bytes` slicing, `rht_signs_map` fallback, `from .ram_guard` fix, and CPU→CUDA cache-isolation regression test in `tests/test_verify.py` (`ALL OCTAQUANTA VERIFICATION CHECKS PASSED`).
+  3. Exported & benchmarked `qwen4_v4_mix_e8p12_qtip30_mtp25` (`14.06 GB` s1 + `11.52 GB` s2, 1× RX 9070 XT): `llama-bench` `pp128=1261.42`, `pp512=1910.35`, **`tg128=98.99 ± 0.97 t/s`** (up from `97.33 t/s`); `llama-speculative-simple` `MTP n=2 = 103.344 t/s` (`61.02%` accept, coherent output, `graphs reused=58`); `MTP n=3 = 89.875 t/s` (`41.14%`). Findings: device-resident `h_nextn` is a pure speed win (`112.05 t/s` w/ `Q5_K blk.40`); `QTIP-2.5 blk.40` is an effective `-283 MB` VRAM option (`103.34 t/s`, `61.0%` accept) when VRAM headroom matters.
+
+### T-014 — `octaquanta-llama.cpp` Tier 2 (`47/48/49`) perf, `S-004` tiered `lm_head`, `S-005` `Q4_G64` MTP head & `NT=1..4` verify
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Closed:** 2026-12-26
+- **Area:** `octaquanta-llama.cpp` (`4f03f3d`, `54be284`, `d18aafe`, `d91758d`)
+- **Resolution:** Added GGML types `47 (E8P12)`, `48 (QTIP-2.5)`, `49 (QTIP-3.0)` across CPU and HIP/CUDA, portable `odce8_dp4a` + RDNA4 `WMMA_I8` prefill (`2.5–3.1×` `PF128`), template-specialized `RB=1` pre-quantized `Q8_G64` MoE decode (`E8P12 Dec1 154.2 → 92.8 µs`), `S-004` 3-slice tiered `Q4_G64` `lm_head` (`926 → 558 µs`, `1.65×`), `S-005` `Q4_G64` MTP draft head (`498.7 µs`, `1.86×`), and multi-token `NT=1..4` weight reuse. End-to-end 1× RX 9070 XT (`llama-bench` / `llama-speculative-simple`): `QTIP-2.5` `pp128=1406.8`, `pp512=2210.3`, `tg128=96.55`, `MTP n=2=100.17 t/s`; `Mix E8P12+QTIP-3.0` `pp128=1295.2`, `pp512=1962.3`, `tg128=97.33`, `MTP n=2=110.99 t/s` (`66.67%` accept).
+
+### T-013 — Cross-vendor Tier 2 CPU fallbacks & streaming `--from-strata` GGUF exporter (`47/48/49`)
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Closed:** 2026-12-26
+- **Area:** `OctaQuanta` (`1635695`, `67ce175`, `1fef00c`)
+- **Resolution:** Added pure-PyTorch CPU/XPU/MPS fallbacks for `E8P12` and `QTIP-2.0/2.5/3.0`, Tier 2 GGUF export (`repack_strata_tier2_to_gguf`, `pack_odce8_{e8p12,qtip}_gguf`), streaming `--from-strata` exporter with `decode_s8k_unfwht`, and per-expert mixed-tier support (`_decode_e8p12_sb_to_f32` + bucketed router permutation + rare `(11, 13) → (13, 13)` upgrade at L39). Exported real 40-layer `qwen4_v4_qtip25` (`14.51 GB` s1 + `11.52 GB` s2) and `qwen4_v4_mix_e8p12_qtip30` (`14.34 GB` s1 + `11.52 GB` s2). Verified `python -m tests.test_verify` `ALL OCTAQUANTA VERIFICATION CHECKS PASSED`.
 
 ### T-012 — Build & benchmark real 40-layer Qwen4-35B-A3B `E8P12 + QTIP-3.0` sensitivity-knapsack `.strata v1.1`
 - **Status:** CLOSED

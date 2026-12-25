@@ -184,7 +184,7 @@ def detect_hardware(device_preference: str = "auto") -> HardwareProfile:
 def apply_hardware_env(profile: HardwareProfile) -> None:
     """Apply safe vendor-specific performance defaults and hard 40 GB host-RAM cap."""
     try:
-        from ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap
+        from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap
         enforce_ram_cap(DEFAULT_MAX_RAM_GB)
     except Exception:
         pass
