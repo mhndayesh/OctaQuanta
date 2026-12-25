@@ -313,7 +313,7 @@ def convert_8bit_dir_to_odc_e8(
                 L_hr = torch.linalg.cholesky(H_rot)
                 H_inv = torch.cholesky_inverse(L_hr)
                 U_rot = torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True)
-                del H_rot, L_hr, H_inv
+                del L_hr, H_inv
 
                 if hsvd_rank > 0:
                     H_d = 0.5 * (H + H.T)
@@ -327,7 +327,7 @@ def convert_8bit_dir_to_odc_e8(
                         row_std = R_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
                         c_scale = c_opt / row_std
                         inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-                        Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(R_rot, U_rot, c_scale)
+                        Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(R_rot, U_rot, c_scale, H_rot=H_rot)
                         E_hat = Q_M.T @ Q_rot @ Q_N
                         A, B_t = _hsvd_lowrank(W_orig - E_hat, L_h, hsvd_rank)
                         C = A @ B_t
@@ -341,10 +341,11 @@ def convert_8bit_dir_to_odc_e8(
                     row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
                     c_scale = c_opt / row_std
                     inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-                    Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale)
+                    Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale, H_rot=H_rot)
                     W_hat = Q_M.T @ Q_rot @ Q_N
                     sk = _safe_key(l_idx, pk)
                     del W_rot
+                del H_rot
 
                 dW = W_hat - W_orig
                 y_sq = (W_orig @ H * W_orig).sum().item()

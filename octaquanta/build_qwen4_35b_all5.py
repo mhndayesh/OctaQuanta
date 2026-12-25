@@ -43,9 +43,9 @@ from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap, get_ram_usage_gb
 from .convert_8bit_to_odc_e8 import SafetensorsShardReader, _detect_fp8_block_size
 from .convert_qwen4_35b_to_odc_e8 import (
     _atomic_save_safetensors,
-    _cholesky_u,
     _pack_e8_matrix,
     _pack_e8_with_precomputed_u,
+    _prep_hessian_rot,
     build_calib_token_ids,
     load_source_layer_to_gpu,
 )
@@ -218,14 +218,14 @@ def phase_a_export_engrams(src_dir: Path, device: torch.device) -> dict:
 
 
 @torch.no_grad()
-def _pack_e8_2bit_with_u(W_orig, H, U_rot, rht_f32, c_opt: float = 1.00):
+def _pack_e8_2bit_with_u(W_orig, H, U_rot, rht_f32, c_opt: float = 1.00, H_rot=None, cd_sweeps: int = 2):
     M, N = W_orig.shape
     Q_M, Q_N = rht_f32[M], rht_f32[N]
     W_rot = Q_M @ W_orig @ Q_N.T
     row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
     c_scale = c_opt / row_std
     inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-    Q_rot, pk2 = gptq_e8_voronoi_pack_2bit_hip(W_rot, U_rot, c_scale)
+    Q_rot, pk2 = gptq_e8_voronoi_pack_2bit_hip(W_rot, U_rot, c_scale, H_rot=H_rot, cd_sweeps=cd_sweeps)
     W_hat = Q_M.T @ Q_rot @ Q_N
     dW = W_hat - W_orig
     y_sq = float((W_orig @ H * W_orig).sum().item())
@@ -492,17 +492,17 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
                 else:
                     H_dn = eye_I
 
-                U_gu = _cholesky_u(Q_H @ H_gu @ Q_H.T, damp_rel=0.01)
-                U_dn = _cholesky_u(Q_I @ H_dn @ Q_I.T, damp_rel=0.01)
+                H_gu_rot, U_gu = _prep_hessian_rot(Q_H @ H_gu @ Q_H.T, damp_rel=0.01)
+                H_dn_rot, U_dn = _prep_hessian_rot(Q_I @ H_dn @ Q_I.T, damp_rel=0.01)
                 w_g = layer.mlp.experts.gate_up_proj[ei, :I_dim].float()
                 w_u = layer.mlp.experts.gate_up_proj[ei, I_dim:].float()
                 w_d = layer.mlp.experts.down_proj[ei].float()
 
-                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.60)
+                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot)
                 g_pk3[ei], g_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_g)
-                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.60)
+                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot)
                 u_pk3[ei], u_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_u)
-                pk, sc, re_d = _pack_e8_with_precomputed_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.60)
+                pk, sc, re_d = _pack_e8_with_precomputed_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.60, H_rot=H_dn_rot)
                 d_pk3[ei], d_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_d)
 
                 if ei in hot_set:
@@ -512,14 +512,14 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
                     is_2bit[ei] = 1
                     slot_map[ei] = len(c_slots)
                     c_slots.append(ei)
-                    p2, s2, e2g = _pack_e8_2bit_with_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.00)
+                    p2, s2, e2g = _pack_e8_2bit_with_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot)
                     c_g_pk.append(p2.cpu()); c_g_sc.append(s2.cpu()); exp2_errs.append(e2g)
-                    p2, s2, e2u = _pack_e8_2bit_with_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.00)
+                    p2, s2, e2u = _pack_e8_2bit_with_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot)
                     c_u_pk.append(p2.cpu()); c_u_sc.append(s2.cpu()); exp2_errs.append(e2u)
-                    p2, s2, e2d = _pack_e8_2bit_with_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.00)
+                    p2, s2, e2d = _pack_e8_2bit_with_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.00, H_rot=H_dn_rot)
                     c_d_pk.append(p2.cpu()); c_d_sc.append(s2.cpu()); exp2_errs.append(e2d)
 
-                del U_gu, U_dn, w_g, w_u, w_d
+                del H_gu_rot, H_dn_rot, U_gu, U_dn, w_g, w_u, w_d
 
             exp3_dict = {
                 "experts.gate.packed": g_pk3, "experts.gate.inv_scale": g_sc3,

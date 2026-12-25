@@ -263,12 +263,16 @@ def pack_int4_g64_to_q4_0(wu4: np.ndarray, scales_f32: np.ndarray) -> np.ndarray
 
 
 def repack_odce8_3b(packed_u8: np.ndarray, inv_scale_f32: np.ndarray) -> np.ndarray:
-    """Repack [..., out, in/8, 3] + [..., out] -> [..., out, in/512, 194] uint8."""
+    """Repack [..., out, in/8, 3] + [..., out] (or [..., out, in/512]) -> [..., out, in/512, 194] uint8."""
     *lead, n_e8, c3 = packed_u8.shape
     assert c3 == 3 and n_e8 % 64 == 0
     nb = n_e8 // 64
     qs = np.ascontiguousarray(packed_u8).reshape(*lead, nb, 192)
-    d = np.broadcast_to(inv_scale_f32.astype(np.float16)[..., None], (*lead, nb))
+    sc = np.asarray(inv_scale_f32, dtype=np.float32)
+    if sc.ndim == len(lead) + 1 and sc.shape[-1] == nb:
+        d = sc.astype(np.float16)
+    else:
+        d = np.broadcast_to(sc.astype(np.float16)[..., None], (*lead, nb))
     out = np.empty((*lead, nb, 194), dtype=np.uint8)
     out[..., :2] = np.ascontiguousarray(d).view(np.uint8).reshape(*lead, nb, 2)
     out[..., 2:] = qs
@@ -276,12 +280,16 @@ def repack_odce8_3b(packed_u8: np.ndarray, inv_scale_f32: np.ndarray) -> np.ndar
 
 
 def repack_odce8_2b(packed_u8: np.ndarray, inv_scale_f32: np.ndarray) -> np.ndarray:
-    """Repack [..., out, in/8, 2] + [..., out] -> [..., out, in/512, 130] uint8."""
+    """Repack [..., out, in/8, 2] + [..., out] (or [..., out, in/512]) -> [..., out, in/512, 130] uint8."""
     *lead, n_e8, c2 = packed_u8.shape
     assert c2 == 2 and n_e8 % 64 == 0
     nb = n_e8 // 64
     qs = np.ascontiguousarray(packed_u8).reshape(*lead, nb, 128)
-    d = np.broadcast_to(inv_scale_f32.astype(np.float16)[..., None], (*lead, nb))
+    sc = np.asarray(inv_scale_f32, dtype=np.float32)
+    if sc.ndim == len(lead) + 1 and sc.shape[-1] == nb:
+        d = sc.astype(np.float16)
+    else:
+        d = np.broadcast_to(sc.astype(np.float16)[..., None], (*lead, nb))
     out = np.empty((*lead, nb, 130), dtype=np.uint8)
     out[..., :2] = np.ascontiguousarray(d).view(np.uint8).reshape(*lead, nb, 2)
     out[..., 2:] = qs

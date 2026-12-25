@@ -28,6 +28,8 @@ from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap
 
 _E8_2BIT_KERNELS = [
     "e8_voronoi_gptq_panel64_2bit_f32",
+    "e8_voronoi_cd_panel64_2bit_f32",
+    "e8_voronoi_opt_scale_2bit_f32",
     "e8_voronoi_decode_2bit_to_bf16",
     "e8_voronoi_decode_2bit_to_f32",
     "e8_voronoi_gemv_2bit_bf16",
@@ -211,6 +213,280 @@ __device__ __forceinline__ void decode_3bytes_to_e8(unsigned char b0, unsigned c
     for (int i = 0; i < 8; ++i) out8[i] = q[i] - 8.0f * c[i];
 }
 
+__device__ __forceinline__ float vec8_dist2(const float a[8], const float b[8]) {
+    float s = 0.0f;
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        float d = a[i] - b[i];
+        s += d * d;
+    }
+    return s;
+}
+
+__device__ __forceinline__ float vec8_dot(const float a[8], const float b[8]) {
+    float s = 0.0f;
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) s += a[i] * b[i];
+    return s;
+}
+
+__device__ __forceinline__ void try_voronoi_cand_2bit(
+    const float y[8],
+    const float cand[8],
+    float best_p[8],
+    unsigned char best_code[2],
+    float& best_d2
+) {
+    unsigned char tc[2];
+    float td[8];
+    encode_e8_to_2bytes(cand, tc);
+    decode_2bytes_to_e8(tc[0], tc[1], td);
+    float d2 = vec8_dist2(y, td);
+    if (d2 < best_d2) {
+        best_d2 = d2;
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) best_p[i] = td[i];
+        best_code[0] = tc[0];
+        best_code[1] = tc[1];
+    }
+}
+
+__device__ __forceinline__ void nearest_valid_voronoi_2bit(
+    const float y[8],
+    float p_out[8],
+    unsigned char code_out[2]
+) {
+    float p[8], pd[8];
+    unsigned char code[2];
+    nearest_e8_reg(y, p);
+    encode_e8_to_2bytes(p, code);
+    decode_2bytes_to_e8(code[0], code[1], pd);
+    if (vec8_dist2(p, pd) < 1e-6f) {
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) p_out[i] = pd[i];
+        code_out[0] = code[0];
+        code_out[1] = code[1];
+        return;
+    }
+
+    float best_p[8];
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) best_p[i] = 0.0f;
+    unsigned char best_code[2] = {0, 0};
+    float best_d2 = vec8_norm2(y);
+
+    try_voronoi_cand_2bit(y, p, best_p, best_code, best_d2);
+
+    // Track 1: Iterative orthogonal Voronoi facet projection (6 iters, m=4)
+    float v[8], cand[8], c[8], v4[8];
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) v[i] = y[i];
+    for (int it = 0; it < 6; ++it) {
+        nearest_e8_reg(v, cand);
+        try_voronoi_cand_2bit(y, cand, best_p, best_code, best_d2);
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v4[i] = v[i] * 0.25f;
+        nearest_e8_reg(v4, c);
+        float c2 = vec8_norm2(c);
+        if (c2 < 0.5f) {
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) v4[i] = cand[i] * 0.25f;
+            nearest_e8_reg(v4, c);
+            c2 = vec8_norm2(c);
+        }
+        if (c2 < 0.5f) break;
+        float dot_vc = vec8_dot(v, c);
+        float target = 2.0f * c2 - (0.05f + 0.08f * (float)it);
+        float alpha;
+        if (dot_vc > target) {
+            alpha = (dot_vc - target) / c2;
+        } else {
+            alpha = (0.15f + 0.10f * (float)it) * rsqrtf(c2);
+        }
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v[i] -= alpha * c[i];
+    }
+
+    // Track 2: Exact ray bisection (7 iters)
+    float lo = 0.0f, hi = 1.0f;
+    for (int it = 0; it < 7; ++it) {
+        float mid = 0.5f * (lo + hi);
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v[i] = mid * y[i];
+        nearest_e8_reg(v, cand);
+        unsigned char tc[2];
+        float td[8];
+        encode_e8_to_2bytes(cand, tc);
+        decode_2bytes_to_e8(tc[0], tc[1], td);
+        float d2 = vec8_dist2(y, td);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) best_p[i] = td[i];
+            best_code[0] = tc[0];
+            best_code[1] = tc[1];
+        }
+        if (vec8_dist2(cand, td) < 1e-6f) lo = mid;
+        else hi = mid;
+    }
+
+    // Track 3: Tangential E8 (D8 subset) root polish around best_p
+    int i1 = 0, i2 = 1;
+    float a1 = -1.0f, a2 = -1.0f;
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        float ai = fabsf(y[i] - best_p[i]);
+        if (ai > a1) {
+            a2 = a1; i2 = i1;
+            a1 = ai; i1 = i;
+        } else if (ai > a2) {
+            a2 = ai; i2 = i;
+        }
+    }
+    const float signs[4][2] = {{1.0f, 1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}};
+    for (int k = 0; k < 4; ++k) {
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) cand[i] = best_p[i];
+        cand[i1] += signs[k][0];
+        cand[i2] += signs[k][1];
+        try_voronoi_cand_2bit(y, cand, best_p, best_code, best_d2);
+    }
+
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) p_out[i] = best_p[i];
+    code_out[0] = best_code[0];
+    code_out[1] = best_code[1];
+}
+
+__device__ __forceinline__ void try_voronoi_cand_3bit(
+    const float y[8],
+    const float cand[8],
+    float best_p[8],
+    unsigned char best_code[3],
+    float& best_d2
+) {
+    unsigned char tc[3];
+    float td[8];
+    encode_e8_to_3bytes(cand, tc);
+    decode_3bytes_to_e8(tc[0], tc[1], tc[2], td);
+    float d2 = vec8_dist2(y, td);
+    if (d2 < best_d2) {
+        best_d2 = d2;
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) best_p[i] = td[i];
+        best_code[0] = tc[0];
+        best_code[1] = tc[1];
+        best_code[2] = tc[2];
+    }
+}
+
+__device__ __forceinline__ void nearest_valid_voronoi_3bit(
+    const float y[8],
+    float p_out[8],
+    unsigned char code_out[3]
+) {
+    float p[8], pd[8];
+    unsigned char code[3];
+    nearest_e8_reg(y, p);
+    encode_e8_to_3bytes(p, code);
+    decode_3bytes_to_e8(code[0], code[1], code[2], pd);
+    if (vec8_dist2(p, pd) < 1e-6f) {
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) p_out[i] = pd[i];
+        code_out[0] = code[0];
+        code_out[1] = code[1];
+        code_out[2] = code[2];
+        return;
+    }
+
+    float best_p[8];
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) best_p[i] = 0.0f;
+    unsigned char best_code[3] = {0, 0, 0};
+    float best_d2 = vec8_norm2(y);
+
+    try_voronoi_cand_3bit(y, p, best_p, best_code, best_d2);
+
+    float v[8], cand[8], c[8], v8[8];
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) v[i] = y[i];
+    for (int it = 0; it < 6; ++it) {
+        nearest_e8_reg(v, cand);
+        try_voronoi_cand_3bit(y, cand, best_p, best_code, best_d2);
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v8[i] = v[i] * 0.125f;
+        nearest_e8_reg(v8, c);
+        float c2 = vec8_norm2(c);
+        if (c2 < 0.5f) {
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) v8[i] = cand[i] * 0.125f;
+            nearest_e8_reg(v8, c);
+            c2 = vec8_norm2(c);
+        }
+        if (c2 < 0.5f) break;
+        float dot_vc = vec8_dot(v, c);
+        float target = 4.0f * c2 - (0.05f + 0.08f * (float)it);
+        float alpha;
+        if (dot_vc > target) {
+            alpha = (dot_vc - target) / c2;
+        } else {
+            alpha = (0.15f + 0.10f * (float)it) * rsqrtf(c2);
+        }
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v[i] -= alpha * c[i];
+    }
+
+    float lo = 0.0f, hi = 1.0f;
+    for (int it = 0; it < 7; ++it) {
+        float mid = 0.5f * (lo + hi);
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) v[i] = mid * y[i];
+        nearest_e8_reg(v, cand);
+        unsigned char tc[3];
+        float td[8];
+        encode_e8_to_3bytes(cand, tc);
+        decode_3bytes_to_e8(tc[0], tc[1], tc[2], td);
+        float d2 = vec8_dist2(y, td);
+        if (d2 < best_d2) {
+            best_d2 = d2;
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) best_p[i] = td[i];
+            best_code[0] = tc[0];
+            best_code[1] = tc[1];
+            best_code[2] = tc[2];
+        }
+        if (vec8_dist2(cand, td) < 1e-6f) lo = mid;
+        else hi = mid;
+    }
+
+    int i1 = 0, i2 = 1;
+    float a1 = -1.0f, a2 = -1.0f;
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) {
+        float ai = fabsf(y[i] - best_p[i]);
+        if (ai > a1) {
+            a2 = a1; i2 = i1;
+            a1 = ai; i1 = i;
+        } else if (ai > a2) {
+            a2 = ai; i2 = i;
+        }
+    }
+    const float signs[4][2] = {{1.0f, 1.0f}, {1.0f, -1.0f}, {-1.0f, 1.0f}, {-1.0f, -1.0f}};
+    for (int k = 0; k < 4; ++k) {
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) cand[i] = best_p[i];
+        cand[i1] += signs[k][0];
+        cand[i2] += signs[k][1];
+        try_voronoi_cand_3bit(y, cand, best_p, best_code, best_d2);
+    }
+
+    #pragma unroll
+    for (int i = 0; i < 8; ++i) p_out[i] = best_p[i];
+    code_out[0] = best_code[0];
+    code_out[1] = best_code[1];
+    code_out[2] = best_code[2];
+}
+
 // =========================================================================
 // Kernel 1: Panel-64 LDS 2-bit E8/4E8 Voronoi GPTQ Packer
 // =========================================================================
@@ -222,7 +498,7 @@ __global__ void e8_voronoi_gptq_panel64_2bit_f32(
     float* __restrict__ Q_out,
     float* __restrict__ E_out,
     unsigned char* __restrict__ packed_out, // [M, N/8, 2]
-    int M, int N, int j0
+    int M, int N, int j0, int n_grp
 ) {
     __shared__ float sh_U[64][64];
     __shared__ float sh_Uinv[8][8][8];
@@ -245,7 +521,9 @@ __global__ void e8_voronoi_gptq_panel64_2bit_f32(
     __syncthreads();
     if (row >= M) return;
 
-    const float sc = c_scale[row];
+    const int grp_cols = N / n_grp;
+    const int g = j0 / grp_cols;
+    const float sc = c_scale[(size_t)row * (size_t)n_grp + (size_t)g];
     const float inv_sc = 1.0f / sc;
     float* q_row = Q_out + (size_t)row * N + j0;
     float* e_row = E_out + (size_t)row * 64;
@@ -253,55 +531,14 @@ __global__ void e8_voronoi_gptq_panel64_2bit_f32(
 
     for (int b = 0; b < 8; ++b) {
         int base_c = b << 3;
-        float x[8], y[8], p[8], pd[8];
+        float x[8], y[8], p[8];
         #pragma unroll
         for (int i = 0; i < 8; ++i) {
             x[i] = sh_w[tid][base_c + i];
             y[i] = x[i] * sc;
         }
-        nearest_e8_reg(y, p);
         unsigned char code2[2];
-        encode_e8_to_2bytes(p, code2);
-        decode_2bytes_to_e8(code2[0], code2[1], pd);
-        float diff2 = 0.0f;
-        #pragma unroll
-        for (int i = 0; i < 8; ++i) {
-            float d = p[i] - pd[i];
-            diff2 += d * d;
-        }
-        if (diff2 >= 1e-6f) {
-            for (int it = 0; it < 10 && diff2 >= 1e-6f; ++it) {
-                #pragma unroll
-                for (int i = 0; i < 8; ++i) y[i] *= 0.90f;
-                nearest_e8_reg(y, p);
-                encode_e8_to_2bytes(p, code2);
-                decode_2bytes_to_e8(code2[0], code2[1], pd);
-                diff2 = 0.0f;
-                #pragma unroll
-                for (int i = 0; i < 8; ++i) {
-                    float d = p[i] - pd[i];
-                    diff2 += d * d;
-                }
-            }
-            if (diff2 >= 1e-6f) {
-                float r2 = vec8_norm2(p);
-                float shrink = sqrtf(6.0f) * rsqrtf(fmaxf(r2, 1e-12f));
-                #pragma unroll
-                for (int i = 0; i < 8; ++i) y[i] = p[i] * shrink;
-                nearest_e8_reg(y, p);
-                encode_e8_to_2bytes(p, code2);
-                // Safe zero fallback if still boundary
-                decode_2bytes_to_e8(code2[0], code2[1], pd);
-                float d2f = 0.0f;
-                #pragma unroll
-                for (int i = 0; i < 8; ++i) { float d = p[i] - pd[i]; d2f += d * d; }
-                if (d2f >= 1e-6f) {
-                    #pragma unroll
-                    for (int i = 0; i < 8; ++i) p[i] = 0.0f;
-                    code2[0] = 0; code2[1] = 0;
-                }
-            }
-        }
+        nearest_valid_voronoi_2bit(y, p, code2);
         p_row[b * 2 + 0] = code2[0];
         p_row[b * 2 + 1] = code2[1];
 
@@ -331,19 +568,207 @@ __global__ void e8_voronoi_gptq_panel64_2bit_f32(
 }
 
 // =========================================================================
+// Kernel 1b: Panel-64 Exact Hessian Block Coordinate Descent (2-bit E8/4E8)
+// =========================================================================
+__global__ void e8_voronoi_cd_panel64_2bit_f32(
+    float* __restrict__ Q_io,
+    const float* __restrict__ G_in,
+    const float* __restrict__ H_sub,
+    const float* __restrict__ H_inv8,
+    const float* __restrict__ c_scale,
+    float* __restrict__ Delta_out,
+    unsigned char* __restrict__ packed_io,
+    int M, int N, int j0, int n_grp
+) {
+    const int tid = threadIdx.x;
+    const int m = blockIdx.x * 64 + tid;
+
+    __shared__ float sh_H[64][64];
+    __shared__ float sh_Hinv[8][8][8];
+    __shared__ float sh_g[64][65];
+
+    #pragma unroll 4
+    for (int r = 0; r < 64; ++r) sh_H[r][tid] = H_sub[r * 64 + tid];
+    #pragma unroll
+    for (int k = 0; k < 8; ++k) {
+        int idx = k * 64 + tid;
+        sh_Hinv[idx >> 6][(idx & 63) >> 3][idx & 7] = H_inv8[idx];
+    }
+    if (m < M) {
+        const float* g_row = G_in + (size_t)m * (size_t)N + j0;
+        #pragma unroll 4
+        for (int c = 0; c < 64; ++c) sh_g[tid][c] = g_row[c];
+    }
+    __syncthreads();
+    if (m >= M) return;
+
+    const int n_blk = N >> 3;
+    const int blk_j0 = j0 >> 3;
+    float* q_row = Q_io + (size_t)m * (size_t)N + j0;
+    float* d_row = Delta_out + (size_t)m * 64;
+    unsigned char* p_row = packed_io + ((size_t)m * (size_t)n_blk + (size_t)blk_j0) * 2;
+
+    const int grp_cols = N / n_grp;
+    const int g = j0 / grp_cols;
+    const float sc = c_scale[(size_t)m * (size_t)n_grp + (size_t)g];
+    const float inv_sc = 1.0f / sc;
+
+    for (int b = 0; b < 8; ++b) {
+        const int base_c = b * 8;
+        float q_old[8], g_b[8];
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) {
+            q_old[i] = q_row[base_c + i];
+            g_b[i] = sh_g[tid][base_c + i];
+        }
+
+        // Candidate 1: Exact 8x8 block Newton step
+        float y1[8], p1[8], d1[8];
+        unsigned char c1[2];
+        #pragma unroll
+        for (int j = 0; j < 8; ++j) {
+            float step = 0.0f;
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) step += g_b[i] * sh_Hinv[b][i][j];
+            y1[j] = (q_old[j] - step) * sc;
+        }
+        nearest_valid_voronoi_2bit(y1, p1, c1);
+        float dL1 = 0.0f;
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) d1[i] = p1[i] * inv_sc - q_old[i];
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) {
+            float hd = 0.0f;
+            #pragma unroll
+            for (int j = 0; j < 8; ++j) hd += sh_H[base_c + i][base_c + j] * d1[j];
+            dL1 += d1[i] * (2.0f * g_b[i] + hd);
+        }
+
+        // Candidate 2: Diagonal Hessian step
+        float y2[8], p2[8], d2[8];
+        unsigned char c2[2];
+        #pragma unroll
+        for (int j = 0; j < 8; ++j) {
+            float hjj = fmaxf(sh_H[base_c + j][base_c + j], 1e-12f);
+            y2[j] = (q_old[j] - g_b[j] / hjj) * sc;
+        }
+        nearest_valid_voronoi_2bit(y2, p2, c2);
+        float dL2 = 0.0f;
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) d2[i] = p2[i] * inv_sc - q_old[i];
+        #pragma unroll
+        for (int i = 0; i < 8; ++i) {
+            float hd = 0.0f;
+            #pragma unroll
+            for (int j = 0; j < 8; ++j) hd += sh_H[base_c + i][base_c + j] * d2[j];
+            dL2 += d2[i] * (2.0f * g_b[i] + hd);
+        }
+
+        float best_dL = (dL1 <= dL2) ? dL1 : dL2;
+        if (best_dL < -1e-12f) {
+            float best_d[8];
+            if (dL1 <= dL2) {
+                #pragma unroll
+                for (int i = 0; i < 8; ++i) {
+                    best_d[i] = d1[i];
+                    q_row[base_c + i] = p1[i] * inv_sc;
+                    d_row[base_c + i] = d1[i];
+                }
+                p_row[b * 2 + 0] = c1[0];
+                p_row[b * 2 + 1] = c1[1];
+            } else {
+                #pragma unroll
+                for (int i = 0; i < 8; ++i) {
+                    best_d[i] = d2[i];
+                    q_row[base_c + i] = p2[i] * inv_sc;
+                    d_row[base_c + i] = d2[i];
+                }
+                p_row[b * 2 + 0] = c2[0];
+                p_row[b * 2 + 1] = c2[1];
+            }
+            for (int c = base_c + 8; c < 64; ++c) {
+                float acc = 0.0f;
+                #pragma unroll
+                for (int i = 0; i < 8; ++i) acc += best_d[i] * sh_H[base_c + i][c];
+                sh_g[tid][c] += acc;
+            }
+        } else {
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) d_row[base_c + i] = 0.0f;
+        }
+    }
+}
+
+// =========================================================================
+// Kernel 1c: Per-group Diagonal-Hessian-Weighted Optimal Scale Search (2-bit)
+// =========================================================================
+__global__ void e8_voronoi_opt_scale_2bit_f32(
+    const float* __restrict__ W_rot,
+    const float* __restrict__ h_diag,
+    float* __restrict__ c_scale_out,
+    int M, int N, int grp_size
+) {
+    const int n_grp = N / grp_size;
+    const int tid = blockIdx.x * 256 + threadIdx.x;
+    const int total = M * n_grp;
+    if (tid >= total) return;
+    const int m = tid / n_grp;
+    const int g = tid - m * n_grp;
+    const int col0 = g * grp_size;
+    const float* w_grp = W_rot + (size_t)m * (size_t)N + (size_t)col0;
+    const float* h_grp = h_diag + col0;
+
+    float sum_sq = 0.0f;
+    for (int k = 0; k < grp_size; ++k) sum_sq += w_grp[k] * w_grp[k];
+    float rms = sqrtf(fmaxf(sum_sq / (float)grp_size, 1e-16f));
+
+    const float c_grid[7] = {0.85f, 1.00f, 1.15f, 1.30f, 1.45f, 1.65f, 1.85f};
+    const int n_blk_grp = grp_size >> 3;
+    float best_err = 3.402823466e+38f;
+    float best_sc = 1.00f / rms;
+
+    for (int ci = 0; ci < 7; ++ci) {
+        float sc = c_grid[ci] / rms;
+        float inv_sc = 1.0f / sc;
+        float err = 0.0f;
+        for (int b = 0; b < n_blk_grp; ++b) {
+            int off = b << 3;
+            float y[8], p[8];
+            unsigned char code[2];
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) y[i] = w_grp[off + i] * sc;
+            nearest_valid_voronoi_2bit(y, p, code);
+            #pragma unroll
+            for (int i = 0; i < 8; ++i) {
+                float d = w_grp[off + i] - p[i] * inv_sc;
+                err += h_grp[off + i] * d * d;
+            }
+        }
+        if (err < best_err) {
+            best_err = err;
+            best_sc = sc;
+        }
+    }
+    c_scale_out[tid] = best_sc;
+}
+
+// =========================================================================
 // Kernel 2a: Regime-2 Fast 2-bit Decode -> BF16 Scratch
 // =========================================================================
 __global__ void e8_voronoi_decode_2bit_to_bf16(
     const unsigned char* __restrict__ packed_in,
     const unsigned short* __restrict__ inv_scale,
     unsigned short* __restrict__ out_bf16,
-    int M, int n_blk
+    int M, int n_blk, int n_grp
 ) {
     const int idx = blockIdx.x * 256 + threadIdx.x;
     const int total = M * n_blk;
     if (idx >= total) return;
     const int m = idx / n_blk;
-    const float sc = bf16_to_f(inv_scale[m]);
+    const int blk_col = idx - m * n_blk;
+    const int blk_per_grp = n_blk / n_grp;
+    const int g = blk_col / blk_per_grp;
+    const float sc = bf16_to_f(inv_scale[(size_t)m * (size_t)n_grp + (size_t)g]);
     const int p_off = idx * 2;
     float p[8];
     decode_2bytes_to_e8(packed_in[p_off], packed_in[p_off + 1], p);
@@ -359,13 +784,16 @@ __global__ void e8_voronoi_decode_2bit_to_f32(
     const unsigned char* __restrict__ packed_in,
     const float* __restrict__ inv_scale,
     float* __restrict__ out_f32,
-    int M, int n_blk
+    int M, int n_blk, int n_grp
 ) {
     const int idx = blockIdx.x * 256 + threadIdx.x;
     const int total = M * n_blk;
     if (idx >= total) return;
     const int m = idx / n_blk;
-    const float sc = inv_scale[m];
+    const int blk_col = idx - m * n_blk;
+    const int blk_per_grp = n_blk / n_grp;
+    const int g = blk_col / blk_per_grp;
+    const float sc = inv_scale[(size_t)m * (size_t)n_grp + (size_t)g];
     const int p_off = idx * 2;
     float p[8];
     decode_2bytes_to_e8(packed_in[p_off], packed_in[p_off + 1], p);
@@ -430,43 +858,11 @@ __global__ void e8_voronoi_pack_rows_3bit_f32(
     const int r = idx / n_blk;
     const float sc = c_scale[r];
     const float* src = W_rot + ((size_t)idx << 3);
-    float y[8], p[8], pd[8];
+    float y[8], p[8];
     #pragma unroll
     for (int i = 0; i < 8; ++i) y[i] = src[i] * sc;
-    nearest_e8_reg(y, p);
     unsigned char code3[3];
-    encode_e8_to_3bytes(p, code3);
-    decode_3bytes_to_e8(code3[0], code3[1], code3[2], pd);
-    float diff2 = 0.0f;
-    #pragma unroll
-    for (int i = 0; i < 8; ++i) { float d = p[i] - pd[i]; diff2 += d * d; }
-    if (diff2 >= 1e-6f) {
-        for (int it = 0; it < 10 && diff2 >= 1e-6f; ++it) {
-            #pragma unroll
-            for (int i = 0; i < 8; ++i) y[i] *= 0.90f;
-            nearest_e8_reg(y, p);
-            encode_e8_to_3bytes(p, code3);
-            decode_3bytes_to_e8(code3[0], code3[1], code3[2], pd);
-            diff2 = 0.0f;
-            #pragma unroll
-            for (int i = 0; i < 8; ++i) { float d = p[i] - pd[i]; diff2 += d * d; }
-        }
-        if (diff2 >= 1e-6f) {
-            float r2 = vec8_norm2(p);
-            float shrink = sqrtf(24.0f) * rsqrtf(fmaxf(r2, 1e-12f));
-            #pragma unroll
-            for (int i = 0; i < 8; ++i) y[i] = p[i] * shrink;
-            nearest_e8_reg(y, p);
-            encode_e8_to_3bytes(p, code3);
-            decode_3bytes_to_e8(code3[0], code3[1], code3[2], pd);
-            float d2f = 0.0f;
-            #pragma unroll
-            for (int i = 0; i < 8; ++i) { float d = p[i] - pd[i]; d2f += d * d; }
-            if (d2f >= 1e-6f) {
-                code3[0] = 0; code3[1] = 0; code3[2] = 0;
-            }
-        }
-    }
+    nearest_valid_voronoi_3bit(y, p, code3);
     unsigned char* dst = packed_out + (size_t)idx * 3;
     dst[0] = code3[0];
     dst[1] = code3[1];
@@ -514,12 +910,105 @@ def get_e8_2bit_suite():
 def _preinvert_u_diag8(U: torch.Tensor) -> torch.Tensor:
     N = U.size(0)
     nb = N >> 3
-    out = torch.empty((nb, 8, 8), device=U.device, dtype=torch.float32)
-    I8 = torch.eye(8, device=U.device, dtype=torch.float32)
-    for b in range(nb):
-        blk = U[b * 8 : (b + 1) * 8, b * 8 : (b + 1) * 8]
-        out[b] = torch.linalg.solve_triangular(blk, I8, upper=True)
-    return out.contiguous()
+    idx_base = torch.arange(8, device=U.device)
+    blk_offsets = torch.arange(nb, device=U.device).view(-1, 1, 1) * 8
+    U_diag = U[blk_offsets + idx_base.view(1, 8, 1), blk_offsets + idx_base.view(1, 1, 8)]
+    I8 = torch.eye(8, device=U.device, dtype=torch.float32).unsqueeze(0).expand(nb, 8, 8)
+    return torch.linalg.solve_triangular(U_diag, I8, upper=True).contiguous()
+
+
+def _preinvert_h_diag8(H: torch.Tensor) -> torch.Tensor:
+    N = H.size(0)
+    nb = N >> 3
+    idx_base = torch.arange(8, device=H.device)
+    blk_offsets = torch.arange(nb, device=H.device).view(-1, 1, 1) * 8
+    H_diag = H[blk_offsets + idx_base.view(1, 8, 1), blk_offsets + idx_base.view(1, 1, 8)]
+    return torch.linalg.inv(H_diag).contiguous()
+
+
+def _parse_c_scale_2d(c_scale: torch.Tensor, M: int, N: int, device: torch.device) -> Tuple[torch.Tensor, int]:
+    sc = c_scale.to(device=device, dtype=torch.float32)
+    if sc.ndim == 1 or (sc.ndim == 2 and sc.size(1) == 1):
+        return sc.reshape(M, 1).contiguous(), 1
+    assert sc.ndim == 2 and sc.size(0) == M, f"Expected c_scale [{M}, n_grp], got {tuple(sc.shape)}"
+    n_grp = int(sc.size(1))
+    assert N % n_grp == 0 and (N // n_grp) % 64 == 0, f"group_size={N // n_grp} must be divisible by 64"
+    return sc.contiguous(), n_grp
+
+
+@torch.no_grad()
+def opt_scale_e8_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size: int = 0) -> torch.Tensor:
+    """GPU diagonal-Hessian-weighted optimal scale grid search for 2-bit E8/4E8."""
+    M, N = W_rot.shape
+    gs = N if group_size <= 0 else int(group_size)
+    assert N % gs == 0 and gs % 64 == 0, f"N={N}, group_size={gs} must be divisible by 64"
+    n_grp = N // gs
+    W_c = W_rot.to(torch.float32).contiguous()
+    hd_c = h_diag.to(device=W_c.device, dtype=torch.float32).clamp(min=1e-12).reshape(N).contiguous()
+    out = torch.empty((M, n_grp), device=W_c.device, dtype=torch.float32)
+    suite = get_e8_2bit_suite()
+    p_w = ctypes.c_void_p(W_c.data_ptr())
+    p_h = ctypes.c_void_p(hd_c.data_ptr())
+    p_o = ctypes.c_void_p(out.data_ptr())
+    c_M, c_N, c_gs = ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(gs)
+    params = (ctypes.c_void_p * 6)(
+        ctypes.cast(ctypes.byref(p_w), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(p_h), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(p_o), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(c_gs), ctypes.c_void_p),
+    )
+    suite.launch("e8_voronoi_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params)
+    return out
+
+
+@torch.no_grad()
+def _run_cd_sweeps_2bit(
+    Q_rot: torch.Tensor,
+    W_rot: torch.Tensor,
+    packed_out: torch.Tensor,
+    c_scale_2d: torch.Tensor,
+    H_c: torch.Tensor,
+    H_inv8: torch.Tensor,
+    cd_sweeps: int,
+) -> None:
+    if cd_sweeps <= 0:
+        return
+    M, N = W_rot.shape
+    n_grp = c_scale_2d.size(1)
+    suite = get_e8_2bit_suite()
+    G = torch.mm(Q_rot - W_rot.to(device=W_rot.device, dtype=torch.float32), H_c)
+    Delta = torch.empty((M, 64), device=W_rot.device, dtype=torch.float32)
+    p_Q = ctypes.c_void_p(Q_rot.data_ptr())
+    p_G = ctypes.c_void_p(G.data_ptr())
+    p_sc = ctypes.c_void_p(c_scale_2d.data_ptr())
+    p_D = ctypes.c_void_p(Delta.data_ptr())
+    p_pk = ctypes.c_void_p(packed_out.data_ptr())
+    c_M, c_N, c_ng = ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(n_grp)
+    for _ in range(int(cd_sweeps)):
+        for j0 in range(0, N, 64):
+            j1 = j0 + 64
+            H_sub = H_c[j0:j1, j0:j1].contiguous()
+            H_inv_sub = H_inv8[j0 >> 3 : j1 >> 3].contiguous()
+            p_Hs = ctypes.c_void_p(H_sub.data_ptr())
+            p_Hi = ctypes.c_void_p(H_inv_sub.data_ptr())
+            c_j0 = ctypes.c_int(j0)
+            params = (ctypes.c_void_p * 11)(
+                ctypes.cast(ctypes.byref(p_Q), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_G), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_Hs), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_Hi), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_sc), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_D), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(p_pk), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
+                ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
+            )
+            suite.launch("e8_voronoi_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+            G.addmm_(Delta, H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
 
 @torch.no_grad()
@@ -527,6 +1016,8 @@ def gptq_e8_voronoi_pack_2bit_hip(
     W_rot: torch.Tensor,
     U: torch.Tensor,
     c_scale: torch.Tensor,
+    H_rot: Optional[torch.Tensor] = None,
+    cd_sweeps: int = 2,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     M, N = W_rot.shape
     assert N % 64 == 0
@@ -534,7 +1025,7 @@ def gptq_e8_voronoi_pack_2bit_hip(
     Q_rot = torch.empty_like(W_work)
     Err_scaled = torch.empty((M, 64), device=W_work.device, dtype=torch.float32)
     packed_out = torch.empty((M, N >> 3, 2), device=W_work.device, dtype=torch.uint8)
-    c_1d = c_scale.to(device=W_work.device, dtype=torch.float32).reshape(-1).contiguous()
+    c_2d, n_grp = _parse_c_scale_2d(c_scale, M, N, W_work.device)
     U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
     U_diag_inv = _preinvert_u_diag8(U_c)
     suite = get_e8_2bit_suite()
@@ -547,12 +1038,12 @@ def gptq_e8_voronoi_pack_2bit_hip(
         p_W = ctypes.c_void_p(W_work.data_ptr())
         p_U = ctypes.c_void_p(U_sub.data_ptr())
         p_Ui = ctypes.c_void_p(U_inv_sub.data_ptr())
-        p_sc = ctypes.c_void_p(c_1d.data_ptr())
+        p_sc = ctypes.c_void_p(c_2d.data_ptr())
         p_Q = ctypes.c_void_p(Q_rot.data_ptr())
         p_E = ctypes.c_void_p(Err_scaled.data_ptr())
         p_pk = ctypes.c_void_p(packed_out.data_ptr())
-        c_M, c_N, c_j0 = ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(j0)
-        params = (ctypes.c_void_p * 10)(
+        c_M, c_N, c_j0, c_ng = ctypes.c_int(M), ctypes.c_int(N), ctypes.c_int(j0), ctypes.c_int(n_grp)
+        params = (ctypes.c_void_p * 11)(
             ctypes.cast(ctypes.byref(p_W), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(p_U), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(p_Ui), ctypes.c_void_p),
@@ -563,10 +1054,16 @@ def gptq_e8_voronoi_pack_2bit_hip(
             ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
+            ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
         )
         suite.launch("e8_voronoi_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
+
+    if H_rot is not None and cd_sweeps > 0:
+        H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
+        H_inv8 = _preinvert_h_diag8(H_c)
+        _run_cd_sweeps_2bit(Q_rot, W_rot, packed_out, c_2d, H_c, H_inv8, cd_sweeps)
     return Q_rot, packed_out
 
 
@@ -589,7 +1086,11 @@ def _fb_decode_e8_voronoi_2bit_f32(packed_u8: torch.Tensor, inv_scale: torch.Ten
     q[..., 7] = h
     c = _nearest_e8_cpu(q * 0.25)
     p = q - 4.0 * c
-    sc = inv_scale.to(device=packed_u8.device, dtype=torch.float32).reshape(M, 1, 1)
+    if inv_scale.ndim == 2:
+        n_grp = inv_scale.size(1)
+        sc = inv_scale.to(device=packed_u8.device, dtype=torch.float32).repeat_interleave(n_blk // n_grp, dim=1).unsqueeze(-1)
+    else:
+        sc = inv_scale.to(device=packed_u8.device, dtype=torch.float32).reshape(M, 1, 1)
     return (p * sc).reshape(M, N)
 
 
@@ -602,22 +1103,25 @@ def decode_e8_voronoi_2bit_bf16_hip(
     out_bf16: Optional[torch.Tensor] = None,
 ) -> torch.Tensor:
     n_blk = N >> 3
+    n_grp = 1 if inv_scale_bf16.ndim == 1 else int(inv_scale_bf16.size(1))
+    sc_c = inv_scale_bf16.contiguous()
     if out_bf16 is None:
         out_bf16 = torch.empty((M, N), device=packed_u8.device, dtype=torch.bfloat16)
     suite = get_e8_2bit_suite()
     if suite.backend == "pytorch_fallback" or not packed_u8.is_cuda or out_bf16.dtype != torch.bfloat16:
-        out_bf16.copy_(_fb_decode_e8_voronoi_2bit_f32(packed_u8, inv_scale_bf16, M, N).to(out_bf16.dtype))
+        out_bf16.copy_(_fb_decode_e8_voronoi_2bit_f32(packed_u8, sc_c, M, N).to(out_bf16.dtype))
         return out_bf16
     p_pk = ctypes.c_void_p(packed_u8.data_ptr())
-    p_sc = ctypes.c_void_p(inv_scale_bf16.data_ptr())
+    p_sc = ctypes.c_void_p(sc_c.data_ptr())
     p_out = ctypes.c_void_p(out_bf16.data_ptr())
-    c_M, c_nb = ctypes.c_int(M), ctypes.c_int(n_blk)
-    params = (ctypes.c_void_p * 5)(
+    c_M, c_nb, c_ng = ctypes.c_int(M), ctypes.c_int(n_blk), ctypes.c_int(n_grp)
+    params = (ctypes.c_void_p * 6)(
         ctypes.cast(ctypes.byref(p_pk), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(p_sc), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(p_out), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_nb), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
     )
     suite.launch("e8_voronoi_decode_2bit_to_bf16", ((M * n_blk + 255) // 256, 1, 1), (256, 1, 1), params, device_index=packed_u8.device.index)
     return out_bf16
@@ -631,21 +1135,23 @@ def decode_e8_voronoi_2bit_f32_hip(
     N: int,
 ) -> torch.Tensor:
     n_blk = N >> 3
+    n_grp = 1 if inv_scale_f32.ndim == 1 else int(inv_scale_f32.size(1))
+    sc = inv_scale_f32.to(device=packed_u8.device, dtype=torch.float32).contiguous()
     suite = get_e8_2bit_suite()
     if suite.backend == "pytorch_fallback" or not packed_u8.is_cuda:
-        return _fb_decode_e8_voronoi_2bit_f32(packed_u8, inv_scale_f32, M, N)
-    sc = inv_scale_f32.to(device=packed_u8.device, dtype=torch.float32).reshape(-1).contiguous()
+        return _fb_decode_e8_voronoi_2bit_f32(packed_u8, sc, M, N)
     out_f = torch.empty((M, N), device=packed_u8.device, dtype=torch.float32)
     p_pk = ctypes.c_void_p(packed_u8.data_ptr())
     p_sc = ctypes.c_void_p(sc.data_ptr())
     p_out = ctypes.c_void_p(out_f.data_ptr())
-    c_M, c_nb = ctypes.c_int(M), ctypes.c_int(n_blk)
-    params = (ctypes.c_void_p * 5)(
+    c_M, c_nb, c_ng = ctypes.c_int(M), ctypes.c_int(n_blk), ctypes.c_int(n_grp)
+    params = (ctypes.c_void_p * 6)(
         ctypes.cast(ctypes.byref(p_pk), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(p_sc), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(p_out), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_nb), ctypes.c_void_p),
+        ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
     )
     suite.launch("e8_voronoi_decode_2bit_to_f32", ((M * n_blk + 255) // 256, 1, 1), (256, 1, 1), params, device_index=packed_u8.device.index)
     return out_f

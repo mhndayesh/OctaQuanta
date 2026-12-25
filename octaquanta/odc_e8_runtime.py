@@ -640,9 +640,10 @@ def convert_qwen3_to_odc_e8(
             L_h = torch.linalg.cholesky(H_rot)
             H_inv = torch.cholesky_inverse(L_h)
             U = torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True)
-            del H_rot, L_h, H_inv
+            del L_h, H_inv
 
-            Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U, c_scale)
+            Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U, c_scale, H_rot=H_rot)
+            del H_rot
             W_hat = Q_M.T @ Q_rot @ Q_N
             dW = W_hat - W_orig
             y_sq = (W_orig @ H * W_orig).sum().item()

@@ -45,7 +45,7 @@ from .convert_8bit_to_odc_e8 import (
     _hsvd_lowrank,
     _load_proj_f32_on_gpu,
 )
-from .e8_fused_hip import gptq_e8_voronoi_pack_hip
+from .e8_fused_hip import gptq_e8_voronoi_pack_hip, pack_e8_voronoi_opt_hip
 from .odc_e8_runtime import (
     DEFAULT_RHT_SEEDS,
     make_rht_matrix,
@@ -119,7 +119,7 @@ def build_calib_token_ids(
     return torch.tensor(chunks, dtype=torch.long)
 
 
-def _cholesky_u(H: torch.Tensor, damp_rel: float = 0.01) -> torch.Tensor:
+def _prep_hessian_rot(H: torch.Tensor, damp_rel: float = 0.01) -> Tuple[torch.Tensor, torch.Tensor]:
     Hs = 0.5 * (H + H.T)
     diag_mean = float(Hs.diag().mean().item())
     damp = max(1e-6, damp_rel * max(diag_mean, 1e-6))
@@ -130,7 +130,13 @@ def _cholesky_u(H: torch.Tensor, damp_rel: float = 0.01) -> torch.Tensor:
         Hs.diagonal().add_(damp * 10.0 + 1e-3)
         L = torch.linalg.cholesky(Hs)
     H_inv = torch.cholesky_inverse(L)
-    return torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True)
+    U = torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True)
+    return Hs, U
+
+
+def _cholesky_u(H: torch.Tensor, damp_rel: float = 0.01) -> torch.Tensor:
+    _, U = _prep_hessian_rot(H, damp_rel=damp_rel)
+    return U
 
 
 @torch.no_grad()
@@ -145,9 +151,7 @@ def _pack_e8_matrix(
 ):
     M, N = W_orig.shape
     Q_M, Q_N = rht_f32[M], rht_f32[N]
-    H_rot = Q_N @ H @ Q_N.T
-    U_rot = _cholesky_u(H_rot, damp_rel=damp_rel)
-    del H_rot
+    H_damped, U_rot = _prep_hessian_rot(Q_N @ H @ Q_N.T, damp_rel=damp_rel)
 
     core_a = None
     core_b = None
@@ -163,7 +167,7 @@ def _pack_e8_matrix(
             row_std = R_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
             c_scale = c_opt / row_std
             inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-            Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(R_rot, U_rot, c_scale)
+            Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(R_rot, U_rot, c_scale, H_rot=H_damped)
             E_hat = Q_M.T @ Q_rot @ Q_N
             A, B_t = _hsvd_lowrank(W_orig - E_hat, L_h, hsvd_rank)
             C = A @ B_t
@@ -176,7 +180,7 @@ def _pack_e8_matrix(
         row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
         c_scale = c_opt / row_std
         inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-        Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale)
+        Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale, H_rot=H_damped)
         W_hat = Q_M.T @ Q_rot @ Q_N
         del W_rot
 
@@ -184,7 +188,7 @@ def _pack_e8_matrix(
     y_sq = float((W_orig @ H * W_orig).sum().item())
     e_sq = float((dW @ H * dW).sum().item())
     rel_err = math.sqrt(max(0.0, e_sq) / max(1e-12, y_sq))
-    del U_rot, Q_rot, W_hat
+    del H_damped, U_rot, Q_rot, W_hat
     return pk_u8, inv_sc, core_a, core_b, rel_err
 
 
@@ -281,14 +285,26 @@ def _pack_e8_with_precomputed_u(
     U_rot: torch.Tensor,
     rht_f32: Dict[int, torch.Tensor],
     c_opt: float = 1.60,
+    H_rot: Optional[torch.Tensor] = None,
+    cd_sweeps: int = 2,
+    opt_scales: bool = False,
+    group_size: int = 512,
+    scale_format: str = "fp16",
 ):
     M, N = W_orig.shape
     Q_M, Q_N = rht_f32[M], rht_f32[N]
     W_rot = Q_M @ W_orig @ Q_N.T
-    row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
-    c_scale = c_opt / row_std
-    inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-    Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale)
+    if opt_scales and H_rot is not None:
+        Q_rot, pk_u8, inv_sc = pack_e8_voronoi_opt_hip(
+            W_rot, U_rot, H_rot, bits=3, group_size=group_size,
+            cd_sweeps=cd_sweeps, scale_format=scale_format,
+        )
+        inv_sc = inv_sc.to(torch.bfloat16 if scale_format == "bf16" else torch.float32).contiguous()
+    else:
+        row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
+        c_scale = c_opt / row_std
+        inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
+        Q_rot, pk_u8 = gptq_e8_voronoi_pack_hip(W_rot, U_rot, c_scale, H_rot=H_rot, cd_sweeps=cd_sweeps)
     W_hat = Q_M.T @ Q_rot @ Q_N
     dW = W_hat - W_orig
     y_sq = float((W_orig @ H * W_orig).sum().item())
@@ -588,28 +604,28 @@ def convert_qwen4_35b_to_odc_e8(
                 else:
                     H_dn = eye_I
 
-                # Compute U_rot for H_dim ONCE and reuse for separate gate_proj + up_proj!
-                U_gu = _cholesky_u(Q_H @ H_gu @ Q_H.T, damp_rel=damp_rel)
+                # Compute U_rot + damped H_rot for H_dim ONCE and reuse for separate gate_proj + up_proj!
+                H_gu_rot, U_gu = _prep_hessian_rot(Q_H @ H_gu @ Q_H.T, damp_rel=damp_rel)
                 w_g = layer.mlp.experts.gate_up_proj[ei, :I_dim].float()
-                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=c_opt)
+                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=c_opt, H_rot=H_gu_rot)
                 g_pk_all[ei] = pk.cpu()
                 g_sc_all[ei] = sc.cpu()
                 exp_errs.append(re_g)
 
                 w_u = layer.mlp.experts.gate_up_proj[ei, I_dim:].float()
-                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=c_opt)
+                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=c_opt, H_rot=H_gu_rot)
                 u_pk_all[ei] = pk.cpu()
                 u_sc_all[ei] = sc.cpu()
                 exp_errs.append(re_u)
-                del U_gu, w_g, w_u
+                del H_gu_rot, U_gu, w_g, w_u
 
-                U_dn = _cholesky_u(Q_I @ H_dn @ Q_I.T, damp_rel=damp_rel)
+                H_dn_rot, U_dn = _prep_hessian_rot(Q_I @ H_dn @ Q_I.T, damp_rel=damp_rel)
                 w_dn = layer.mlp.experts.down_proj[ei].float()
-                pk, sc, re_dn = _pack_e8_with_precomputed_u(w_dn, H_dn, U_dn, rht_f32, c_opt=c_opt)
+                pk, sc, re_dn = _pack_e8_with_precomputed_u(w_dn, H_dn, U_dn, rht_f32, c_opt=c_opt, H_rot=H_dn_rot)
                 dn_pk_all[ei] = pk.cpu()
                 dn_sc_all[ei] = sc.cpu()
                 exp_errs.append(re_dn)
-                del U_dn, w_dn
+                del H_dn_rot, U_dn, w_dn
 
             out_tensors["experts.gate.packed"] = g_pk_all
             out_tensors["experts.gate.inv_scale"] = g_sc_all
