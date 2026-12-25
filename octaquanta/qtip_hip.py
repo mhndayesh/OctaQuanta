@@ -342,6 +342,114 @@ def _round_inv_scales_qtip(inv_unit: torch.Tensor, scale_format: str) -> torch.T
     raise ValueError(f"Unsupported scale_format={scale_format!r}")
 
 
+def _fb_viterbi_sb256(
+    W_sb: torch.Tensor,
+    h_diag_sb: torch.Tensor,
+    c_scale_2d: torch.Tensor,
+    K: int,
+    N_total: int,
+    j0: int,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Pure-PyTorch Viterbi fallback (Intel XPU / Apple MPS / CPU) matching the exact GPU trellis hash."""
+    dev = W_sb.device
+    M = W_sb.size(0)
+    n_grp = c_scale_2d.size(1)
+    gs = N_total // n_grp
+    n_e = 1 << K
+    n_states = 256
+    pb = (128 * K) // 8
+    lut_u = _get_lut_unit_gpu(dev).to(device=dev, dtype=torch.float32)
+
+    # Precompute emission table [256 states, n_e edges, 2] and next state [256, n_e]
+    s_idx = torch.arange(n_states, device=dev, dtype=torch.int64).unsqueeze(1)
+    e_idx = torch.arange(n_e, device=dev, dtype=torch.int64).unsqueeze(0)
+    u = ((s_idx << K) | e_idx) & 0xFFFFFFFF
+    h = (u * 0x9E3779B1) & 0xFFFFFFFF
+    h = h ^ (h >> 16)
+    h = (h * 0x85EBCA6B) & 0xFFFFFFFF
+    h = h ^ (h >> 13)
+    em0 = lut_u[h & 0xFF]        # [256, n_e]
+    em1 = lut_u[(h >> 8) & 0xFF] # [256, n_e]
+    next_s = ((s_idx << K) | e_idx) & 0xFF  # [256, n_e]
+
+    # Map each target state to its predecessor (state, edge) pairs for vectorized push/pull
+    W_c = W_sb.to(torch.float32)
+    hd_c = h_diag_sb.to(device=dev, dtype=torch.float32)
+    sc_g = torch.empty((M, 256), device=dev, dtype=torch.float32)
+    for col in range(0, 256, 64):
+        g = (j0 + col) // gs
+        sc_g[:, col : col + 64] = c_scale_2d[:, g : g + 1]
+    inv_g = 1.0 / sc_g.clamp(min=1e-12)
+
+    INF = 1e30
+    dp = torch.full((M, n_states), INF, device=dev, dtype=torch.float32)
+    dp[:, 0] = 0.0
+    bp_state = torch.empty((128, M, n_states), device=dev, dtype=torch.uint8)
+    bp_edge = torch.empty((128, M, n_states), device=dev, dtype=torch.uint8)
+
+    # Flattened transitions: 256 * n_e
+    src_flat = s_idx.expand(n_states, n_e).reshape(-1)
+    edge_flat = e_idx.expand(n_states, n_e).reshape(-1)
+    dst_flat = next_s.reshape(-1)
+    order = torch.argsort(dst_flat)
+    n_pred = n_e  # Every dst state has exactly n_e predecessors (since K <= 8)
+    pred_s = src_flat[order].reshape(n_states, n_pred)
+    pred_e = edge_flat[order].reshape(n_states, n_pred)
+    em0_p = em0.reshape(-1)[order].reshape(n_states, n_pred)
+    em1_p = em1.reshape(-1)[order].reshape(n_states, n_pred)
+
+    for t in range(128):
+        x0 = W_c[:, 2 * t] * sc_g[:, 2 * t]
+        x1 = W_c[:, 2 * t + 1] * sc_g[:, 2 * t + 1]
+        h0 = hd_c[2 * t]
+        h1 = hd_c[2 * t + 1]
+        # Gather predecessor dp [M, 256, n_e]
+        dp_prev = dp[:, pred_s]  # [M, 256, n_e]
+        d0 = x0.view(M, 1, 1) - em0_p.unsqueeze(0)
+        d1 = x1.view(M, 1, 1) - em1_p.unsqueeze(0)
+        cost = dp_prev + h0 * d0 * d0 + h1 * d1 * d1
+        best_cost, best_p = cost.min(dim=2)
+        dp = best_cost
+        bp_state[t] = pred_s[torch.arange(n_states, device=dev).unsqueeze(0), best_p].to(torch.uint8)
+        bp_edge[t] = pred_e[torch.arange(n_states, device=dev).unsqueeze(0), best_p].to(torch.uint8)
+
+    cur_s = dp.argmin(dim=1)  # [M]
+    edges = torch.empty((M, 128), device=dev, dtype=torch.int64)
+    Q_sb = torch.empty((M, 256), device=dev, dtype=torch.float32)
+    m_ar = torch.arange(M, device=dev)
+    for t in range(127, -1, -1):
+        e_t = bp_edge[t, m_ar, cur_s].to(torch.int64)
+        p_t = bp_state[t, m_ar, cur_s].to(torch.int64)
+        edges[:, t] = e_t
+        Q_sb[:, 2 * t] = em0[p_t, e_t] * inv_g[:, 2 * t]
+        Q_sb[:, 2 * t + 1] = em1[p_t, e_t] * inv_g[:, 2 * t + 1]
+        cur_s = p_t
+
+    # Pack 128 edges of K bits into pb bytes (exact match to qtip_get_edge_k5/k6)
+    edges_np = edges.detach().cpu().numpy()
+    pk_sb = torch.zeros((M, pb), dtype=torch.uint8)
+    pk_np = pk_sb.numpy()
+    if K == 5:
+        for g in range(16):
+            o = g * 5
+            e = edges_np[:, g * 8 : g * 8 + 8]
+            v = e[:, 0] | (e[:, 1] << 5) | (e[:, 2] << 10) | (e[:, 3] << 15) | (e[:, 4] << 20) | (e[:, 5] << 25) | (e[:, 6] << 30) | (e[:, 7] << 35)
+            for b in range(5):
+                pk_np[:, o + b] = (v >> (8 * b)) & 0xFF
+    elif K == 6:
+        for g in range(32):
+            o = g * 3
+            e = edges_np[:, g * 4 : g * 4 + 4]
+            v = e[:, 0] | (e[:, 1] << 6) | (e[:, 2] << 12) | (e[:, 3] << 18)
+            for b in range(3):
+                pk_np[:, o + b] = (v >> (8 * b)) & 0xFF
+    else:  # K == 4
+        e0 = edges_np[:, 0::2]
+        e1 = edges_np[:, 1::2]
+        pk_np[:] = (e0 | (e1 << 4)) & 0xFF
+    return Q_sb, pk_sb.to(dev)
+
+
 @torch.no_grad()
 def _viterbi_sb256(
     W_sb: torch.Tensor,
@@ -351,6 +459,9 @@ def _viterbi_sb256(
     N_total: int,
     j0: int,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
+    suite = get_qtip_suite()
+    if suite.backend == "pytorch_fallback" or not W_sb.is_cuda:
+        return _fb_viterbi_sb256(W_sb, h_diag_sb, c_scale_2d, K, N_total, j0)
     M = W_sb.size(0)
     n_grp = c_scale_2d.size(1)
     pb = (128 * K) // 8
@@ -359,7 +470,6 @@ def _viterbi_sb256(
     lut_u = _get_lut_unit_gpu(W_c.device)
     Q_sb = torch.empty((M, 256), device=W_c.device, dtype=torch.float32)
     pk_sb = torch.empty((M, pb), device=W_c.device, dtype=torch.uint8)
-    suite = get_qtip_suite()
     p_w = ctypes.c_void_p(W_c.data_ptr())
     p_h = ctypes.c_void_p(hd_c.data_ptr())
     p_sc = ctypes.c_void_p(c_scale_2d.data_ptr())

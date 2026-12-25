@@ -449,12 +449,66 @@ def test_cpu_unit_regressions() -> None:
     print("  PASS: knapsack DP, MCKP DP, calib split filter, E8P12 shape, GGUF per-512 repack")
 
 
+def test_tier2_cpu_fallback_and_gguf() -> None:
+    print("[6/6] Cross-vendor CPU fallback (E8P12, QTIP-2.5/3.0) & Tier 2 GGUF (47/48/49)...")
+    from octaquanta.e8p_hip import _fb_decode_e8p12_2bit_f32, opt_scale_e8p12_2bit_hip, gptq_e8p12_pack_2bit_hip
+    from octaquanta.qtip_hip import _fb_decode_qtip_f32, pack_qtip_opt_hip
+    from octaquanta.export_odce8_qwen4_gguf import (
+        GGML_TYPE_ODCE8_E8P12,
+        GGML_TYPE_ODCE8_QTIP25,
+        GGML_TYPE_ODCE8_QTIP30,
+        StreamingGGUFWriter,
+        pack_odce8_e8p12_gguf,
+        pack_odce8_qtip_gguf,
+        repack_strata_tier2_to_gguf,
+    )
+
+    torch.manual_seed(42)
+    M, N = 8, 256
+    W = torch.randn((M, N), device="cpu", dtype=torch.float32) * 0.05
+    H = torch.eye(N, device="cpu", dtype=torch.float32)
+    U = torch.eye(N, device="cpu", dtype=torch.float32)
+
+    # Pure-PyTorch CPU fallback E8P12
+    sc12 = opt_scale_e8p12_2bit_hip(W, H.diagonal(), group_size=64)
+    Q12, pk12 = gptq_e8p12_pack_2bit_hip(W, U, sc12, H_rot=H, cd_sweeps=1)
+    W12 = _fb_decode_e8p12_2bit_f32(pk12, 1.0 / sc12, M, N)
+    assert float((Q12 - W12).abs().max().item()) <= 1e-6
+
+    # Pure-PyTorch CPU fallback QTIP-2.5 & 3.0
+    for bits, pb in ((2.5, 80), (3.0, 96)):
+        Qq, pkq, invq = pack_qtip_opt_hip(W, U, H, bits=bits, group_size=64, cd_sweeps=0, scale_format="strata_u8")
+        assert pkq.shape == (M, 1, pb)
+        Wq = _fb_decode_qtip_f32(pkq, invq, M, N, bits=bits)
+        assert float((Qq - Wq).abs().max().item()) <= 1e-6
+
+    # GGUF v3 Tier 2 (47/48/49) pack + StreamingGGUFWriter roundtrip
+    b12, t12 = pack_odce8_e8p12_gguf(W, cd_sweeps=0)
+    b25, t25 = pack_odce8_qtip_gguf(W, k_bits=5, cd_sweeps=0)
+    b30, t30 = pack_odce8_qtip_gguf(W, k_bits=6, cd_sweeps=0)
+    assert (t12, b12.size) == (GGML_TYPE_ODCE8_E8P12, M * 70)
+    assert (t25, b25.size) == (GGML_TYPE_ODCE8_QTIP25, M * 86)
+    assert (t30, b30.size) == (GGML_TYPE_ODCE8_QTIP30, M * 102)
+    r12, rt12 = repack_strata_tier2_to_gguf(b12.tobytes(), 11)
+    assert rt12 == GGML_TYPE_ODCE8_E8P12 and np.array_equal(r12, b12)
+    with tempfile.TemporaryDirectory() as td:
+        gp = Path(td) / "tier2_test.gguf"
+        with StreamingGGUFWriter(gp, []) as w:
+            w.add_tensor("t_e8p12", (N, M), t12, b12)
+            w.add_tensor("t_qtip25", (N, M), t25, b25)
+            w.add_tensor("t_qtip30", (N, M), t30, b30)
+            w.finalize()
+        assert gp.exists() and gp.stat().st_size > b12.size + b25.size + b30.size
+    print("  PASS: CPU fallback (E8P12, QTIP-2.5, QTIP-3.0) + GGUF Tier 2 (47/48/49)")
+
+
 def main() -> None:
     test_imports_and_cli_help()
     test_ram_guard()
     test_rht_and_e8_roundtrip()
     test_gguf_export_and_rebrand_roundtrip()
     test_cpu_unit_regressions()
+    test_tier2_cpu_fallback_and_gguf()
     print("\nALL OCTAQUANTA VERIFICATION CHECKS PASSED.")
 
 

@@ -43,6 +43,99 @@ GGML_TYPE_F8_E4M3 = 43
 GGML_TYPE_ODCE8_3B = 44
 GGML_TYPE_ODCE8_2B = 45
 GGML_TYPE_ODCE8_3B_128 = 46
+GGML_TYPE_ODCE8_E8P12 = 47   # QuIP# E8P12 2.0-bit Gaussian lattice (QK=256, 70 B/sb)
+GGML_TYPE_ODCE8_QTIP25 = 48  # QTIP 2.5-bit Trellis-Coded Quantization (QK=256, 86 B/sb)
+GGML_TYPE_ODCE8_QTIP30 = 49  # QTIP 3.0-bit Trellis-Coded Quantization (QK=256, 102 B/sb)
+
+GGML_TYPE_FROM_STRATA_CODE: Dict[int, int] = {
+    11: GGML_TYPE_ODCE8_E8P12,
+    12: GGML_TYPE_ODCE8_QTIP25,
+    13: GGML_TYPE_ODCE8_QTIP30,
+}
+
+STRATA_SB_BYTES: Dict[int, int] = {
+    11: 70,
+    12: 86,
+    13: 102,
+}
+
+
+def repack_strata_tier2_to_gguf(strata_bytes: bytes | np.ndarray, codec_code: int) -> Tuple[np.ndarray, int]:
+    """Validate and pass through exact Tier 2 .strata superblocks (codes 11/12/13) as GGML types 47/48/49."""
+    if codec_code not in GGML_TYPE_FROM_STRATA_CODE:
+        raise ValueError(f"Unsupported Tier 2 strata codec_code={codec_code} (expected 11, 12, or 13)")
+    raw = np.frombuffer(strata_bytes, dtype=np.uint8) if not isinstance(strata_bytes, np.ndarray) else strata_bytes.reshape(-1)
+    sb_sz = STRATA_SB_BYTES[codec_code]
+    if raw.size % sb_sz != 0:
+        raise ValueError(f"Byte length {raw.size} is not a multiple of superblock size {sb_sz} for code {codec_code}")
+    return np.ascontiguousarray(raw), GGML_TYPE_FROM_STRATA_CODE[codec_code]
+
+
+def _pack_strata_tier2_hdr(inv_scale_64: np.ndarray, payload: np.ndarray, sb_bytes: int) -> np.ndarray:
+    """Pack [M, N//256, 4] float32 per-64 inverse scales + [M, N//256, pb] uint8 payload into exact 256-w superblocks."""
+    M, n_sb, _ = inv_scale_64.shape
+    pb = payload.shape[-1]
+    assert sb_bytes == 6 + pb
+    d_max = np.max(inv_scale_64, axis=-1).astype(np.float16)
+    d_f32 = d_max.astype(np.float32)
+    u = np.zeros_like(inv_scale_64, dtype=np.uint8)
+    nz = d_f32 > 0.0
+    if nz.any():
+        ratio = np.zeros_like(inv_scale_64)
+        ratio[nz] = inv_scale_64[nz] / d_f32[nz, None]
+        u[nz] = np.clip(np.rint(ratio[nz] * 255.0), 1, 255).astype(np.uint8)
+    out = np.empty((M, n_sb, sb_bytes), dtype=np.uint8)
+    out[..., :2] = d_max.view(np.uint8).reshape(M, n_sb, 2)
+    out[..., 2:6] = u
+    out[..., 6:] = payload
+    return out.reshape(-1)
+
+
+def pack_odce8_e8p12_gguf(
+    w_f32_2d: torch.Tensor | np.ndarray,
+    H_rot: Optional[torch.Tensor] = None,
+    cd_sweeps: int = 1,
+) -> Tuple[np.ndarray, int]:
+    """Pack rotated [M, N] float32 weights into GGML_TYPE_ODCE8_E8P12 (47, 70 B/256)."""
+    from .e8p_hip import pack_e8p12_2bit_opt_hip
+    w = torch.as_tensor(w_f32_2d, dtype=torch.float32)
+    M, N = w.shape
+    assert N % 256 == 0, f"E8P12 requires N % 256 == 0, got {N}"
+    H = H_rot if H_rot is not None else torch.eye(N, device=w.device, dtype=torch.float32)
+    U = torch.linalg.cholesky(H).t().contiguous()
+    _, pk, inv_eff = pack_e8p12_2bit_opt_hip(w, U, H, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8")
+    inv_np = inv_eff.detach().cpu().numpy().reshape(M, N // 256, 4)
+    pk_np = pk.detach().cpu().numpy().reshape(M, N // 256, 64)
+    return _pack_strata_tier2_hdr(inv_np, pk_np, 70), GGML_TYPE_ODCE8_E8P12
+
+
+def pack_odce8_qtip_gguf(
+    w_f32_2d: torch.Tensor | np.ndarray,
+    k_bits: int = 5,
+    H_rot: Optional[torch.Tensor] = None,
+    cd_sweeps: int = 1,
+) -> Tuple[np.ndarray, int]:
+    """Pack rotated [M, N] float32 weights into GGML_TYPE_ODCE8_QTIP25 (48, K=5) or QTIP30 (49, K=6)."""
+    from .qtip_hip import build_qtip_gauss_lut_i8, pack_qtip_opt_hip, quantize_qtip_strata_subscales_f32
+    if k_bits not in (5, 6):
+        raise ValueError(f"k_bits must be 5 (QTIP-2.5) or 6 (QTIP-3.0), got {k_bits}")
+    bits = 2.5 if k_bits == 5 else 3.0
+    gtype = GGML_TYPE_ODCE8_QTIP25 if k_bits == 5 else GGML_TYPE_ODCE8_QTIP30
+    pb = 80 if k_bits == 5 else 96
+    w = torch.as_tensor(w_f32_2d, dtype=torch.float32)
+    M, N = w.shape
+    assert N % 256 == 0, f"QTIP requires N % 256 == 0, got {N}"
+    H = H_rot if H_rot is not None else torch.eye(N, device=w.device, dtype=torch.float32)
+    U = torch.linalg.cholesky(H).t().contiguous()
+    _, pk, inv_eff = pack_qtip_opt_hip(w, U, H, bits=bits, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8")
+    _, sc_i8_d, sc_i8 = build_qtip_gauss_lut_i8()
+    _, d_f16, u8 = quantize_qtip_strata_subscales_f32(inv_eff, sc_i8)
+    pk_np = pk.detach().cpu().numpy().reshape(M, N // 256, pb)
+    out = np.empty((M, N // 256, 6 + pb), dtype=np.uint8)
+    out[..., :2] = d_f16.detach().cpu().numpy().view(np.uint8).reshape(M, N // 256, 2)
+    out[..., 2:6] = u8.detach().cpu().numpy().reshape(M, N // 256, 4)
+    out[..., 6:] = pk_np
+    return out.reshape(-1), gtype
 
 GGUF_TYPE_U8 = 0
 GGUF_TYPE_I8 = 1

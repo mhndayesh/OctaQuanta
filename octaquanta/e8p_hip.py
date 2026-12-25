@@ -1155,18 +1155,191 @@ def _round_inv_scales_e8p(inv_sc: torch.Tensor, scale_format: str) -> torch.Tens
     raise ValueError(f"Unsupported scale_format={scale_format!r}")
 
 
+def _fb_nearest_e8p(y: torch.Tensor, cb_f: torch.Tensor, cb_n2: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Vectorized PyTorch fallback for exact 65,536-pt S2_E8P nearest-neighbor search.
+    `y`: [..., 8] float32. Returns `(p [..., 8] float32, code [..., 2] uint8)`.
+    """
+    orig = y.shape[:-1]
+    yf = y.reshape(-1, 8)
+    neg = yf < 0.0
+    ay = yf.abs()
+    obj = cb_n2.unsqueeze(0) - 2.0 * torch.mm(ay, cb_f.t())
+    idx = obj.argmin(dim=1)
+    mag = cb_f[idx]
+    p = torch.where(neg, -mag, mag)
+    bits = (1 << torch.arange(8, device=y.device, dtype=torch.int32)).unsqueeze(0)
+    sg = (neg.to(torch.int32) * bits).sum(dim=1).to(torch.uint8)
+    code = torch.stack([idx.to(torch.uint8), sg], dim=-1)
+    return p.reshape(*orig, 8), code.reshape(*orig, 2)
+
+
+def _fb_nearest_e8p12(
+    y: torch.Tensor, cb_f: torch.Tensor, cb_par: torch.Tensor, cb_n2: torch.Tensor
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Vectorized PyTorch fallback for exact 65,536-pt QuIP# E8P12 nearest-neighbor search."""
+    orig = y.shape[:-1]
+    yf = y.reshape(-1, 8)
+    cb2 = cb_f * 2.0
+    cb2_n2 = cb_n2 * 4.0
+    best_obj = torch.full((yf.size(0),), float("inf"), device=y.device, dtype=torch.float32)
+    best_p = torch.empty_like(yf)
+    best_idx = torch.zeros((yf.size(0),), device=y.device, dtype=torch.uint8)
+    best_flags = torch.zeros((yf.size(0),), device=y.device, dtype=torch.uint8)
+    bits8 = (1 << torch.arange(8, device=y.device, dtype=torch.int32)).unsqueeze(0)
+    cb_par_i = cb_par.to(torch.int32)
+    for is_neg in (0, 1):
+        shift = -1.0 if is_neg else 1.0
+        ys = yf - shift
+        neg = ys < 0.0
+        ay = ys.abs()
+        # Fix parity bit 7 to match E8P12 codebook parity (flip smallest |ys| if needed)
+        dots = torch.mm(ay, cb2.t())
+        obj = cb2_n2.unsqueeze(0) - 2.0 * dots
+        idx = obj.argmin(dim=1)
+        sg_raw = (neg.to(torch.int32) * bits8).sum(dim=1)
+        pc = neg.to(torch.int32).sum(dim=1) & 1
+        need_flip = (pc ^ cb_par_i[idx]).bool()
+        if need_flip.any():
+            # Flip coordinate with minimal penalty: 2 * |ys[j]| * cb2[idx, j]
+            c_sel = cb2[idx]
+            pen = 2.0 * ay * c_sel
+            fj = pen.argmin(dim=1)
+            sg_fix = sg_raw ^ (1 << fj)
+            sg_raw = torch.where(need_flip, sg_fix, sg_raw)
+        neg_f = ((sg_raw.unsqueeze(1) & bits8) != 0)
+        mag = cb2[idx]
+        p = torch.where(neg_f, -mag, mag) + shift
+        err = (yf - p).pow(2).sum(dim=1)
+        better = err < best_obj
+        if better.any():
+            best_obj = torch.where(better, err, best_obj)
+            best_p = torch.where(better.unsqueeze(1), p, best_p)
+            best_idx = torch.where(better, idx.to(torch.uint8), best_idx)
+            flags = ((sg_raw & 0x7F) | (is_neg << 7)).to(torch.uint8)
+            best_flags = torch.where(better, flags, best_flags)
+    code = torch.stack([best_idx, best_flags], dim=-1)
+    return best_p.reshape(*orig, 8), code.reshape(*orig, 2)
+
+
+def _fb_opt_scale_e8p(W_rot: torch.Tensor, h_diag: torch.Tensor, gs: int, is_e8p12: bool = False) -> torch.Tensor:
+    M, N = W_rot.shape
+    n_grp = N // gs
+    Wg = W_rot.to(torch.float32).reshape(M, n_grp, gs)
+    hg = h_diag.to(device=Wg.device, dtype=torch.float32).clamp(min=1e-12).reshape(n_grp, gs)
+    rms = Wg.pow(2).mean(dim=-1).clamp(min=1e-16).sqrt()
+    if is_e8p12:
+        cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(Wg.device)
+        c_grid = (1.60, 1.90, 2.20, 2.50, 2.80, 3.10, 3.40, 3.80, 4.20)
+        best_sc = (2.80 / rms).clone()
+    else:
+        cb_u8, cb_n2 = _get_e8p_cb_gpu(Wg.device)
+        cb_par = None
+        c_grid = (1.05, 1.20, 1.35, 1.50, 1.65, 1.80, 1.95, 2.15, 2.35)
+        best_sc = (1.65 / rms).clone()
+    cb_f = cb_u8.to(device=Wg.device, dtype=torch.float32)
+    cb_n2 = cb_n2.to(device=Wg.device, dtype=torch.float32)
+    if cb_par is not None:
+        cb_par = cb_par.to(device=Wg.device)
+    best_err = torch.full((M, n_grp), float("inf"), device=Wg.device, dtype=torch.float32)
+    for c in c_grid:
+        sc = c / rms
+        inv_sc = 1.0 / sc
+        y = (Wg * sc.unsqueeze(-1)).reshape(M, n_grp, gs // 8, 8)
+        if is_e8p12:
+            p, _ = _fb_nearest_e8p12(y, cb_f, cb_par, cb_n2)
+        else:
+            p, _ = _fb_nearest_e8p(y, cb_f, cb_n2)
+        d = Wg - p.reshape(M, n_grp, gs) * inv_sc.unsqueeze(-1)
+        err = (d.pow(2) * hg.unsqueeze(0)).sum(dim=-1)
+        better = err < best_err
+        best_err = torch.where(better, err, best_err)
+        best_sc = torch.where(better, sc, best_sc)
+    return best_sc.contiguous()
+
+
+def _fb_gptq_e8p_pack(
+    W_rot: torch.Tensor,
+    U: torch.Tensor,
+    c_2d: torch.Tensor,
+    n_grp: int,
+    H_rot: Optional[torch.Tensor],
+    cd_sweeps: int,
+    is_e8p12: bool = False,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    M, N = W_rot.shape
+    gs = N // n_grp
+    W_work = W_rot.to(torch.float32).contiguous().clone()
+    Q_rot = torch.empty_like(W_work)
+    packed_out = torch.empty((M, N >> 3, 2), device=W_work.device, dtype=torch.uint8)
+    U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
+    if is_e8p12:
+        cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(W_work.device)
+    else:
+        cb_u8, cb_n2 = _get_e8p_cb_gpu(W_work.device)
+        cb_par = None
+    cb_f = cb_u8.to(device=W_work.device, dtype=torch.float32)
+    cb_n2 = cb_n2.to(device=W_work.device, dtype=torch.float32)
+    if cb_par is not None:
+        cb_par = cb_par.to(device=W_work.device)
+    for b in range(0, N, 8):
+        b1 = b + 8
+        g = b // gs
+        sc = c_2d[:, g : g + 1]
+        inv_sc = 1.0 / sc
+        xb = W_work[:, b:b1]
+        yb = xb * sc
+        if is_e8p12:
+            pb, code = _fb_nearest_e8p12(yb, cb_f, cb_par, cb_n2)
+        else:
+            pb, code = _fb_nearest_e8p(yb, cb_f, cb_n2)
+        qb = pb * inv_sc
+        Q_rot[:, b:b1] = qb
+        packed_out[:, b >> 3, :] = code
+        if b1 < N:
+            U_bb = U_c[b:b1, b:b1]
+            err = torch.linalg.solve_triangular(U_bb, (xb - qb).t(), upper=True).t()
+            W_work[:, b1:].addmm_(err, U_c[b:b1, b1:], beta=1.0, alpha=-1.0)
+    if H_rot is not None and cd_sweeps > 0:
+        H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
+        hd = H_c.diagonal().clamp(min=1e-12)
+        G = torch.mm(Q_rot - W_rot.to(device=W_work.device, dtype=torch.float32), H_c)
+        for _ in range(int(cd_sweeps)):
+            for b in range(0, N, 8):
+                b1 = b + 8
+                g = b // gs
+                sc = c_2d[:, g : g + 1]
+                inv_sc = 1.0 / sc
+                xb = Q_rot[:, b:b1] - G[:, b:b1] / hd[b:b1].unsqueeze(0)
+                if is_e8p12:
+                    pb, code = _fb_nearest_e8p12(xb * sc, cb_f, cb_par, cb_n2)
+                else:
+                    pb, code = _fb_nearest_e8p(xb * sc, cb_f, cb_n2)
+                qb = pb * inv_sc
+                D = qb - Q_rot[:, b:b1]
+                H_bb = H_c[b:b1, b:b1]
+                dL = (D * (2.0 * G[:, b:b1] + torch.mm(D, H_bb))).sum(dim=1)
+                mask = (dL < -1e-12).unsqueeze(1)
+                D_acc = torch.where(mask, D, torch.zeros_like(D))
+                Q_rot[:, b:b1] = torch.where(mask, qb, Q_rot[:, b:b1])
+                packed_out[:, b >> 3, :] = torch.where(mask, code, packed_out[:, b >> 3, :])
+                G.addmm_(D_acc, H_c[b:b1, :], beta=1.0, alpha=1.0)
+    return Q_rot, packed_out
+
+
 @torch.no_grad()
 def opt_scale_e8p_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size: int = 0) -> torch.Tensor:
-    """GPU diagonal-Hessian-weighted optimal scale grid search for 2-bit S2_E8P."""
+    """Diagonal-Hessian-weighted optimal scale grid search for 2-bit S2_E8P (HIP/CUDA + PyTorch fallback)."""
     M, N = W_rot.shape
     gs = N if group_size <= 0 else int(group_size)
     assert N % gs == 0 and gs % 64 == 0, f"N={N}, group_size={gs} must be divisible by 64"
     n_grp = N // gs
     W_c = W_rot.to(torch.float32).contiguous()
     hd_c = h_diag.to(device=W_c.device, dtype=torch.float32).clamp(min=1e-12).reshape(N).contiguous()
+    suite = get_e8p_suite()
+    if suite.backend == "pytorch_fallback" or not W_c.is_cuda:
+        return _fb_opt_scale_e8p(W_c, hd_c, gs, is_e8p12=False)
     cb_u8, cb_n2 = _get_e8p_cb_gpu(W_c.device)
     out = torch.empty((M, n_grp), device=W_c.device, dtype=torch.float32)
-    suite = get_e8p_suite()
     p_w = ctypes.c_void_p(W_c.data_ptr())
     p_h = ctypes.c_void_p(hd_c.data_ptr())
     p_cb = ctypes.c_void_p(cb_u8.data_ptr())
@@ -1257,10 +1430,11 @@ def gptq_e8p_pack_2bit_hip(
     packed_out = torch.empty((M, N >> 3, 2), device=W_work.device, dtype=torch.uint8)
     c_2d, n_grp = _parse_c_scale_2d(c_scale, M, N, W_work.device)
     U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
+    suite = get_e8p_suite()
+    if suite.backend == "pytorch_fallback" or not W_work.is_cuda:
+        return _fb_gptq_e8p_pack(W_work, U_c, c_2d, n_grp, H_rot, cd_sweeps, is_e8p12=False)
     U_diag_inv = _preinvert_u_diag8(U_c)
     cb_u8, cb_n2 = _get_e8p_cb_gpu(W_work.device)
-    suite = get_e8p_suite()
-    assert suite.backend in ("hiprtc", "nvrtc"), f"Native GPU backend required for S2_E8P GPTQ, got {suite.backend}"
 
     for j0 in range(0, N, 64):
         j1 = j0 + 64
@@ -1484,16 +1658,18 @@ def decode_e8p_2bit_f32_hip(
 # =========================================================================
 @torch.no_grad()
 def opt_scale_e8p12_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size: int = 0) -> torch.Tensor:
-    """GPU diagonal-Hessian-weighted optimal scale grid search for 2-bit QuIP# E8P12."""
+    """Diagonal-Hessian-weighted optimal scale grid search for 2-bit QuIP# E8P12 (HIP/CUDA + PyTorch fallback)."""
     M, N = W_rot.shape
     gs = N if group_size <= 0 else int(group_size)
     assert N % gs == 0 and gs % 64 == 0, f"N={N}, group_size={gs} must be divisible by 64"
     n_grp = N // gs
     W_c = W_rot.to(torch.float32).contiguous()
     hd_c = h_diag.to(device=W_c.device, dtype=torch.float32).clamp(min=1e-12).reshape(N).contiguous()
+    suite = get_e8p_suite()
+    if suite.backend == "pytorch_fallback" or not W_c.is_cuda:
+        return _fb_opt_scale_e8p(W_c, hd_c, gs, is_e8p12=True)
     cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(W_c.device)
     out = torch.empty((M, n_grp), device=W_c.device, dtype=torch.float32)
-    suite = get_e8p_suite()
     p_w = ctypes.c_void_p(W_c.data_ptr())
     p_h = ctypes.c_void_p(hd_c.data_ptr())
     p_cb = ctypes.c_void_p(cb_u8.data_ptr())
@@ -1588,10 +1764,11 @@ def gptq_e8p12_pack_2bit_hip(
     packed_out = torch.empty((M, N >> 3, 2), device=W_work.device, dtype=torch.uint8)
     c_2d, n_grp = _parse_c_scale_2d(c_scale, M, N, W_work.device)
     U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
+    suite = get_e8p_suite()
+    if suite.backend == "pytorch_fallback" or not W_work.is_cuda:
+        return _fb_gptq_e8p_pack(W_work, U_c, c_2d, n_grp, H_rot, cd_sweeps, is_e8p12=True)
     U_diag_inv = _preinvert_u_diag8(U_c)
     cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(W_work.device)
-    suite = get_e8p_suite()
-    assert suite.backend in ("hiprtc", "nvrtc"), f"Native GPU backend required for E8P12 GPTQ, got {suite.backend}"
 
     for j0 in range(0, N, 64):
         j1 = j0 + 64
