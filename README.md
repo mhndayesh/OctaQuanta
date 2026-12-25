@@ -1,0 +1,96 @@
+# OctaQuanta
+
+Companion Python toolkit for **OctaQuanta (`ODCE8`)** — 2-bit (`E8/4E8`) and 3-bit (`E8/8E8`) Voronoi lattice quantization with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
+
+- **Inference runtime fork:** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch)
+- Keeping the Python quantization & export pipeline separate from the C/C++/HIP/CUDA `llama.cpp` fork keeps the inference runtime lean and easy to rebase onto upstream `ggml-org/llama.cpp`.
+
+## `Qwen4-35B-A3B` OctaQuanta Variants
+
+| Variant | Total Size (GiB) | Layout | 1× RX 9070 XT `MTP(2)` Dec |
+| --- | ---: | --- | ---: |
+| **`OQ2_3_Compact`** | `22.32` | Mixed 2-bit/3-bit experts (`~12.6 GiB` active GPU footprint) | **`99.93 t/s`** (`16/16`, `0` loops) |
+| **`OQ3_UltraSmall`** | `21.87` | 3-bit experts + `ODCE8_3B_128` compressed CPU Engram | `70.56 t/s` (`16/16`, `0` loops) |
+| **`OQ3_Light`** | `24.68` | 3-bit experts + compact INT4-class dense/dict | `63.08 t/s` (`16/16`, `0` loops) |
+| **`OQ3_Balanced`** | `25.15` | 3-bit experts + balanced dense | `74.38 t/s` (`16/16`, `0` loops) |
+| **`OQ3_HQ`** | `33.87` | 3-bit experts + `Q8_0` dense (`-ctk/-ctv q8_0`) | `81.16 t/s` (`16/16`, `0` loops) |
+
+*(Baseline: 2× RX 9070 XT Unsloth `UD-Q4_K_M` scored `16/16` at `62.29–74.19 t/s`.)*
+
+## Installation
+
+```bash
+pip install -e .
+```
+
+> Requires PyTorch (ROCm/HIP, CUDA, or CPU), `numpy`, `safetensors`, and `transformers`.
+
+## Quickstart
+
+### 1. Quantize a `Qwen4-35B-A3B-FP8` Model (1 Layer at a Time)
+
+```bash
+octaquanta-quantize-qwen4 \
+  --src <path/to/Qwen4-35B-A3B-FP8> \
+  --out ./checkpoints/odc_e8_qwen4_35b_v1_int4 \
+  --calib-parquet <optional/wikitext-train.parquet>
+```
+
+### 2. Build All 5 `Qwen4-35B-A3B` Variants (Single-Pass, RAM-Capped)
+
+```bash
+octaquanta-build-all5 --src <path/to/Qwen4-35B-A3B-FP8>
+```
+
+*(Override default `./checkpoints` and `./audits` roots via `OCTAQUANTA_CKPT_ROOT` / `OCTAQUANTA_AUDIT_DIR` or CLI flags.)*
+
+### 3. Export Quantized Checkpoints to GGUF v3
+
+```bash
+octaquanta-export-gguf \
+  --model all \
+  --src-gguf <path/to/reference-qwen4.gguf> \
+  --fp8-src-dir <path/to/Qwen4-35B-A3B-FP8> \
+  --ckpt-root ./checkpoints \
+  --out-dir ./checkpoints/gguf_odce8
+```
+
+### 4. Rebrand GGUF Metadata for Release
+
+```bash
+octaquanta-rebrand-gguf \
+  --src-dir ./checkpoints/gguf_odce8 \
+  --dst-dir ./dist/octaquanta_gguf \
+  --models all
+```
+
+Pass `--verify-only` to validate existing shards without rewriting payloads.
+
+## Verification
+
+Run the end-to-end verification suite (imports, CLI `--help`, OS RAM guard subprocess cap, RHT orthogonality, E8 2-bit/3-bit roundtrip cosine similarity, and streaming GGUF v3 export + rebrand byte-parity roundtrip):
+
+```bash
+python -m tests.test_verify
+```
+
+## Package Architecture
+
+| Module | Role |
+| --- | --- |
+| `octaquanta/odc_hw_backend.py` | Auto-detection (ROCm `hiprtc`, CUDA `nvrtc`, XPU, MPS, CPU) and atomic persistent kernel cache |
+| `octaquanta/ram_guard.py` | OS-enforced host RAM cap (Windows JobObject / POSIX telemetry) |
+| `octaquanta/e8_fused_hip.py` | Fused 3-bit `E8/8E8` Voronoi packer and kernels |
+| `octaquanta/e8_2bit_hip.py` | Fused 2-bit `E8/4E8` Voronoi packer and kernels |
+| `octaquanta/odc_e8_runtime.py` | Matrix-free Kronecker RHT utilities and embedding quantizers |
+| `octaquanta/qwen4_fast_attn_hip.py` | Fast attention helpers for Qwen4 calibration |
+| `octaquanta/odc_qwen4_runtime.py` | CPU-resident Engram/PLE lookup and Qwen4 runtime helpers |
+| `octaquanta/convert_8bit_to_odc_e8.py` | Safetensors streaming reader, FP8 block detection, and H-SVD decomposition |
+| `octaquanta/convert_qwen4_35b_to_odc_e8.py` | 1-layer-at-a-time streaming `Qwen4-35B-A3B-FP8` → `ODCE8` converter |
+| `octaquanta/build_qwen4_35b_all5.py` | Single-pass producer for all 5 `Qwen4-35B-A3B` OctaQuanta variants |
+| `octaquanta/export_odce8_qwen4_gguf.py` | Streaming GGUF v3 exporter (`ODCE8_3B`, `ODCE8_2B`, `ODCE8_3B_128`, RHT signs, H-SVD, MTP) |
+| `octaquanta/rebrand_octaquanta_gguf.py` | Streaming 64 MiB atomic GGUF v3 metadata rewriter & verifier |
+
+## License
+
+See [LICENSE](LICENSE) (`MITNC-1.0`).
