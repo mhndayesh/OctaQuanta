@@ -347,7 +347,9 @@ def build(args: argparse.Namespace) -> None:
                     f"({sp.stat().st_size} B != expected {E * slab_bytes} B) and no build_meta.json."
                 )
     else:
-        meta_path.write_text(json.dumps(expected_meta, indent=2), encoding="utf-8")
+        meta_tmp = meta_path.with_suffix(".json.tmp")
+        meta_tmp.write_text(json.dumps(expected_meta, indent=2), encoding="utf-8")
+        meta_tmp.replace(meta_path)
 
     # Precompute RHT & RoPE
     Q_2048 = make_rht_matrix(D, seed=DEFAULT_RHT_SEEDS[D], device=device, dtype=torch.float32)

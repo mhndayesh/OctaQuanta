@@ -228,7 +228,7 @@ def _pack_e8_2bit_with_u(
     c_opt: float = 1.00,
     H_rot=None,
     cd_sweeps: int = 2,
-    opt_scales: bool = True,
+    opt_scales: bool = False,
     group_size: int = 512,
 ):
     M, N = W_orig.shape
@@ -260,7 +260,7 @@ def build_all_5(
     calib_seqs: int = 64,
     calib_len: int = 256,
     batch_size: int = 4,
-    opt_scales: bool = True,
+    opt_scales: bool = False,
     group_size: int = 512,
 ) -> dict:
     t0_all = time.perf_counter()
@@ -292,8 +292,9 @@ def build_all_5(
     # Phase B: Export INT8 & INT4 meta.safetensors + embed 64x256 calibration on CPU
     print("[Phase B] Building meta.safetensors (INT8 & INT4) + balanced 64x256 calibration...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(str(src_dir), trust_remote_code=False)
+    extra_pq = [Path(os.environ["OCTAQUANTA_CALIB_PARQUET"])] if os.environ.get("OCTAQUANTA_CALIB_PARQUET") else None
     try:
-        calib_ids = build_diverse_calib_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len)
+        calib_ids = build_diverse_calib_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len, extra_parquets=extra_pq)
     except Exception as exc:
         print(f"WARN: build_diverse_calib_ids failed ({exc}), falling back to build_calib_token_ids", flush=True)
         calib_ids = build_calib_token_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len)
@@ -692,7 +693,7 @@ def main() -> None:
     ap.add_argument("--ckpt-root", default=None, help="Output checkpoints root directory (default: ./checkpoints or OCTAQUANTA_CKPT_ROOT)")
     ap.add_argument("--audit-dir", default=None, help="Output audits directory (default: ./audits or OCTAQUANTA_AUDIT_DIR)")
     ap.add_argument("--calib-parquet", default=None, help="Optional calibration parquet path (or set OCTAQUANTA_CALIB_PARQUET)")
-    ap.add_argument("--no-opt-scales", action="store_true", help="Disable per-512 FP16 optimal scales (use legacy per-row scales)")
+    ap.add_argument("--opt-scales", action="store_true", help="Enable per-512 FP16 optimal scales for GGUF export (default: per-row BF16 for odc_qwen4_runtime)")
     args = ap.parse_args()
 
     if args.calib_parquet:
@@ -720,7 +721,7 @@ def main() -> None:
         if not snaps:
             raise SystemExit("ERROR: --src <path/to/Qwen4-35B-A3B-FP8> is required (no local Hugging Face snapshot found).")
         src_path = Path(snaps[-1])
-    build_all_5(src_path, opt_scales=not args.no_opt_scales)
+    build_all_5(src_path, opt_scales=args.opt_scales)
 
 
 if __name__ == "__main__":

@@ -45,8 +45,8 @@ def solve_expert_knapsack(
 
     used_dp = False
     if non_uniform and budget > 0:
-        g = budget
-        for c in pos_costs:
+        g = pos_costs[0]
+        for c in pos_costs[1:]:
             g = math.gcd(g, c)
         g = max(1, g)
         cap = budget // g
