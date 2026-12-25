@@ -287,7 +287,7 @@ def _pack_e8_with_precomputed_u(
     c_opt: float = 1.60,
     H_rot: Optional[torch.Tensor] = None,
     cd_sweeps: int = 2,
-    opt_scales: bool = False,
+    opt_scales: bool = True,
     group_size: int = 512,
     scale_format: str = "fp16",
 ):
@@ -299,7 +299,7 @@ def _pack_e8_with_precomputed_u(
             W_rot, U_rot, H_rot, bits=3, group_size=group_size,
             cd_sweeps=cd_sweeps, scale_format=scale_format,
         )
-        inv_sc = inv_sc.to(torch.bfloat16 if scale_format == "bf16" else torch.float32).contiguous()
+        inv_sc = inv_sc.to(torch.float16 if scale_format == "fp16" else torch.bfloat16).contiguous()
     else:
         row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
         c_scale = c_opt / row_std
@@ -577,11 +577,11 @@ def convert_qwen4_35b_to_odc_e8(
 
             # 3. Pack all 256 MoE experts with SEPARATE gate (Q_512) and up (Q_512) rotations!
             g_pk_all = torch.empty((E, I_dim, H_dim // 8, 3), dtype=torch.uint8)
-            g_sc_all = torch.empty((E, I_dim), dtype=torch.bfloat16)
+            g_sc_all = torch.empty((E, I_dim, H_dim // 512), dtype=torch.float16)
             u_pk_all = torch.empty((E, I_dim, H_dim // 8, 3), dtype=torch.uint8)
-            u_sc_all = torch.empty((E, I_dim), dtype=torch.bfloat16)
+            u_sc_all = torch.empty((E, I_dim, H_dim // 512), dtype=torch.float16)
             dn_pk_all = torch.empty((E, H_dim, I_dim // 8, 3), dtype=torch.uint8)
-            dn_sc_all = torch.empty((E, H_dim), dtype=torch.bfloat16)
+            dn_sc_all = torch.empty((E, H_dim, I_dim // 512), dtype=torch.float16)
 
             Q_H = rht_f32[H_dim]
             Q_I = rht_f32[I_dim]

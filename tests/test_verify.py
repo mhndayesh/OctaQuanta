@@ -128,7 +128,10 @@ def test_rht_and_e8_roundtrip() -> None:
         eff_check, D_f16, u8_sub = quantize_strata_subscales_f32(inv2_g)
         assert float((eff_check - inv2_g).abs().max().item()) < 1e-6
         assert D_f16.shape == (M, N // 256) and u8_sub.shape == (M, N // 256, 4)
-        rep2 = repack_odce8_2b(pk2_g.cpu().numpy(), inv2_g[:, : N // 512].cpu().numpy())
+        Q2_g512, pk2_g512, inv2_g512 = pack_e8_voronoi_opt_hip(W, H, H, bits=2, group_size=512, cd_sweeps=2, scale_format="fp16")
+        W2_g512 = decode_e8_voronoi_2bit_f32_hip(pk2_g512, inv2_g512, M, N)
+        assert float((Q2_g512 - W2_g512).abs().max().item()) < 1e-5
+        rep2 = repack_odce8_2b(pk2_g512.cpu().numpy(), inv2_g512.cpu().numpy())
         assert rep2.size == M * (N // 512) * 130, f"Unexpected repack_odce8_2b size {rep2.size}"
         print(f"  PASS: opt-scale 3b-g512 err={err3_g:.2e} cos={cos3_g:.5f}, 2b-g64-strata err={err2_g:.2e} cos={cos2_g:.5f}")
 
@@ -396,11 +399,62 @@ def test_gguf_export_and_rebrand_roundtrip() -> None:
     print("  PASS: GGUF v3 export + rebrand + INT32 tag + exact payload byte parity")
 
 
+def test_cpu_unit_regressions() -> None:
+    print("[5/5] CPU-only regression checks (knapsack DP, calib split filter, E8P12 shape, GGUF g512) ...")
+    from octaquanta.build_qwen4_strata_v2 import _pack_strata_sb_bytes
+    from octaquanta.calib_utils import _discover_train_parquets
+    from octaquanta.export_odce8_qwen4_gguf import repack_odce8_2b, repack_odce8_3b
+    from octaquanta.moe_knapsack import solve_expert_knapsack, solve_projection_mckp
+
+    # 1. Exact discrete knapsack optimality (non-uniform costs)
+    ek = solve_expert_knapsack(np.array([12.0, 9.0, 9.0]), np.array([6, 5, 5]), byte_budget=10)
+    assert ek["use_3b"].tolist() == [False, True, True] and ek["used_extra_bytes"] == 10 and abs(ek["total_error_reduction"] - 18.0) < 1e-9
+
+    # 2. Exact discrete MCKP optimality (non-convex / unequal discrete steps)
+    mc = solve_projection_mckp(
+        np.array([[0, 6, 100], [0, 5, 100], [0, 5, 100]]),
+        np.array([[20.0, 8.0, 8.0], [20.0, 11.0, 11.0], [20.0, 11.0, 11.0]]),
+        total_byte_budget=10,
+    )
+    assert mc["chosen_cfg"].tolist() == [0, 1, 1] and mc["used_bytes"] == 10 and abs(mc["total_error"] - 42.0) < 1e-9
+
+    # 3. Split provenance rejects validation/test parent directories
+    with tempfile.TemporaryDirectory() as td:
+        val_dir = Path(td) / "validation"
+        val_dir.mkdir()
+        val_pq = val_dir / "00000.parquet"
+        val_pq.write_bytes(b"")
+        found = _discover_train_parquets([val_pq])
+        assert val_pq not in found, f"Validation parquet leaked: {found}"
+
+    # 4. E8P12 superblock serializer accepts [M, N//8, 2] shape on CPU
+    M_t, N_t = 4, 512
+    pk_e8p12 = torch.zeros((M_t, N_t // 8, 2), dtype=torch.uint8)
+    inv_eff = torch.full((M_t, N_t // 64), 0.1, dtype=torch.float32)
+    raw_e8p12, d_f16, u8 = _pack_strata_sb_bytes(pk_e8p12, inv_eff, "e8p12")
+    assert len(raw_e8p12) == M_t * (N_t // 256) * 70
+    assert d_f16.shape == (M_t, N_t // 256) and u8.shape == (M_t, N_t // 256, 4)
+
+    # 5. GGUF repack accepts per-512 scale arrays [M, N//512]
+    pk3 = np.zeros((M_t, N_t // 8, 3), dtype=np.uint8)
+    sc512 = np.full((M_t, N_t // 512), 0.25, dtype=np.float32)
+    r3 = repack_odce8_3b(pk3, sc512)
+    assert r3.size == M_t * (N_t // 512) * 194
+    assert float(r3[:2].view(np.float16)[0]) == 0.25
+    pk2 = np.zeros((M_t, N_t // 8, 2), dtype=np.uint8)
+    r2 = repack_odce8_2b(pk2, sc512)
+    assert r2.size == M_t * (N_t // 512) * 130
+    assert float(r2[:2].view(np.float16)[0]) == 0.25
+
+    print("  PASS: knapsack DP, MCKP DP, calib split filter, E8P12 shape, GGUF per-512 repack")
+
+
 def main() -> None:
     test_imports_and_cli_help()
     test_ram_guard()
     test_rht_and_e8_roundtrip()
     test_gguf_export_and_rebrand_roundtrip()
+    test_cpu_unit_regressions()
     print("\nALL OCTAQUANTA VERIFICATION CHECKS PASSED.")
 
 

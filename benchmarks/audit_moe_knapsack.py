@@ -8,7 +8,8 @@ Strict zero-leakage protocol:
   - Calibration (`64 x 256` from WT2 train + default prompts) produces Hessians
     and per-(layer, expert, cfg) errors used ONLY by the knapsack solvers.
   - Held-out Validation (`32 x 256` from WT2 validation) scores every chosen
-    allocation via exact nonlinear routed MoE output MSE.
+    allocation via exact weighted per-expert nonlinear SwiGLU output MSE
+    (summed across experts; ignores cross-expert error cancellation).
 
 Compares 4 exact iso-byte strategies at the `v3c` 30%-3b / 70%-2b budget:
   1. `v3c_30_70_counts`      : top 77/layer by calibration routing counts
@@ -163,6 +164,11 @@ def run_audit(
     dn_3b = _strata_sb_bytes(H_dim, I_dim, 3)
     cfg_costs_single = np.array([gu_2b + dn_2b, gu_2b + dn_3b, gu_3b + dn_2b, gu_3b + dn_3b], dtype=np.int64)
 
+    if layers != list(range(len(layers))):
+        raise ValueError(
+            f"--layers must be a contiguous prefix starting at 0 (got {layers}); "
+            "omitted intermediate layers cannot be skipped without propagating activations."
+        )
     n_L = len(layers)
     all_counts = np.zeros((n_L, E), dtype=np.int64)
     E_cal_norm = np.zeros((n_L, E, 4), dtype=np.float64)

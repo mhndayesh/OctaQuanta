@@ -80,9 +80,10 @@ def run_qwen3_embed_audit(model_dir: Path, wt2_train: Path, wt2_test: Path, devi
     ).to(device).eval()
     tied = bool(getattr(model.config, "tie_word_embeddings", False))
     W_emb_orig = model.model.embed_tokens.weight.detach().clone()
+    W_lm_orig = None if tied else model.lm_head.weight.detach().clone()
     V, D = W_emb_orig.shape
-    bf16_bytes = V * D * 2
-    int8_bytes = V * (D + 2)
+    bf16_bytes = V * D * 2 * (1 if tied else 2)
+    int8_bytes = V * (D + 2) * (1 if tied else 2)
 
     bf16_ppl = _eval_ppl(model, eval_chunks, device)
     print(f"  -> tied={tied} shape=({V}, {D}) | bf16_ref PPL={bf16_ppl:.4f} ({bf16_bytes/1e6:.1f} MB)", flush=True)
@@ -110,11 +111,14 @@ def run_qwen3_embed_audit(model_dir: Path, wt2_train: Path, wt2_test: Path, devi
         rt_diff = float((tbl.dequant_rows(sample_ids).to(torch.bfloat16) - W_dq[sample_ids]).abs().max().item())
         assert rt_diff == 0.0, f"{name} rt_diff={rt_diff}"
         model.model.embed_tokens.weight.data.copy_(W_dq)
-        if not tied:
-            model.lm_head.weight.data.copy_(W_dq)
+        nb = tbl.byte_size()
+        if not tied and W_lm_orig is not None:
+            tbl_lm = TieredEmbeddingTable.pack(W_lm_orig, hm, group_size=64)
+            model.lm_head.weight.data.copy_(tbl_lm.dequant_full(device=device, dtype=torch.bfloat16))
+            nb += tbl_lm.byte_size()
+            del tbl_lm
         ppl = _eval_ppl(model, eval_chunks, device)
         hit_pct = 100.0 * float(hm[eval_flat].float().mean().item())
-        nb = tbl.byte_size()
         if name == "int8_full":
             int8_ppl = ppl
         elif name == "int4_g64_full":

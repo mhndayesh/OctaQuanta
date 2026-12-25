@@ -33,8 +33,10 @@ CODEC_SPECS = {
 
 
 def _pack_strata_sb_bytes(pk_u8: torch.Tensor, inv_eff: torch.Tensor, codec: str) -> bytes:
-    M, n_sb, pb = pk_u8.shape
     spec = CODEC_SPECS[codec]
+    if codec == "e8p12" and pk_u8.ndim == 3 and pk_u8.shape[2] == 2 and pk_u8.shape[1] % 32 == 0:
+        pk_u8 = pk_u8.contiguous().reshape(pk_u8.shape[0], pk_u8.shape[1] // 32, 64)
+    M, n_sb, pb = pk_u8.shape
     assert pb == spec["pb"]
     if codec == "e8p12":
         _, D_f16, u8 = quantize_e8p_strata_subscales_f32(inv_eff)

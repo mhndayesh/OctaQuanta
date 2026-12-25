@@ -34,7 +34,9 @@ def _discover_train_parquets(extra_parquets: Optional[Sequence[Path]] = None) ->
     if extra_parquets:
         for p in extra_parquets:
             pp = Path(p)
-            if pp.exists() and "test" not in pp.name.lower() and "val" not in pp.name.lower():
+            parts_low = [part.lower() for part in pp.parts]
+            bad = any(tok in part for part in parts_low for tok in ("test", "val", "validation", "dev"))
+            if pp.exists() and not bad:
                 out.append(pp)
     hf_hub = Path.home() / ".cache" / "huggingface" / "hub"
     if hf_hub.exists():

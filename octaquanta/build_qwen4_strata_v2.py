@@ -120,8 +120,10 @@ def _pack_strata_sb_bytes(pk_u8: torch.Tensor, inv_eff: torch.Tensor, codec: str
     Layout per 256-weight superblock: `fp16 D (2 B) | 4x u8 sub-scales (4 B) | payload (pb B)`.
     Returns `(raw_bytes, D_f16 [M, n_sb], u8 [M, n_sb, 4])`.
     """
-    M, n_sb, pb = pk_u8.shape
     spec = CODEC_SPECS[codec]
+    if codec == "e8p12" and pk_u8.ndim == 3 and pk_u8.shape[2] == 2 and pk_u8.shape[1] % 32 == 0:
+        pk_u8 = pk_u8.contiguous().reshape(pk_u8.shape[0], pk_u8.shape[1] // 32, 64)
+    M, n_sb, pb = pk_u8.shape
     assert pb == spec["pb"], f"Expected pb={spec['pb']} for {codec}, got {pb}"
     if codec == "e8p12":
         _, D_f16, u8 = quantize_e8p_strata_subscales_f32(inv_eff)
@@ -163,7 +165,8 @@ def _verify_sb_roundtrip(
     eff_i8 = (D_t.unsqueeze(-1) * (u_t / 255.0)).reshape(M, n_sb * 4)
 
     if codec == "e8p12":
-        dec = decode_e8p12_2bit_f32_hip(pk, eff_i8, M, N)
+        pk_dec = pk.contiguous().reshape(M, n_sb * 32, 2)
+        dec = decode_e8p12_2bit_f32_hip(pk_dec, eff_i8, M, N)
     else:
         _, _, sc_i8 = build_qtip_gauss_lut_i8()
         dec = decode_qtip_f32_hip(pk, eff_i8 * float(sc_i8), M, N, bits=spec["bits"])
@@ -317,6 +320,35 @@ def build(args: argparse.Namespace) -> None:
     )
 
     args.work_dir.mkdir(parents=True, exist_ok=True)
+    meta_path = args.work_dir / "build_meta.json"
+    expected_meta = {
+        "codec": args.codec,
+        "code_id": spec["code_id"],
+        "slab_bytes": int(slab_bytes),
+        "dn_off": int(dn_off),
+        "cd_sweeps": int(args.cd_sweeps),
+        "calib_seqs": int(args.calib_seqs),
+        "calib_len": int(args.calib_len),
+    }
+    existing_slabs = sorted(args.work_dir.glob("slabs_L*.bin"))
+    if meta_path.exists():
+        saved_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        for k, v in expected_meta.items():
+            if saved_meta.get(k) != v:
+                raise RuntimeError(
+                    f"Work directory {args.work_dir} metadata mismatch on '{k}': "
+                    f"saved={saved_meta.get(k)!r} vs requested={v!r}. Use a separate --work-dir."
+                )
+    elif existing_slabs:
+        for sp in existing_slabs:
+            if sp.stat().st_size != E * slab_bytes:
+                raise RuntimeError(
+                    f"Work directory {args.work_dir} has incompatible slab {sp.name} "
+                    f"({sp.stat().st_size} B != expected {E * slab_bytes} B) and no build_meta.json."
+                )
+    else:
+        meta_path.write_text(json.dumps(expected_meta, indent=2), encoding="utf-8")
+
     # Precompute RHT & RoPE
     Q_2048 = make_rht_matrix(D, seed=DEFAULT_RHT_SEEDS[D], device=device, dtype=torch.float32)
     Q_512 = make_rht_matrix(I_dim, seed=DEFAULT_RHT_SEEDS[I_dim], device=device, dtype=torch.float32)
@@ -328,7 +360,12 @@ def build(args: argparse.Namespace) -> None:
     # Check resume point (only the latest h_cur_after_L{il}.pt is kept on disk)
     start_layer = 0
     for il in range(n_layers):
-        if (args.work_dir / f"slabs_L{il:02d}.bin").exists():
+        sl_p = args.work_dir / f"slabs_L{il:02d}.bin"
+        if sl_p.exists():
+            if sl_p.stat().st_size != E * slab_bytes:
+                raise RuntimeError(
+                    f"Corrupt or mismatched slab {sl_p}: {sl_p.stat().st_size} B != expected {E * slab_bytes} B"
+                )
             start_layer = il + 1
         else:
             break

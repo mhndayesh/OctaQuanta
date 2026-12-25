@@ -500,12 +500,14 @@ def _run_qwen3_closed_loop(
             s_dn = compute_smooth_scales(H_dn.diagonal(), [W_o["mlp.down_proj"]], alpha=smooth_alpha)
             W_hat["mlp.up_proj"] = (W_hat["mlp.up_proj"].float() / s_dn.unsqueeze(1)).to(torch.bfloat16)
             _get_proj(lyr, "mlp.up_proj").weight.data.copy_(W_hat["mlp.up_proj"])
+            if heal_steps > 0 and "mlp.up_proj" in inv_cache:
+                inv_cache["mlp.up_proj"] = inv_cache["mlp.up_proj"] / s_dn.cpu().unsqueeze(1)
             W_o["mlp.down_proj"] = W_o["mlp.down_proj"] * s_dn.unsqueeze(0)
             H_dn = H_dn / (s_dn.unsqueeze(1) * s_dn.unsqueeze(0))
             if C_dn is not None:
                 C_dn = C_dn / (s_dn.unsqueeze(1) * s_dn.unsqueeze(0))
             act_q_all = (act_q_all.float() / s_dn.cpu().view(1, 1, -1)).to(torch.bfloat16)
-            if qep_alpha > 0.0:
+            if need_fp:
                 act_fp_chunks = [(t.float() / s_dn.cpu().view(1, 1, -1)).to(torch.bfloat16) for t in act_fp_chunks]
                 W_o["mlp.up_proj"] = W_o["mlp.up_proj"] / s_dn.unsqueeze(1)
 
@@ -549,12 +551,16 @@ def _run_qwen3_closed_loop(
                 sc_g = healed_sc[pk].to(device)
                 M_p, N_p = orig_weights_cpu[(l_idx, pk)].shape
                 Q_dec = (
-                    decode_e8_voronoi_f32_hip(pk_g, sc_g, M_p, N_p)
-                    if bits == 3
+                    decode_qtip_f32_hip(pk_g, sc_g, M_p, N_p, bits=qtip_bits)
+                    if qtip_bits > 0.0
                     else (
-                        decode_e8p12_2bit_f32_hip(pk_g, sc_g, M_p, N_p)
-                        if codec2b == "e8p12"
-                        else (decode_e8p_2bit_f32_hip(pk_g, sc_g, M_p, N_p) if codec2b == "e8p" else decode_e8_voronoi_2bit_f32_hip(pk_g, sc_g, M_p, N_p))
+                        decode_e8_voronoi_f32_hip(pk_g, sc_g, M_p, N_p)
+                        if bits == 3
+                        else (
+                            decode_e8p12_2bit_f32_hip(pk_g, sc_g, M_p, N_p)
+                            if codec2b == "e8p12"
+                            else (decode_e8p_2bit_f32_hip(pk_g, sc_g, M_p, N_p) if codec2b == "e8p" else decode_e8_voronoi_2bit_f32_hip(pk_g, sc_g, M_p, N_p))
+                        )
                     )
                 )
                 W_hat_p = rht_f32[M_p].T @ Q_dec @ rht_f32[N_p]
@@ -720,6 +726,10 @@ def run_qwen3_suite(
 
         print(f"[qwen3] Running {mode_name} (c_opt={c_opt}, closed_loop={closed_loop}, qep={qep_alpha}, smooth={smooth_alpha}, heal={heal_steps})...", flush=True)
         heal_info = {}
+        if not closed_loop and (heal_steps > 0 or qep_alpha > 0.0 or smooth_alpha > 0.0):
+            raise ValueError(
+                "Options --heal-steps, --qep-alpha, and --smooth-alpha require --closed-loop."
+            )
         if closed_loop:
             cl = _run_qwen3_closed_loop(
                 model, orig_weights_cpu, orig_norms_cpu, calib_chunks, rht_f32, device,
@@ -1083,12 +1093,19 @@ def run_moe_layer_suite(
     mix_esq = np.where(is_hot, e3_esq, e2_esq)
     w_rel_mix = math.sqrt(max(0.0, float(np.sum(counts_np * mix_esq))) / max(1e-12, w_tot_y))
 
-    # Byte accounting for 3 matrices per expert ([I, H], [I, H], [H, I])
+    # Byte accounting for 3 matrices per expert ([I, H], [I, H], [H, I]) including selected scale header format
     n_blocks_per_exp = (3 * H_dim * I_dim) // 8
-    bytes_3b = E * (n_blocks_per_exp * 3 + (2 * I_dim + H_dim) * 2)
-    bytes_2b = E * (n_blocks_per_exp * 2 + (2 * I_dim + H_dim) * 2)
-    bytes_mix = n_hot * (n_blocks_per_exp * 3 + (2 * I_dim + H_dim) * 2) + (E - n_hot) * (
-        n_blocks_per_exp * 2 + (2 * I_dim + H_dim) * 2
+    n_weights_per_exp = 3 * H_dim * I_dim
+    if opt_scales and scale_format == "strata_u8":
+        scale_bytes_per_exp = (n_weights_per_exp // 256) * 6
+    elif opt_scales:
+        scale_bytes_per_exp = (n_weights_per_exp // group_size) * 2
+    else:
+        scale_bytes_per_exp = (2 * I_dim + H_dim) * 2
+    bytes_3b = E * (n_blocks_per_exp * 3 + scale_bytes_per_exp)
+    bytes_2b = E * (n_blocks_per_exp * 2 + scale_bytes_per_exp)
+    bytes_mix = n_hot * (n_blocks_per_exp * 3 + scale_bytes_per_exp) + (E - n_hot) * (
+        n_blocks_per_exp * 2 + scale_bytes_per_exp
     )
 
     out = {

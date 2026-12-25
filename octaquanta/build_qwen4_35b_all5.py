@@ -49,6 +49,8 @@ from .convert_qwen4_35b_to_odc_e8 import (
     build_calib_token_ids,
     load_source_layer_to_gpu,
 )
+from .calib_utils import build_diverse_calib_ids
+from .e8_fused_hip import pack_e8_voronoi_opt_hip
 from .e8_2bit_hip import gptq_e8_voronoi_pack_2bit_hip, pack_rows_e8_3bit_hip
 from .odc_e8_runtime import (
     DEFAULT_RHT_SEEDS,
@@ -218,14 +220,31 @@ def phase_a_export_engrams(src_dir: Path, device: torch.device) -> dict:
 
 
 @torch.no_grad()
-def _pack_e8_2bit_with_u(W_orig, H, U_rot, rht_f32, c_opt: float = 1.00, H_rot=None, cd_sweeps: int = 2):
+def _pack_e8_2bit_with_u(
+    W_orig,
+    H,
+    U_rot,
+    rht_f32,
+    c_opt: float = 1.00,
+    H_rot=None,
+    cd_sweeps: int = 2,
+    opt_scales: bool = True,
+    group_size: int = 512,
+):
     M, N = W_orig.shape
     Q_M, Q_N = rht_f32[M], rht_f32[N]
     W_rot = Q_M @ W_orig @ Q_N.T
-    row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
-    c_scale = c_opt / row_std
-    inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
-    Q_rot, pk2 = gptq_e8_voronoi_pack_2bit_hip(W_rot, U_rot, c_scale, H_rot=H_rot, cd_sweeps=cd_sweeps)
+    if opt_scales and H_rot is not None:
+        Q_rot, pk2, inv_sc = pack_e8_voronoi_opt_hip(
+            W_rot, U_rot, H_rot, bits=2, group_size=group_size,
+            cd_sweeps=cd_sweeps, scale_format="fp16",
+        )
+        inv_sc = inv_sc.to(torch.float16).contiguous()
+    else:
+        row_std = W_rot.std(dim=1, keepdim=True).clamp(min=1e-8)
+        c_scale = c_opt / row_std
+        inv_sc = (1.0 / c_scale).squeeze(1).to(torch.bfloat16).contiguous()
+        Q_rot, pk2 = gptq_e8_voronoi_pack_2bit_hip(W_rot, U_rot, c_scale, H_rot=H_rot, cd_sweeps=cd_sweeps)
     W_hat = Q_M.T @ Q_rot @ Q_N
     dW = W_hat - W_orig
     y_sq = float((W_orig @ H * W_orig).sum().item())
@@ -236,7 +255,14 @@ def _pack_e8_2bit_with_u(W_orig, H, U_rot, rht_f32, c_opt: float = 1.00, H_rot=N
 
 
 @torch.no_grad()
-def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch_size: int = 4) -> dict:
+def build_all_5(
+    src_dir: Path,
+    calib_seqs: int = 64,
+    calib_len: int = 256,
+    batch_size: int = 4,
+    opt_scales: bool = True,
+    group_size: int = 512,
+) -> dict:
     t0_all = time.perf_counter()
     cap = enforce_ram_cap(DEFAULT_MAX_RAM_GB)
     print(f"RAM guard: {cap} | start={get_ram_usage_gb()}", flush=True)
@@ -266,7 +292,11 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
     # Phase B: Export INT8 & INT4 meta.safetensors + embed 64x256 calibration on CPU
     print("[Phase B] Building meta.safetensors (INT8 & INT4) + balanced 64x256 calibration...", flush=True)
     tokenizer = AutoTokenizer.from_pretrained(str(src_dir), trust_remote_code=False)
-    calib_ids = build_calib_token_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len)
+    try:
+        calib_ids = build_diverse_calib_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len)
+    except Exception as exc:
+        print(f"WARN: build_diverse_calib_ids failed ({exc}), falling back to build_calib_token_ids", flush=True)
+        calib_ids = build_calib_token_ids(tokenizer, n_seqs=calib_seqs, seq_len=calib_len)
 
     with SafetensorsShardReader(src_dir) as reader:
         emb_bf = reader.get_tensor("model.language_model.embed_tokens.weight").to(torch.bfloat16).contiguous()
@@ -458,11 +488,11 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
 
             # Pack all 256 experts in 3-bit (ONCE!) + cold 179 in 2-bit for Model 3C
             g_pk3 = torch.empty((E, I_dim, H_dim // 8, 3), dtype=torch.uint8)
-            g_sc3 = torch.empty((E, I_dim), dtype=torch.bfloat16)
+            g_sc3 = torch.empty((E, I_dim, H_dim // group_size), dtype=torch.float16) if opt_scales else torch.empty((E, I_dim), dtype=torch.bfloat16)
             u_pk3 = torch.empty((E, I_dim, H_dim // 8, 3), dtype=torch.uint8)
-            u_sc3 = torch.empty((E, I_dim), dtype=torch.bfloat16)
+            u_sc3 = torch.empty((E, I_dim, H_dim // group_size), dtype=torch.float16) if opt_scales else torch.empty((E, I_dim), dtype=torch.bfloat16)
             d_pk3 = torch.empty((E, H_dim, I_dim // 8, 3), dtype=torch.uint8)
-            d_sc3 = torch.empty((E, H_dim), dtype=torch.bfloat16)
+            d_sc3 = torch.empty((E, H_dim, I_dim // group_size), dtype=torch.float16) if opt_scales else torch.empty((E, H_dim), dtype=torch.bfloat16)
 
             is_2bit = torch.zeros(E, dtype=torch.uint8)
             slot_map = torch.zeros(E, dtype=torch.int32)
@@ -498,11 +528,11 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
                 w_u = layer.mlp.experts.gate_up_proj[ei, I_dim:].float()
                 w_d = layer.mlp.experts.down_proj[ei].float()
 
-                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot)
+                pk, sc, re_g = _pack_e8_with_precomputed_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot, opt_scales=opt_scales, group_size=group_size)
                 g_pk3[ei], g_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_g)
-                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot)
+                pk, sc, re_u = _pack_e8_with_precomputed_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.60, H_rot=H_gu_rot, opt_scales=opt_scales, group_size=group_size)
                 u_pk3[ei], u_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_u)
-                pk, sc, re_d = _pack_e8_with_precomputed_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.60, H_rot=H_dn_rot)
+                pk, sc, re_d = _pack_e8_with_precomputed_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.60, H_rot=H_dn_rot, opt_scales=opt_scales, group_size=group_size)
                 d_pk3[ei], d_sc3[ei] = pk.cpu(), sc.cpu(); exp3_errs.append(re_d)
 
                 if ei in hot_set:
@@ -512,11 +542,11 @@ def build_all_5(src_dir: Path, calib_seqs: int = 64, calib_len: int = 256, batch
                     is_2bit[ei] = 1
                     slot_map[ei] = len(c_slots)
                     c_slots.append(ei)
-                    p2, s2, e2g = _pack_e8_2bit_with_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot)
+                    p2, s2, e2g = _pack_e8_2bit_with_u(w_g, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot, opt_scales=opt_scales, group_size=group_size)
                     c_g_pk.append(p2.cpu()); c_g_sc.append(s2.cpu()); exp2_errs.append(e2g)
-                    p2, s2, e2u = _pack_e8_2bit_with_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot)
+                    p2, s2, e2u = _pack_e8_2bit_with_u(w_u, H_gu, U_gu, rht_f32, c_opt=1.00, H_rot=H_gu_rot, opt_scales=opt_scales, group_size=group_size)
                     c_u_pk.append(p2.cpu()); c_u_sc.append(s2.cpu()); exp2_errs.append(e2u)
-                    p2, s2, e2d = _pack_e8_2bit_with_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.00, H_rot=H_dn_rot)
+                    p2, s2, e2d = _pack_e8_2bit_with_u(w_d, H_dn, U_dn, rht_f32, c_opt=1.00, H_rot=H_dn_rot, opt_scales=opt_scales, group_size=group_size)
                     c_d_pk.append(p2.cpu()); c_d_sc.append(s2.cpu()); exp2_errs.append(e2d)
 
                 del H_gu_rot, H_dn_rot, U_gu, U_dn, w_g, w_u, w_d
@@ -662,6 +692,7 @@ def main() -> None:
     ap.add_argument("--ckpt-root", default=None, help="Output checkpoints root directory (default: ./checkpoints or OCTAQUANTA_CKPT_ROOT)")
     ap.add_argument("--audit-dir", default=None, help="Output audits directory (default: ./audits or OCTAQUANTA_AUDIT_DIR)")
     ap.add_argument("--calib-parquet", default=None, help="Optional calibration parquet path (or set OCTAQUANTA_CALIB_PARQUET)")
+    ap.add_argument("--no-opt-scales", action="store_true", help="Disable per-512 FP16 optimal scales (use legacy per-row scales)")
     args = ap.parse_args()
 
     if args.calib_parquet:
@@ -689,7 +720,7 @@ def main() -> None:
         if not snaps:
             raise SystemExit("ERROR: --src <path/to/Qwen4-35B-A3B-FP8> is required (no local Hugging Face snapshot found).")
         src_path = Path(snaps[-1])
-    build_all_5(src_path)
+    build_all_5(src_path, opt_scales=not args.no_opt_scales)
 
 
 if __name__ == "__main__":
