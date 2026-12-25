@@ -1,11 +1,22 @@
 # OctaQuanta
 
+![Status: Experimental](https://img.shields.io/badge/status-experimental-orange)
+
+> [!WARNING]
+> **Experimental:** OctaQuanta (`ODCE8`) is under active development. GGUF tensor layouts, quantization presets, and benchmarks may evolve.
+
 Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** 2-bit (`E8/4E8`) and 3-bit (`E8/8E8`) E8 Voronoi lattice vector quantization pipeline with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
 - **Inference runtime fork:** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)
 - **Pre-quantized models (Hugging Face Collection):** [`mhndayesh/octaquanta`](https://huggingface.co/collections/mhndayesh/octaquanta) *(one repository per base model holding all its OctaQuanta variants)*
 - **Underlying research & ODC paper:** [`mhndayesh/AtomODM-on-demand-construct`](https://github.com/mhndayesh/AtomODM-on-demand-construct)
 - Keeping the Python quantization & export pipeline separate from the C/C++/HIP/CUDA `llama.cpp` fork keeps the inference runtime lean and easy to rebase onto upstream `ggml-org/llama.cpp`.
+
+## Available OctaQuanta Models
+
+| Base Model | Type | OctaQuanta Variants | Hugging Face Repo |
+| --- | --- | --- | --- |
+| **`Qwen4-35B-A3B`** | MoE (`35B-A3B`) | 5 variants (`OQ2_3_Compact` 22 GiB → `OQ3_HQ` 34 GiB, 1× 16 GB GPU) | [`mhndayesh/Qwen4-35B-A3B-OctaQuanta-GGUF`](https://huggingface.co/mhndayesh/Qwen4-35B-A3B-OctaQuanta-GGUF) |
 
 ## How OctaQuanta (`ODCE8`) Works
 1. **Kronecker `RHT` Rotation** — spreads outlier weights evenly across blocks in `O(d log d)` with zero extra matrix memory.
