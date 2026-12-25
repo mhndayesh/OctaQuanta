@@ -876,11 +876,316 @@ def export_model(model_name: str, with_mtp: bool = True) -> None:
     print(f"=== COMPLETE {model_name} in {time.perf_counter()-t0:.1f}s | s1={shard1.stat().st_size/1e9:.2f} GB, s2={shard2.stat().st_size/1e9:.2f} GB ===")
 
 
+def _hadamard_128_np() -> np.ndarray:
+    h = np.array([[1.0]], dtype=np.float32)
+    for _ in range(7):
+        h = np.block([[h, h], [h, -h]])
+    return (h / np.float32(np.sqrt(128.0))).astype(np.float32)
+
+
+_H128_NP: Optional[np.ndarray] = None
+
+
+def decode_s8k_unfwht(raw_bytes: bytes, rows: int, cols: int) -> np.ndarray:
+    """Decode Strata S8_K (262 B / 256 weights) and apply inverse normalized FWHT-128 -> float32 [rows, cols]."""
+    global _H128_NP
+    if _H128_NP is None:
+        _H128_NP = _hadamard_128_np()
+    assert cols % 256 == 0, f"S8_K requires cols % 256 == 0, got {cols}"
+    n_sb = cols // 256
+    arr = np.frombuffer(raw_bytes, dtype=np.uint8).reshape(rows, n_sb, 262)
+    d = np.ascontiguousarray(arr[..., :2]).view(np.float16).reshape(rows, n_sb, 1).astype(np.float32)
+    sub = arr[..., 2:6].astype(np.float32) * np.float32(1.0 / 255.0)
+    eff = (d * sub).reshape(rows, cols // 64, 1)
+    qs = arr[..., 6:].view(np.int8).astype(np.float32).reshape(rows, cols // 64, 64)
+    w = (qs * eff).reshape(-1, 128) @ _H128_NP
+    return w.reshape(rows, cols).astype(np.float32)
+
+
+def export_from_strata(
+    strata_path: Path,
+    out_dir: Path,
+    src_gguf: Path,
+    ple_gguf: Path,
+    with_mtp: bool = True,
+) -> Path:
+    """Stream-export a Tier 2 `.strata v1.1` Qwen4-35B-A3B file into 2-shard GGUF v3 (types 47/48/49)."""
+    import zstandard as zstd
+    from .odc_e8_runtime import DEFAULT_RHT_SEEDS
+
+    STRATA_PAGE_16K = 16384
+    STRATA_SEC_FMT = "<QQ32sIIQ"
+    STRATA_EXP_FMT = "<HBBHHQIIII"
+
+    t0 = time.perf_counter()
+    model_name = strata_path.stem
+    model_out = out_dir / model_name
+    model_out.mkdir(parents=True, exist_ok=True)
+    shard1 = model_out / f"{model_name}-00001-of-00002.gguf"
+    shard2 = model_out / f"{model_name}-00002-of-00002.gguf"
+
+    # Disk space check when copying shard 2 might be required
+    free_gb = shutil.disk_usage(str(model_out)).free / (1024 ** 3)
+    if free_gb < 16.0:
+        raise RuntimeError(f"Insufficient free disk space on {model_out}: {free_gb:.1f} GB (need >= 16 GB)")
+
+    with open(strata_path, "rb") as sf:
+        frame = sf.read(STRATA_PAGE_16K)
+        magic = frame[:8]
+        assert magic == b"STRATA\x00\x01", f"Bad strata magic: {magic!r}"
+        # Try 16K table at 0x20 first, then 4K at 0x10
+        secs: Dict[int, Tuple[int, int]] = {}
+        for off_tbl in (0x20, 0x10):
+            cand = {}
+            ok = True
+            for i in range(6):
+                fo, bl, _h, sid, _fl, _res = struct.unpack_from(STRATA_SEC_FMT, frame, off_tbl + i * 64)
+                if sid != i:
+                    ok = False
+                    break
+                cand[sid] = (fo, bl)
+            if ok and cand.get(0, (0, 0))[1] > 0:
+                secs = cand
+                break
+        assert secs, "Could not parse strata section table"
+
+        sf.seek(secs[0][0])
+        man = json.loads(zstd.ZstdDecompressor().decompress(sf.read(secs[0][1])))
+        tmap = {t["name"]: t for t in man["trunk_tensors"]}
+        s1_off = secs[1][0]
+        s3_off, s3_len = secs[3]
+        s4_off = secs[4][0]
+
+        def read_raw(name: str) -> bytes:
+            info = tmap[name]
+            sf.seek(s1_off + int(info["offset"]))
+            return sf.read(int(info["bytes"]))
+
+        def read_f32(name: str) -> np.ndarray:
+            info = tmap[name]
+            return np.frombuffer(read_raw(name), dtype=np.float32).reshape(info["shape"]).copy()
+
+        def read_s8k_f32(name: str) -> np.ndarray:
+            info = tmap[name]
+            rows, cols = int(info["shape"][0]), int(info["shape"][1])
+            return decode_s8k_unfwht(read_raw(name), rows, cols)
+
+        # Read Section 3 expert directory (40 * 256 entries x 32 B)
+        n_layers = 40
+        n_experts = int(man.get("num_experts", 256))
+        sf.seek(s3_off)
+        exp_raw = sf.read(s3_len)
+        assert len(exp_raw) >= n_layers * n_experts * 32
+        exp_entries = [
+            struct.unpack_from(STRATA_EXP_FMT, exp_raw, idx * 32)
+            for idx in range(n_layers * n_experts)
+        ]
+
+        # Build GGUF KVs from template + actual RHT signs from strata Section 1
+        cfg = {"rht_seeds": dict(DEFAULT_RHT_SEEDS), "engram_rht_seed": 20128}
+        kvs = build_kvs(cfg, 0, f"Qwen4-35B-A3B-{model_name}", with_mtp=with_mtp)
+        # Replace odce8.rht_signs.{2048,512} with exact vectors stored in .strata
+        for dim in (2048, 512):
+            nm = f"odce8.rht_signs.{dim}"
+            if nm in tmap:
+                raw_s = read_raw(nm)
+                for ki, (kk, kt, kr) in enumerate(kvs):
+                    if kk == nm:
+                        kvs[ki] = (nm, GGUF_TYPE_ARR, (GGUF_TYPE_I8, dim, raw_s))
+                        break
+
+        print(f"\n=== Exporting from Strata: {strata_path.name} -> {shard1} (mtp={with_mtp}) ===", flush=True)
+        with StreamingGGUFWriter(shard1, kvs) as writer:
+            # 1. Embeddings & lm_head (chunked S8_K -> unFWHT -> Q8_0 for < 3 GB RAM)
+            for src_n, dst_n in (
+                ("model.language_model.embed_tokens.weight", "token_embd.weight"),
+                ("lm_head.weight", "output.weight"),
+            ):
+                info = tmap[src_n]
+                V, D = int(info["shape"][0]), int(info["shape"][1])
+                row_b = (D // 256) * 262
+                base = s1_off + int(info["offset"])
+                chunks = []
+                for r0 in range(0, V, 16384):
+                    r1 = min(V, r0 + 16384)
+                    sf.seek(base + r0 * row_b)
+                    wf = decode_s8k_unfwht(sf.read((r1 - r0) * row_b), r1 - r0, D)
+                    chunks.append(pack_q8_0(wf))
+                writer.add_tensor(dst_n, (D, V), GGML_TYPE_Q8_0, np.concatenate(chunks, axis=0))
+                del chunks
+                print(f"  [meta] {dst_n} ({D}x{V} Q8_0) done ({time.perf_counter()-t0:.1f}s, RAM={_ram_gb_str()} GB)", flush=True)
+
+            # Final hyper_connection_mixer (add +1.0 to hc_norm!)
+            pm = "model.language_model.hyper_connection_mixer"
+            out_norm = read_f32(f"{pm}.hc_norm.weight") + 1.0
+            writer.add_tensor("output_hc_norm.weight", (8192,), GGML_TYPE_F32, out_norm.astype(np.float32))
+            hd = read_s8k_f32(f"{pm}.input_mix_weight_down.weight")
+            hu = read_s8k_f32(f"{pm}.input_mix_weight_up.weight")
+            writer.add_tensor("output_hc_down.weight", (8192, 256), GGML_TYPE_Q8_0, pack_q8_0(hd))
+            writer.add_tensor("output_hc_up.weight", (256, 8192), GGML_TYPE_Q8_0, pack_q8_0(hu))
+
+            # 2. Layers 0..39
+            for il in range(n_layers):
+                p = f"model.language_model.layers.{il}"
+                is_lin = (il + 1) % 4 != 0
+
+                # Hyper-connections
+                for src_hc, dst_hc in (("attn_hyper_connection", "hc_attn"), ("mlp_hyper_connection", "hc_ffn")):
+                    hn = read_f32(f"{p}.{src_hc}.hc_norm.weight") + 1.0
+                    writer.add_tensor(f"blk.{il}.{dst_hc}_norm.weight", (8192,), GGML_TYPE_F32, hn.astype(np.float32))
+                    hdown = read_s8k_f32(f"{p}.{src_hc}.input_mix_weight_down.weight")
+                    hinj = read_s8k_f32(f"{p}.{src_hc}.block_inject_weight.weight")
+                    hdi = np.concatenate([hdown, hinj], axis=0)
+                    writer.add_tensor(f"blk.{il}.{dst_hc}_down_inject.weight", (8192, 260), GGML_TYPE_Q8_0, pack_q8_0(hdi))
+                    hup = read_s8k_f32(f"{p}.{src_hc}.input_mix_weight_up.weight")
+                    writer.add_tensor(f"blk.{il}.{dst_hc}_up.weight", (256, 8192), GGML_TYPE_Q8_0, pack_q8_0(hup))
+
+                if is_lin:
+                    pa = f"{p}.linear_attn"
+                    a_log = reorder_v_heads_np(read_f32(f"{pa}.A_log"), 0, 16, 2, 1)
+                    writer.add_tensor(f"blk.{il}.ssm_a", (32,), GGML_TYPE_F32, (-np.exp(a_log)).astype(np.float32))
+                    dt_b = reorder_v_heads_np(read_f32(f"{pa}.dt_bias"), 0, 16, 2, 1)
+                    writer.add_tensor(f"blk.{il}.ssm_dt.bias", (32,), GGML_TYPE_F32, dt_b.astype(np.float32))
+                    sn = read_f32(f"{pa}.norm.weight")  # DO NOT add 1.0!
+                    writer.add_tensor(f"blk.{il}.ssm_norm.weight", (128,), GGML_TYPE_F32, sn.astype(np.float32))
+                    c1d = read_f32(f"{pa}.conv1d.weight")  # [8192, 4]
+                    c1d = np.concatenate([c1d[:4096], reorder_v_heads_np(c1d[4096:], 0, 16, 2, 128)], axis=0)
+                    writer.add_tensor(f"blk.{il}.ssm_conv1d.weight", (4, 8192), GGML_TYPE_F32, c1d.astype(np.float32))
+                    wb = reorder_v_heads_np(read_f32(f"{pa}.in_proj_b.weight"), 0, 16, 2, 1)
+                    wa = reorder_v_heads_np(read_f32(f"{pa}.in_proj_a.weight"), 0, 16, 2, 1)
+                    writer.add_tensor(f"blk.{il}.ssm_beta_alpha.weight", (2048, 64), GGML_TYPE_Q8_0, pack_q8_0(np.concatenate([wb, wa], axis=0)))
+                    wqkv = read_s8k_f32(f"{pa}.in_proj_qkv.weight")
+                    wqkv = np.concatenate([wqkv[:4096], reorder_v_heads_np(wqkv[4096:], 0, 16, 2, 128)], axis=0)
+                    wz = reorder_v_heads_np(read_s8k_f32(f"{pa}.in_proj_z.weight"), 0, 16, 2, 128)
+                    writer.add_tensor(f"blk.{il}.attn_qkv_gate.weight", (2048, 12288), GGML_TYPE_Q8_0, pack_q8_0(np.concatenate([wqkv, wz], axis=0)))
+                    wo = reorder_v_heads_np(read_s8k_f32(f"{pa}.out_proj.weight"), 1, 16, 2, 128)
+                    writer.add_tensor(f"blk.{il}.ssm_out.weight", (4096, 2048), GGML_TYPE_Q8_0, pack_q8_0(wo))
+                else:
+                    pa = f"{p}.self_attn"
+                    qn = read_f32(f"{pa}.q_norm.weight") + 1.0
+                    kn = read_f32(f"{pa}.k_norm.weight") + 1.0
+                    writer.add_tensor(f"blk.{il}.attn_q_norm.weight", (256,), GGML_TYPE_F32, qn.astype(np.float32))
+                    writer.add_tensor(f"blk.{il}.attn_k_norm.weight", (256,), GGML_TYPE_F32, kn.astype(np.float32))
+                    writer.add_tensor(f"blk.{il}.attn_q.weight", (2048, 8192), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pa}.q_proj.weight")))
+                    writer.add_tensor(f"blk.{il}.attn_k.weight", (2048, 512), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pa}.k_proj.weight")))
+                    writer.add_tensor(f"blk.{il}.attn_v.weight", (2048, 512), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pa}.v_proj.weight")))
+                    writer.add_tensor(f"blk.{il}.attn_output.weight", (4096, 2048), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pa}.o_proj.weight")))
+                    iqn = read_f32(f"{pa}.indexer.q_layernorm.weight") + 1.0
+                    ikn = read_f32(f"{pa}.indexer.k_layernorm.weight") + 1.0
+                    writer.add_tensor(f"blk.{il}.indexer.q_norm.weight", (128,), GGML_TYPE_F32, iqn.astype(np.float32))
+                    writer.add_tensor(f"blk.{il}.indexer.k_norm.weight", (128,), GGML_TYPE_F32, ikn.astype(np.float32))
+                    iqk = read_s8k_f32(f"{pa}.indexer.index_qk_proj.weight")
+                    writer.add_tensor(f"blk.{il}.indexer.q_proj.weight", (2048, 512), GGML_TYPE_F16, iqk[:512].astype(np.float16))
+                    writer.add_tensor(f"blk.{il}.indexer.k_proj.weight", (2048, 128), GGML_TYPE_F16, iqk[512:].astype(np.float16))
+
+                if f"{p}.ple.conv1d.weight" in tmap:
+                    pp = f"{p}.ple"
+                    pc = read_f32(f"{pp}.conv1d.weight").astype(np.float16)
+                    writer.add_tensor(f"blk.{il}.ple_conv1d.weight", (4, 8192), GGML_TYPE_F16, pc)
+                    for pnm, gnm in (("norm_key", "ple_norm_key"), ("norm_query", "ple_norm_query"), ("norm_conv", "ple_norm_conv")):
+                        pn = read_f32(f"{pp}.{pnm}.weight") + 1.0
+                        writer.add_tensor(f"blk.{il}.{gnm}.weight", (8192,), GGML_TYPE_F32, pn.astype(np.float32))
+                    writer.add_tensor(f"blk.{il}.ple_key.weight", (2048, 8192), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pp}.key_proj.weight")))
+                    writer.add_tensor(f"blk.{il}.ple_value.weight", (2048, 2048), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pp}.value_proj.weight")))
+
+                # Shared expert
+                pm_mlp = f"{p}.mlp"
+                sg = read_f32(f"{pm_mlp}.shared_expert_gate.weight").reshape(2048)
+                writer.add_tensor(f"blk.{il}.ffn_gate_inp_shexp.weight", (2048,), GGML_TYPE_F32, sg.astype(np.float32))
+                writer.add_tensor(f"blk.{il}.ffn_gate_shexp.weight", (2048, 512), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pm_mlp}.shared_expert.gate_proj.weight")))
+                writer.add_tensor(f"blk.{il}.ffn_up_shexp.weight", (2048, 512), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pm_mlp}.shared_expert.up_proj.weight")))
+                writer.add_tensor(f"blk.{il}.ffn_down_shexp.weight", (512, 2048), GGML_TYPE_Q8_0, pack_q8_0(read_s8k_f32(f"{pm_mlp}.shared_expert.down_proj.weight")))
+
+                # Routed MoE router + Section 4 Tier 2 superblocks (zero re-quantization!)
+                router = read_f32(f"{pm_mlp}.gate.weight")  # [256, 2048]
+                base_idx = il * n_experts
+                layer_entries = exp_entries[base_idx : base_idx + n_experts]
+                gu_codes = {e[1] for e in layer_entries}
+                dn_codes = {e[2] for e in layer_entries}
+                if len(gu_codes) == 1 and len(dn_codes) == 1:
+                    gu_c = next(iter(gu_codes))
+                    dn_c = next(iter(dn_codes))
+                    if gu_c not in STRATA_SB_BYTES or dn_c not in STRATA_SB_BYTES:
+                        raise RuntimeError(f"Unsupported codec pair ({gu_c}, {dn_c}) at layer {il}")
+                    gu_sb = STRATA_SB_BYTES[gu_c]
+                    dn_sb = STRATA_SB_BYTES[dn_c]
+                    g_row_b = 512 * (2048 // 256) * gu_sb
+                    d_row_b = 2048 * (512 // 256) * dn_sb
+                    g_buf = bytearray(n_experts * g_row_b)
+                    u_buf = bytearray(n_experts * g_row_b)
+                    d_buf = bytearray(n_experts * d_row_b)
+                    for e in layer_entries:
+                        eid, _gc, _dc, _cl, _fl, boff, _bb, dnoff, _a0, _a1 = e
+                        sf.seek(s4_off + boff + 1024)  # skip fp16(1.0) S_xd[512]
+                        gu_raw = sf.read(2 * g_row_b)
+                        g_buf[eid * g_row_b : (eid + 1) * g_row_b] = gu_raw[:g_row_b]
+                        u_buf[eid * g_row_b : (eid + 1) * g_row_b] = gu_raw[g_row_b:]
+                        sf.seek(s4_off + boff + dnoff)
+                        d_buf[eid * d_row_b : (eid + 1) * d_row_b] = sf.read(d_row_b)
+                    g_arr, g_gt = repack_strata_tier2_to_gguf(bytes(g_buf), gu_c)
+                    u_arr, u_gt = repack_strata_tier2_to_gguf(bytes(u_buf), gu_c)
+                    d_arr, d_gt = repack_strata_tier2_to_gguf(bytes(d_buf), dn_c)
+                    writer.add_tensor(f"blk.{il}.ffn_gate_inp.weight", (2048, n_experts), GGML_TYPE_F32, router.astype(np.float32))
+                    writer.add_tensor(f"blk.{il}.ffn_gate_exps.weight", (2048, 512, n_experts), g_gt, g_arr)
+                    writer.add_tensor(f"blk.{il}.ffn_up_exps.weight", (2048, 512, n_experts), u_gt, u_arr)
+                    writer.add_tensor(f"blk.{il}.ffn_down_exps.weight", (512, 2048, n_experts), d_gt, d_arr)
+                else:
+                    raise RuntimeError(
+                        f"Layer {il} has mixed expert codes gu={sorted(gu_codes)} dn={sorted(dn_codes)}; "
+                        "per-expert mixed GGUF export is not yet supported for this layout."
+                    )
+
+                if (il + 1) % 10 == 0:
+                    print(f"  layer {il+1}/{n_layers} done ({time.perf_counter()-t0:.1f}s, RAM={_ram_gb_str()} GB)", flush=True)
+
+            if with_mtp:
+                copy_blk40_mtp_tensors(writer, src_gguf)
+
+            n_total = len(writer.tensors) + 1
+            writer.kvs[-1] = ("split.tensors.count", GGUF_TYPE_I32, struct.pack("<i", n_total))
+            writer.finalize()
+            n_s1 = len(writer.tensors)
+
+    # Shard 2: hardlink if split.tensors.count matches, else copy & patch (never mutate original!)
+    def _read_split_count(p: Path) -> Optional[int]:
+        with open(p, "rb") as f:
+            magic, ver, _nt, nkv = struct.unpack("<4sIQQ", f.read(24))
+            if magic != b"GGUF" or ver != 3:
+                return None
+            for _ in range(nkv):
+                k = _read_str(f)
+                t = struct.unpack("<I", f.read(4))[0]
+                if k == "split.tensors.count" and t == GGUF_TYPE_I32:
+                    return struct.unpack("<i", f.read(4))[0]
+                _read_val_raw(f, t)
+        return None
+
+    ple_cnt = _read_split_count(ple_gguf)
+    if ple_cnt == n_total:
+        hardlink_or_copy(ple_gguf, shard2)
+        print(f"  [shard2] hardlinked {ple_gguf.name} (split.tensors.count={n_total})", flush=True)
+    else:
+        if shard2.exists():
+            shard2.unlink()
+        shutil.copy2(str(ple_gguf), str(shard2))
+        patch_split_tensor_count(shard2, n_total)
+        print(f"  [shard2] copied & patched {shard2.name} ({ple_cnt} -> {n_total})", flush=True)
+
+    print(
+        f"=== COMPLETE {model_name} in {time.perf_counter()-t0:.1f}s | "
+        f"s1={shard1.stat().st_size/1e9:.2f} GB ({n_s1} tensors), s2={shard2.stat().st_size/1e9:.2f} GB ===",
+        flush=True,
+    )
+    return shard1
+
+
 def main() -> None:
     global SRC_GGUF_META, FP8_SRC_DIR, CKPT_ROOT, OUT_ROOT, ENGRAM_INT4_DIR, ENGRAM_E8_DIR, SHARED_Q4_ENGRAM
     ap = argparse.ArgumentParser(description="Export quantized Qwen4-35B-A3B ODCE8 checkpoints to 2-shard GGUF v3.")
     ap.add_argument("--models", nargs="+", default=["v3c_mixed_2b3b"],
                     choices=["v3c_mixed_2b3b", "v1_int4", "v3a_balanced", "v3b_e8_engram", "v2_int8", "all"])
+    ap.add_argument("--from-strata", default=None, help="Export a real Tier 2 .strata v1.1 checkpoint directly to GGUF (types 47/48/49)")
+    ap.add_argument("--ple-gguf", default=None, help="Path to shared_engram_q4_0.gguf shard 2 for --from-strata")
     ap.add_argument("--src-gguf", default=None, help="Reference Qwen4 GGUF shard 1 for metadata/tokenizer copy (or OCTAQUANTA_SRC_GGUF)")
     ap.add_argument("--fp8-src-dir", default=None, help="Source Qwen4-35B-A3B-FP8 directory for fp8_ref Engram (or OCTAQUANTA_FP8_SRC_DIR)")
     ap.add_argument("--ckpt-root", default=None, help="Input checkpoints root (default: ./checkpoints or OCTAQUANTA_CKPT_ROOT)")
@@ -907,6 +1212,16 @@ def main() -> None:
         raise SystemExit(
             "ERROR: --src-gguf <path/to/reference-qwen4.gguf> (or OCTAQUANTA_SRC_GGUF) is required and must exist."
         )
+    if args.from_strata:
+        strata_p = Path(args.from_strata)
+        if not strata_p.exists():
+            raise SystemExit(f"ERROR: --from-strata path does not exist: {strata_p}")
+        ple_p = Path(args.ple_gguf) if args.ple_gguf else SHARED_Q4_ENGRAM
+        if not ple_p.exists():
+            raise SystemExit(f"ERROR: --ple-gguf path does not exist: {ple_p}")
+        enforce_ram_cap(args.ram_cap)
+        export_from_strata(strata_p, OUT_ROOT, SRC_GGUF_META, ple_p, with_mtp=not args.no_mtp)
+        return
     targets = ["v3c_mixed_2b3b", "v1_int4", "v3a_balanced", "v3b_e8_engram", "v2_int8"] if "all" in args.models else args.models
     if "v2_int8" in targets and (FP8_SRC_DIR is None or not FP8_SRC_DIR.exists()):
         raise SystemExit(
