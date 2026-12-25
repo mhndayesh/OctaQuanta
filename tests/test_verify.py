@@ -19,6 +19,9 @@ MODULES = [
     "octaquanta.ram_guard",
     "octaquanta.e8_fused_hip",
     "octaquanta.e8_2bit_hip",
+    "octaquanta.e8p_hip",
+    "octaquanta.qtip_hip",
+    "octaquanta.tiered_embed",
     "octaquanta.odc_e8_runtime",
     "octaquanta.qwen4_fast_attn_hip",
     "octaquanta.odc_qwen4_runtime",
@@ -104,6 +107,204 @@ def test_rht_and_e8_roundtrip() -> None:
         cos2 = float(torch.nn.functional.cosine_similarity(W.flatten(), W2.flatten(), dim=0).item())
         assert cos2 > 0.88, f"E8 2-bit cosine similarity too low: {cos2}"
         print(f"  PASS: E8 3-bit err={err3:.2e} cos={cos3:.5f}, E8 2-bit err={err2:.2e} cos={cos2:.5f}")
+
+        # Verify T-004 per-group optimal scales: GGUF group=512 (fp16) & Strata group=64 (fp16 D + 4x u8)
+        from octaquanta.e8_fused_hip import pack_e8_voronoi_opt_hip, quantize_strata_subscales_f32
+        from octaquanta.export_odce8_qwen4_gguf import repack_odce8_2b, repack_odce8_3b
+
+        Q3_g, pk3_g, inv3_g = pack_e8_voronoi_opt_hip(W, H, H, bits=3, group_size=512, cd_sweeps=2, scale_format="fp16")
+        W3_g = decode_e8_voronoi_f32_hip(pk3_g, inv3_g, M, N)
+        err3_g = float((Q3_g - W3_g).abs().max().item())
+        assert err3_g < 1e-5, f"E8 3-bit g512 mismatch: {err3_g}"
+        cos3_g = float(torch.nn.functional.cosine_similarity(W.flatten(), W3_g.flatten(), dim=0).item())
+        rep3 = repack_odce8_3b(pk3_g.cpu().numpy(), inv3_g.cpu().numpy())
+        assert rep3.size == M * (N // 512) * 194, f"Unexpected repack_odce8_3b size {rep3.size}"
+
+        Q2_g, pk2_g, inv2_g = pack_e8_voronoi_opt_hip(W, H, H, bits=2, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+        W2_g = decode_e8_voronoi_2bit_f32_hip(pk2_g, inv2_g, M, N)
+        err2_g = float((Q2_g - W2_g).abs().max().item())
+        assert err2_g < 1e-5, f"E8 2-bit g64 strata_u8 mismatch: {err2_g}"
+        cos2_g = float(torch.nn.functional.cosine_similarity(W.flatten(), W2_g.flatten(), dim=0).item())
+        eff_check, D_f16, u8_sub = quantize_strata_subscales_f32(inv2_g)
+        assert float((eff_check - inv2_g).abs().max().item()) < 1e-6
+        assert D_f16.shape == (M, N // 256) and u8_sub.shape == (M, N // 256, 4)
+        rep2 = repack_odce8_2b(pk2_g.cpu().numpy(), inv2_g[:, : N // 512].cpu().numpy())
+        assert rep2.size == M * (N // 512) * 130, f"Unexpected repack_odce8_2b size {rep2.size}"
+        print(f"  PASS: opt-scale 3b-g512 err={err3_g:.2e} cos={cos3_g:.5f}, 2b-g64-strata err={err2_g:.2e} cos={cos2_g:.5f}")
+
+        # Verify T-005 calib_utils helpers (QEP, SmoothQuant, RHT sign opt)
+        from octaquanta.calib_utils import compute_qep_target, compute_smooth_scales, optimize_rht_signs
+
+        C_zero = torch.zeros((N, N), device=device, dtype=torch.float32)
+        assert torch.equal(compute_qep_target(W, H, C_zero, alpha_qep=0.5), W)
+        s_sq = compute_smooth_scales(torch.ones(N, device=device), [W], alpha=0.35)
+        assert torch.isfinite(s_sq).all() and float(s_sq.min()) >= 0.25 and float(s_sq.max()) <= 4.0
+        sg_opt, sd_opt, k_rat = optimize_rht_signs(N, [W], device, n_candidates=4)
+        assert sg_opt.numel() == N and k_rat <= 1.0 + 1e-6
+        print(f"  PASS: calib_utils (QEP identity, SmoothQuant bounds, RHT opt seed={sd_opt} kurt={k_rat:.5f})")
+
+        # Verify T-006 moe_knapsack solvers (exact budget + convex hull dominance)
+        from octaquanta.moe_knapsack import solve_expert_knapsack, solve_projection_mckp
+
+        ek = solve_expert_knapsack(
+            np.array([1.0, 5.0, 3.0, 0.5]),
+            np.array([10, 10, 10, 10]),
+            byte_budget=20,
+            layer_ids=np.array([0, 0, 1, 1]),
+        )
+        assert ek["used_extra_bytes"] == 20 and ek["n_3b"] == 2
+        assert ek["use_3b"].tolist() == [False, True, True, False]
+
+        # Item 0 has strong down_proj sensitivity (2b_3b much better per byte than 3b_2b)
+        costs_t = np.array([[100, 110, 120, 130], [100, 110, 120, 130]])
+        errs_t = np.array([[10.0, 4.0, 8.0, 3.0], [10.0, 9.5, 9.0, 8.5]])
+        mk = solve_projection_mckp(costs_t, errs_t, total_byte_budget=220, layer_ids=np.array([0, 1]))
+        assert mk["used_bytes"] <= 220 and mk["chosen_cfg"][0] in (1, 3)
+        print(f"  PASS: moe_knapsack (expert={ek['n_3b']}x3b, mckp_cfgs={mk['config_counts']})")
+
+        # Verify T-007 block_heal STE & RHT transpose identity
+        from octaquanta.block_heal import _ste_round_scales
+
+        Q_M_t = make_rht_matrix(M, seed=11, device=device, dtype=torch.float32)
+        Q_N_t = make_rht_matrix(N, seed=42, device=device, dtype=torch.float32)
+        X_t = torch.randn(4, N, device=device, dtype=torch.float32)
+        W_rot_t = Q_M_t @ W @ Q_N_t.T
+        y_ref = torch.nn.functional.linear(X_t, W)
+        y_rht = torch.nn.functional.linear(X_t @ Q_N_t.T, W_rot_t) @ Q_M_t
+        t_err = float((y_ref - y_rht).abs().max().item())
+        assert t_err < 1e-3, f"RHT transpose identity err={t_err}"
+        s_param = torch.rand(M, N // 64, device=device, requires_grad=True)
+        s_q = _ste_round_scales(s_param, "strata_u8")
+        s_q.sum().backward()
+        assert s_param.grad is not None and torch.all(s_param.grad > 0)
+        print(f"  PASS: block_heal (RHT identity err={t_err:.2e}, STE grad exact)")
+
+        # Verify T-008 S2_E8P (Strata code 7) & Exact QuIP# E8P12 (65,536 unique points, 2 KiB LUT)
+        from octaquanta.e8p_hip import (
+            _fb_decode_e8p12_2bit_f32,
+            _fb_decode_e8p_2bit_f32,
+            build_e8p_codebook_u8,
+            decode_e8p12_2bit_f32_hip,
+            decode_e8p_2bit_f32_hip,
+            pack_e8p12_2bit_opt_hip,
+            pack_e8p_2bit_opt_hip,
+            quantize_e8p_strata_subscales_f32,
+        )
+
+        cb_e8p = build_e8p_codebook_u8()
+        assert cb_e8p.shape == (256, 8) and cb_e8p.dtype == torch.uint8
+        n2_list = (cb_e8p.long() ** 2).sum(dim=1).tolist()
+        assert {k: n2_list.count(k) for k in sorted(set(n2_list))} == {0: 1, 8: 29, 16: 86, 24: 140}
+        assert cb_e8p[0].tolist() == [0, 0, 0, 0, 0, 0, 0, 0]
+        assert cb_e8p[255].tolist() == [0, 0, 0, 0, 0, 2, 2, 4]
+        uniq_s2 = int((2 ** (cb_e8p > 0).sum(dim=1).long()).sum().item())
+        assert uniq_s2 == 13185, f"Expected 13185 unique S2_E8P points, got {uniq_s2}"
+
+        # Exact SWAR sign-flip parity with Strata-odce8 q4_moe.cu: (m ^ n) - n in uint8 two's complement
+        rng_np = np.random.default_rng(7)
+        rand_pk = torch.from_numpy(rng_np.integers(0, 256, size=(1, 16, 2), dtype=np.uint8))
+        dec_swar = _fb_decode_e8p_2bit_f32(rand_pk, torch.ones((1, 1), dtype=torch.float32), 1, 128).numpy().reshape(16, 8)
+        cb_np = cb_e8p.numpy()
+        for blk_i in range(16):
+            idx_i = int(rand_pk[0, blk_i, 0].item())
+            sg_i = int(rand_pk[0, blk_i, 1].item())
+            m0 = int(cb_np[idx_i, 0]) | (int(cb_np[idx_i, 1]) << 8) | (int(cb_np[idx_i, 2]) << 16) | (int(cb_np[idx_i, 3]) << 24)
+            m1 = int(cb_np[idx_i, 4]) | (int(cb_np[idx_i, 5]) << 8) | (int(cb_np[idx_i, 6]) << 16) | (int(cb_np[idx_i, 7]) << 24)
+            n0 = (((sg_i & 15) * 0x00204081) & 0x01010101) * 255
+            n1 = ((((sg_i >> 4) & 15) * 0x00204081) & 0x01010101) * 255
+            def _swar_sub4(a: int, b: int) -> int:
+                return sum(((((a >> (8 * k)) & 0xFF) - ((b >> (8 * k)) & 0xFF)) & 0xFF) << (8 * k) for k in range(4))
+            w0_u = _swar_sub4(m0 ^ n0, n0)
+            w1_u = _swar_sub4(m1 ^ n1, n1)
+            w_bytes = struct.unpack("<8b", struct.pack("<II", w0_u, w1_u))
+            assert np.allclose(dec_swar[blk_i], np.array(w_bytes, dtype=np.float32)), f"SWAR mismatch at blk {blk_i}"
+
+        # Strata v1.1 code 7 header parity (NO 0.5x/2.0x factor)
+        inv_test = torch.rand(16, 8, device=device, dtype=torch.float32) * 0.2 + 0.01
+        eff_e8p, D_e8p, u8_e8p = quantize_e8p_strata_subscales_f32(inv_test)
+        recon_e8p = (D_e8p.float().unsqueeze(-1) * (u8_e8p.float() / 255.0)).reshape(16, 8)
+        assert float((eff_e8p - recon_e8p).abs().max().item()) == 0.0
+
+        # Exhaustive 65,536/65,536 uniqueness & 4*(D8+1/2) lattice check for QuIP# E8P12
+        all_idx = torch.arange(256, dtype=torch.uint8).repeat_interleave(256)
+        all_fl = torch.arange(256, dtype=torch.uint8).repeat(256)
+        all_pk = torch.stack([all_idx, all_fl], dim=-1).view(1, 65536, 2)
+        all_q = _fb_decode_e8p12_2bit_f32(all_pk, torch.ones((1, 1), dtype=torch.float32), 1, 65536 * 8).view(65536, 8).to(torch.int64)
+        assert int(all_q.min().item()) >= -15 and int(all_q.max().item()) <= 15
+        assert bool(((all_q.abs() % 2) == 1).all().item()), "E8P12 entries must all be odd integers"
+        shift_vec = torch.where(((all_fl.long() >> 7) & 1) != 0, -1, 1).unsqueeze(1)
+        assert bool((((all_q - shift_vec).sum(dim=1)) % 8 == 0).all().item()), "E8P12 shifted vectors must satisfy sum == 0 mod 8"
+        uniq_e12 = int(torch.unique(all_q, dim=0).size(0))
+        assert uniq_e12 == 65536, f"Expected 65536 unique E8P12 vectors, got {uniq_e12}"
+
+        # Gaussian cosine comparison: E8P12 > ODCE8_2B > S2_E8P at identical 70 B / 256 weights
+        Wg = torch.randn(512, 2048, device=device, dtype=torch.float32) * 0.05
+        Hg = torch.eye(2048, device=device, dtype=torch.float32)
+        Qe8p, pke8p, inve8p = pack_e8p_2bit_opt_hip(Wg, Hg, Hg, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+        We8p = decode_e8p_2bit_f32_hip(pke8p, inve8p, 512, 2048)
+        We8p_cpu = _fb_decode_e8p_2bit_f32(pke8p.cpu(), inve8p.cpu(), 512, 2048)
+        err_e8p = float((Qe8p - We8p).abs().max().item())
+        err_e8p_cpu = float((We8p.cpu() - We8p_cpu).abs().max().item())
+        assert err_e8p <= 1e-6 and err_e8p_cpu <= 1e-6, f"S2_E8P rt err gpu={err_e8p} cpu={err_e8p_cpu}"
+        cos_e8p = float(torch.nn.functional.cosine_similarity(Wg.flatten(), We8p.flatten(), dim=0).item())
+        assert cos_e8p > 0.92, f"S2_E8P cos unexpectedly low: {cos_e8p}"
+
+        _, pk_vg, inv_vg = pack_e8_voronoi_opt_hip(Wg, Hg, Hg, bits=2, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+        Wvg = decode_e8_voronoi_2bit_f32_hip(pk_vg, inv_vg, 512, 2048)
+        cos_vg = float(torch.nn.functional.cosine_similarity(Wg.flatten(), Wvg.flatten(), dim=0).item())
+
+        Qe12, pke12, inve12 = pack_e8p12_2bit_opt_hip(Wg, Hg, Hg, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+        We12 = decode_e8p12_2bit_f32_hip(pke12, inve12, 512, 2048)
+        We12_cpu = _fb_decode_e8p12_2bit_f32(pke12.cpu(), inve12.cpu(), 512, 2048)
+        err_e12 = float((Qe12 - We12).abs().max().item())
+        err_e12_cpu = float((We12.cpu() - We12_cpu).abs().max().item())
+        assert err_e12 <= 1e-6 and err_e12_cpu <= 1e-6, f"E8P12 rt err gpu={err_e12} cpu={err_e12_cpu}"
+        cos_e12 = float(torch.nn.functional.cosine_similarity(Wg.flatten(), We12.flatten(), dim=0).item())
+        assert cos_e12 > cos_vg, f"Expected E8P12 cos ({cos_e12:.5f}) > ODCE8_2B cos ({cos_vg:.5f})"
+        print(
+            f"  PASS: T-008 S2_E8P (13185 uniq, cos={cos_e8p:.5f}) | ODCE8_2B (cos={cos_vg:.5f}) | "
+            f"E8P12 (65536/65536 uniq, rt={err_e12:.2e}, cos={cos_e12:.5f})"
+        )
+
+        # Verify T-009 QTIP TCQ (2.0 / 2.5 / 3.0 bpw) exact roundtrip & Gaussian Pareto superiority
+        from octaquanta.qtip_hip import _fb_decode_qtip_f32, decode_qtip_f32_hip, pack_qtip_opt_hip
+
+        _, pk_o3_t, inv_o3_t = pack_e8_voronoi_opt_hip(Wg, Hg, Hg, bits=3, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+        W_o3_t = decode_e8_voronoi_f32_hip(pk_o3_t, inv_o3_t, 512, 2048)
+        cos_o3_t = float(torch.nn.functional.cosine_similarity(Wg.flatten(), W_o3_t.flatten(), dim=0).item())
+
+        qtip_cos = {}
+        for q_bits, exp_pb in ((2.0, 64), (2.5, 80), (3.0, 96)):
+            Qq, pkq, invq = pack_qtip_opt_hip(Wg, Hg, Hg, bits=q_bits, group_size=64, cd_sweeps=2, scale_format="strata_u8")
+            assert pkq.shape == (512, 8, exp_pb), f"Unexpected QTIP {q_bits} shape {tuple(pkq.shape)}"
+            Wqg = decode_qtip_f32_hip(pkq, invq, 512, 2048, bits=q_bits)
+            Wqc = _fb_decode_qtip_f32(pkq.cpu(), invq.cpu(), 512, 2048, bits=q_bits)
+            eq_g = float((Qq - Wqg).abs().max().item())
+            eq_c = float((Wqg.cpu() - Wqc).abs().max().item())
+            assert eq_g <= 1e-6 and eq_c <= 1e-6, f"QTIP {q_bits} rt err gpu={eq_g} cpu={eq_c}"
+            qtip_cos[q_bits] = float(torch.nn.functional.cosine_similarity(Wg.flatten(), Wqg.flatten(), dim=0).item())
+        assert qtip_cos[2.0] > cos_e12, f"QTIP-2.0 ({qtip_cos[2.0]:.5f}) <= E8P12 ({cos_e12:.5f})"
+        assert qtip_cos[2.5] > 0.978, f"QTIP-2.5 ({qtip_cos[2.5]:.5f}) too low"
+        assert qtip_cos[3.0] > cos_o3_t, f"QTIP-3.0 ({qtip_cos[3.0]:.5f}) <= ODCE8_3B ({cos_o3_t:.5f})"
+        print(
+            f"  PASS: T-009 QTIP (2.0={qtip_cos[2.0]:.5f} > E8P12 {cos_e12:.5f} | "
+            f"2.5={qtip_cos[2.5]:.5f} | 3.0={qtip_cos[3.0]:.5f} > ODCE8_3B {cos_o3_t:.5f})"
+        )
+
+        # Verify T-010 TieredEmbeddingTable (INT8 hot + INT4-g64 cold, prefix & permuted)
+        from octaquanta.tiered_embed import TieredEmbeddingTable, rank_vocab_tokens
+
+        W_te = torch.randn((1024, 256), device=device, dtype=torch.float32) * 0.05
+        ids_te = torch.randint(0, 1024, (3, 19), device=device)
+        x_te = torch.randn((2, 4, 256), device=device, dtype=torch.float32)
+        for strat, fake_tr in (("bpe_id", None), ("train_freq", torch.randint(200, 800, (5000,)))):
+            hm_te = rank_vocab_tokens(1024, 256, strategy=strat, train_token_ids=fake_tr)
+            tb_te = TieredEmbeddingTable.pack(W_te, hm_te, group_size=64)
+            w_te_dq = tb_te.dequant_full(dtype=torch.float32)
+            assert float((tb_te.dequant_rows(ids_te) - w_te_dq[ids_te]).abs().max().item()) <= 1e-6
+            assert float((tb_te.lm_head_linear(x_te) - torch.nn.functional.linear(x_te, w_te_dq)).abs().max().item()) <= 1e-4
+            assert tb_te.byte_size() < 1024 * (256 + 2)
+        print("  PASS: T-010 tiered_embed (bpe_id & train_freq exact parity, < INT8 bytes)")
     else:
         print("  PASS: RHT verified (GPU unavailable; skipped HIP pack/dequant roundtrip)")
 

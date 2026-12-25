@@ -5,10 +5,99 @@ Lifecycle: OPEN -> FIXING -> CLOSED (resolution + commit ref) or WONT-FIX (reaso
 Never delete a ticket. Only one ticket may be FIXING at a time.
 
 ## Open
+_none_
 
 ## Fixing
+_none_
 
 ## Closed
+
+### T-011 — Build & benchmark real 40-layer Qwen4-35B-A3B QTIP-2.5 `.strata v1.1` end-to-end
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Closed:** 2026-12-25
+- **Area:** `octaquanta/qtip_hip.py`, `octaquanta/qtip_gpu_worker.py`, `octaquanta/build_qwen4_strata_v2.py`, `benchmarks/bench_qwen4_strata.py`
+- **Problem:** All prior PPL audits used the tiny dense `Qwen3-1.7B` proxy; the user explicitly requested working strictly on real `Qwen4-35B-A3B` with clear end-to-end decode and prefill speed numbers.
+- **Resolution:** Built real 40-layer `qwen4_v4_qtip25.strata` (`13.877 GB`, `10,240` experts at `code 12`, `86 B/sb`, `cd_sweeps=2` lossless) in `21.4 min` using zero-sync `qtip_hip.py` (`rt=1.49e-08`, `cpu_diff=0.00e+00`) + 2-GPU isolated-process expert packing (`~33s/layer`, `RAM 5.3 GB`), keeping the exact verified INT8 `S8_K` trunk from `v2_int8.strata`. Passed `strata-q4-lite.exe --info` (`expert directory: ok`). 40L mean `w_rel=10.031%`, `mean_rel=11.521%`. Head-to-head **1× RX 9070 XT** benchmark (`audits/qwen4_v4_qtip25_vs_old.json`):
+  - `old_v3c_plain` (`13.36 GB`, `10,240/0`): `16/16 (0)` | `pp128=1057.6` | `pp512=1833.9` | `tg128=84.2` | `avg16=86.6 t/s`
+  - `old_v3c_mtp2_q4` (`13.36 GB`, `10,240/0`): `16/16 (0)` | `pp128=1086.7` | `pp512=1825.7` | `tg128=117.8` | `avg16=124.0 t/s`
+  - `old_v2_plain` (`15.89 GB`, `9,215/1,025`): `16/16 (0)` | `pp128=88.5` | `pp512=200.8` | `tg128=45.0` | `avg16=45.8 t/s`
+  - **`new_qtip25_q8` (`13.88 GB`, `10,240/0`)**: **`16/16 (0)`** | **`pp128=1845.2` (+74.5%)** | **`pp512=3322.5` (+81.2%)** | **`tg128=92.0` (+9.3%)** | **`avg16=94.9 t/s` (+9.6%)**
+  - `new_qtip25_fp32` (`13.88 GB`, `10,240/0`): `15/16 (1)` | `pp128=1854.1` | `pp512=3321.4` | `tg128=90.2` | `avg16=93.1 t/s`
+  - **`new_qtip25_mtp2_q4` (`13.88 GB`, `10,240/0`)**: `15/16 (1)` | **`pp128=1841.4`** | **`pp512=3320.4` (+81.9%)** | **`tg128=129.1`** | **`avg16=141.8 t/s` (+14.4%)**
+- **Docs to update:** `CHANGES.md`
+
+### T-010 — Tier 2.3: Frequency-tiered embeddings (embed_tokens / lm_head)
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/tiered_embed.py`, `benchmarks/audit_tiered_embed.py`, `tests/test_verify.py`
+- **Problem:** `INT4` dict loses `~0.28–0.30` PPL vs `INT8` dict. Implement frequency-tiered `INT8` (top tokens) + `INT4`/3-bit (rare tokens) embeddings to recover PPL near `INT4` size.
+- **Resolution:** Added `octaquanta/tiered_embed.py` (`quantize_int8_rowwise`, `quantize_int4_g64`, `rank_vocab_tokens`, `TieredEmbeddingTable` supporting zero-overhead contiguous `bpe_id` prefix and permuted `train_freq` with bit-exact `0.00e+00` lookup/LM-head parity) and zero-leakage audit `benchmarks/audit_tiered_embed.py`. Verified `tests.test_verify` `EXIT=0` (16 imports, 4 CLI checks, T-008 + T-009 + T-010 all passing). Audit (`audits/t010_tiered_embed.json`, `40.99s`): `Qwen3-1.7B` WT2 test PPL (`BF16=21.3156`, `INT8=21.3254`, `INT4-g64=22.1767`, `gap=+0.8513`): **`train_freq_16k = 21.3698` (`+0.0542`, `94.8%` gap recovered at `58.3%` INT8 size, `96.6%` hit)**, **`train_freq_32k = 21.3654` (`+0.0498`, `95.3%` recovered, `63.4%` INT8 size, `99.4%` hit)**, **`bpe_id_32k = 21.3966` (`+0.0810`, `91.6%` recovered, zero indirection)**. Real untied `Qwen4-35B` `embed_tokens + lm_head` (`248,320 x 2,048`): `INT8 = 1018.1 MB` (`lm val_rel=1.396%`), `INT4-g64 = 540.3 MB` (`12.946%`), **`train_freq_16k = 573.9 MB` (`56.4%` INT8, `-444.2 MB`, `lm val_rel=2.579%`)**, **`train_freq_32k = 605.4 MB` (`59.5%` INT8, `-412.7 MB`, `lm val_rel=1.807%`, `98.6%` hit)**.
+- **Docs to update:** none
+
+### T-009 — Tier 2.2: QTIP Trellis-Coded Quantization (2.0 & 2.5 bpw) + true 2.5-bit tier
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/qtip_hip.py`, `benchmarks/audit_algo.py`, `tests/test_verify.py`
+- **Problem:** Explore `QTIP` TCQ (`2.0` & `2.5` bpw) to bridge the `13.36 GB <-> 15.89 GB` gap for full-VRAM 1x16 GB GPU fit with higher shaping gain than E8.
+- **Resolution:** Added `octaquanta/qtip_hip.py` (fused RDNA4 `S=256`, `V=2`, `T=128` exact 256w superblock TCQ, `256 B` `int8` Gaussian LUT, 4-op pure-ALU hash, Block-256 GPTQ + Hessian CD + Gauss-Seidel scale refit at `2.0/2.5/3.0 bpw` = `70/86/102 B/sb`, `rt<=2.98e-08`, `cpu_diff=0.00e+00`). Verified `tests.test_verify` `EXIT=0` (`2.0=0.96184 > E8P12 0.95576`, `2.5=0.98096`, `3.0=0.99042 > ODCE8_3B 0.98782`). Controlled Pareto audits (`audits/t009_qtip_{g64_strata,g512}.json`, `bf16=21.3156`, `closed_loop`, `cd=2`): `g64-strata` WT2 PPL `QTIP-2.0=29.0582 (+7.7426)`, **`QTIP-2.5=23.4720 (+2.1563)`** (true 2.5-bit tier matching old `T-002` 3-bit `23.4327`!), **`QTIP-3.0=22.1006 (+0.7850)`** (`-0.4656 PPL` vs `T-005` `ODCE8_3B` `22.5662`, **`-62.9%` of `T-002` 3-bit dPPL!**); `g512 fp16` `QTIP-2.0=30.1805`, `QTIP-2.5=25.4957`, **`QTIP-3.0=22.4017 (+1.0861)`** (`-1.0091 PPL` vs `T-005` `g512` `23.4108`). `Qwen4-35B` L0 MoE (`g64-strata`, `256` experts): `qtip_2.0b` `w_rel=10.416%` (`220.2 MB/layer`; `E8P12` `9.887%` stays 2.0-bit winner), **`qtip_2.5b` `w_rel=7.222%`** (`270.5 MB/layer`, `12.98 GB` for 48 layers -> `~14.4 GB` total model, **100% 1x16 GB VRAM fit!**), **`qtip_3.0b` `w_rel=5.076%`** (`320.9 MB/layer`, `mean=5.915%`).
+- **Docs to update:** none
+
+### T-008 — Tier 2.1: Gaussian-matched 2-bit E8P (Strata code 7) & Exact QuIP# E8P12 GPU packer
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/e8p_hip.py`, `benchmarks/audit_algo.py`, `tests/test_verify.py`
+- **Problem:** Uniform `E8/4E8` Voronoi wastes 2-bit codes on corners and clips the Gaussian tail of RHT-rotated weights. Implement Gaussian-matched `E8P` packer (`Strata` code `7`, `2 KiB` L1 LUT) and A/B audit vs `ODCE8_2B`.
+- **Resolution:** Added `octaquanta/e8p_hip.py` implementing BOTH (1) `Strata`'s built-in `S2_E8P` (`code 7`, exact `q4_codec.hpp` port, SWAR parity verified, `rt=1.49e-08`, `cpu_diff=0.00e+00`) and (2) **Exact QuIP# `E8P12`** (`4*(D8+1/2) +/- 1`, `256` odd-integer magnitudes in `{1,3,5,7}^8` x `128` parity-checked signs x `2` shifts = **`65,536/65,536` unique points**, **`2 KiB` LDS LUT**, exact `70 B / 256 weights`, `rt=1.49e-08`, `cpu_diff=0.00e+00`). Discovered why `Strata S2_E8P (code 7)` underperforms: 219/256 magnitude entries contain zeros, collapsing `65,536` codes via `+/-0` duplicates to **`13,185` unique points (`20.1%` utilization)**. Verified `tests.test_verify` `EXIT=0` (exhaustive `65,536/65,536` uniqueness, `SWAR` exact parity, `strata` header exact, Gaussian `512x2048` `S2_E8P=0.93298` < `ODCE8_2B=0.95059` < **`E8P12=0.95576`**). Controlled A/B audits (`audits/t008_{s2e8p_g64_strata,e8p12_g64_strata,e8p12_g512}.json`, `bf16=21.3156`, `closed_loop`, `cd=2`): `Strata S2_E8P (g64-strata)` WT2 PPL=`40.3023` (`+18.9867`, `mean_err=14.502%` — **REJECTED** vs `T-005` `ODCE8_2B` `30.2337`); **`E8P12` (`g64-strata`)** **`28.6892`** (`+7.3736`, **`-1.5445 PPL` vs `T-005` `ODCE8_2B`, `-11.6851 PPL` / `-61.3%` of dPPL vs `T-002`!**), **`E8P12` (`g512 fp16`)** **`28.0863`** (`+6.7707`, **`-3.7357 PPL` vs `T-005` `g512` `31.8220`, `-12.2880 PPL` / `-64.5%` of dPPL vs `T-002`!**). `Qwen4-35B` L0 MoE (`g64-strata`): `exp_2b` `mean 10.293%->9.669%`, **`w_rel 10.534%->9.887%`** (`-11.9%` MSE), `v3c_30_70` `w_rel 7.347%->7.046%` at exact `233.2 MB`.
+- **Docs to update:** none
+
+### T-007 — Tier 1.5: Blockwise post-quantization continuous healing
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/block_heal.py`, `benchmarks/audit_algo.py`, `tests/test_verify.py`
+- **Problem:** Add lightweight blockwise MSE fine-tuning of continuous parameters (hardware-rounded scales via STE + layer norms) with frozen discrete E8 codes to recover PPL loss at zero runtime cost.
+- **Resolution:** Added `octaquanta/block_heal.py` (`_ste_round_scales` + `heal_qwen3_block` optimizing multiplicative scale deltas and 4 RMSNorms with strict pre/post MSE acceptance gate) and verified `test_verify` `EXIT=0` (`RHT identity err=6.87e-05`, exact STE grads). Ran controlled A/B audits (`audits/t007_heal_{g64_strata,g512_gguf}.json`, `rc=0`, `rt_err<=2.98e-08`): healing lowered calibration block MSE on `28/28` layers by `2.50%-4.18%`, **but overfit the 16k calibration tokens on held-out WT2 test PPL** vs `T-005` (`g64-strata` 3b `22.5662->22.7670`, 2b `30.2337->32.3261`; `g512` 3b `23.4108->23.4050`, 2b `31.8220->33.3688`). Evidence-backed decision: keep `heal_steps=0` as default (`block_heal.py` retained opt-in for larger-corpus/KL healing).
+- **Docs to update:** none
+
+### T-006 — Tier 1.4: Global sensitivity-based mixed-precision MoE knapsack
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/moe_knapsack.py`, `benchmarks/audit_moe_knapsack.py`, `tests/test_verify.py`
+- **Problem:** `v3c_mixed_2b3b` uses a fixed 30%/70% per-layer split ranked only by `exp_counts`. Replace with iso-byte sensitivity knapsack across all layers and separately for `gate/up` vs `down`.
+- **Resolution:** Added `octaquanta/moe_knapsack.py` (`solve_expert_knapsack` + exact lower-convex-hull Dyer-Zemel `solve_projection_mckp`) and zero-leakage 4-layer streamed audit `benchmarks/audit_moe_knapsack.py` (`L0..L3` of `Qwen4-35B-A3B-FP8`, calib=`64x256` WT2 train, val=`32x256` WT2 validation). Verified `test_verify` `EXIT=0` and exact iso-byte audit (`audits/t006_moe_knapsack.json`, `used_bytes == budget_bytes == 1,001,914,368` across all 4 strategies): `v3c_30_70_counts` `val=25.400%` (`cal=9.249%`), `expert_sens_per_layer` `val=22.599%` (`-2.801%`), `expert_sens_global` `val=22.884%` (`-2.516%`), **`proj_mckp_global`** **`val=21.794%`** (**`-3.606%` abs / `-14.2%` rel!**) with `{'2b_2b': 584, '2b_3b': 198, '3b_2b': 0, '3b_3b': 242}` (automatically prioritizing `down_proj` in 3-bit and shifting budget from easy `L0` to harder `L1..L3`).
+- **Docs to update:** none
+
+### T-005 — Tier 1.3: Closed-loop diverse calibration + AWQ/SmoothQuant + RHT sign opt
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/calib_utils.py`, `benchmarks/audit_algo.py`, `octaquanta/convert_qwen4_35b_to_odc_e8.py`, `tests/test_verify.py`
+- **Problem:** Current calibration is thin (`64x256`, half 15 short looped strings) and open-loop (starves cold MoE experts); add closed-loop quantized activation propagation, QEP target correction, activation-aware SmoothQuant/AWQ diagonal channel scaling, and RHT sign optimization.
+- **Resolution:** Added `octaquanta/calib_utils.py` (`build_diverse_calib_ids` train-only, `compute_qep_target`, `compute_smooth_scales`, `optimize_rht_signs`) and ran controlled A-F ablations (`audits/t005_*.json`, all `rc=0`, `rt_err<=2.98e-08`) anchored on `T-004` `g64-strata`: **A (`closed_loop`) WON**: `Qwen3-1.7B` WT2 PPL (`bf16=21.3156`) 3-bit `22.8945->22.5662 (-0.3283 vs T-004, -0.8665 / -40.9% of dPPL vs T-002!)`, 2-bit `31.3308->30.2337 (-1.0971 vs T-004, -10.1406 / -53.2% of dPPL vs T-002!)`. **B (`qep=0.5`)** helped 2-bit slightly (`30.1042`) but hurt 3-bit (`22.6424`). **C (`smooth=0.35`)** hurt PPL (`23.0408/31.0803`, RHT already spreads outliers) — kept opt-in. **D (`opt_rht_signs`)** gave negligible kurtosis gain (`0.99917-1.0`) and worse PPL (`22.8453/30.7036`) — kept opt-in. **E (`moe_diverse 256x256`)** tripled median expert tokens (`450->1389`). **F (`closed_loop g512` GGUF)**: 3-bit `23.4108`, 2-bit `31.8220 (-8.55 PPL vs T-002)`. Verified `test_verify` `EXIT=0` with new `calib_utils` unit checks.
+- **Docs to update:** none
+
+### T-004 — Tier 1.2: Per-block optimal Hessian-weighted scales
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/e8_fused_hip.py`, `octaquanta/e8_2bit_hip.py`, `octaquanta/export_odce8_qwen4_gguf.py`, `tests/test_verify.py`
+- **Problem:** Replace hardcoded per-row `c_opt / row_std` with Hessian-weighted scale optimization using existing `group=512` GGUF scales and `group=64` `.strata` sub-scales.
+- **Resolution:** Added `int n_grp` support across GPTQ/CD/decode kernels & fallbacks, fused GPU diagonal-Hessian optimal scale search kernels (`e8_voronoi_opt_scale_{3,2}bit_f32`), 2-pass Gauss-Seidel Hessian scale refit (`refine_scales_hessian_e8`), exact `.strata v1.1` `fp16 D + 4x u8` header quantizer (`quantize_strata_subscales_f32`), unified `pack_e8_voronoi_opt_hip`, and per-block `repack_odce8_{3,2}b` support in `export_odce8_qwen4_gguf.py` (zero format change, zero extra bytes). Verified `test_verify` `EXIT=0` (`3b-g512 cos=0.98592`, `2b-g64-strata cos=0.95052`) and 3-way A/B sweep (`audits/t004_opt_{row,g512_gguf,g64_strata}.json`, all `rt_err<=2.98e-08`): `Qwen3-1.7B` WT2 PPL (`bf16=21.3156`, `T-002=23.4327/40.3743`, `T-003=23.0521/35.6330`): `opt_row` `22.9127/35.1116`, `opt_g512_gguf` `23.0594/32.5250`, `opt_g64_strata` **`22.8945/31.3308`** (`3b dPPL +2.1171->+1.5789`, `2b dPPL +19.0587->+10.0152`, `-9.04 PPL`!). `Qwen4-35B` L0 MoE (`opt_g64_strata` vs `T-002`): `exp_3b mean 5.661%->4.989% (w_rel 5.644%->5.099%)`, `exp_2b mean 12.134%->10.293% (w_rel 11.954%->10.534%)`, `v3c_30_70 w_rel 8.233%->7.347%`.
+- **Docs to update:** none
+
+### T-003 — Tier 1.1: Exact Voronoi boundary projection + multi-pass LDL-CD
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `octaquanta/e8_fused_hip.py`, `octaquanta/e8_2bit_hip.py`, `octaquanta/odc_e8_runtime.py`, `octaquanta/convert_8bit_to_odc_e8.py`, `octaquanta/convert_qwen4_35b_to_odc_e8.py`, `octaquanta/build_qwen4_35b_all5.py`
+- **Problem:** Replace destructive `0.90x` shrink/zero fallback on Voronoi cell boundaries with exact boundary projection and add multi-pass LDL Coordinate Descent refinement inside the HIP packers.
+- **Resolution:** Implemented 3-track exact Voronoi boundary projection (`nearest_valid_voronoi_{3,2}bit`: iterative facet projection + 7-iter ray bisection + tangential D8 root polish) and Panel-64 exact Hessian block coordinate descent kernels (`e8_voronoi_cd_panel64_{f32,2bit_f32}`, default `cd_sweeps=2`) wired with damped `H_rot` across all 4 callers. Verified `test_verify` `EXIT=0` (3-bit cos `0.98470->0.98502`, 2-bit cos `0.94381->0.94507`, `rt_err=0.00e+00`) and A/B audits vs `T-002` (`audits/t003_boundary_{only,cd2,cd4}.json`): `Qwen3-1.7B` WT2 test PPL (`bf16=21.3156`) 3-bit `23.4327->23.0521 (-0.3806, mean_err 7.280%->6.952%)`, 2-bit `40.3743->35.6330 (-4.7413, mean_err 14.612%->13.722%)`; `cd=4` further lowered 2-bit to `35.0216` (`mean_err=13.640%`) but slightly raised 3-bit to `23.1546`, so `cd_sweeps=2` kept as default. `Qwen4-35B` L0 MoE (`256` experts): `exp_3b mean 5.661%->5.428% (w_rel 5.644%->5.489%)`, `exp_2b mean 12.134%->10.665% (w_rel 11.954%->10.884%)`, `v3c_30_70 w_rel 8.233%->7.687%`. All runs `rt_err=0.00e+00`.
+- **Docs to update:** none
+
+### T-002 — Controlled A/B algorithmic audit harness & untouched baseline
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Area:** `benchmarks/audit_algo.py`, `audits/t002_baseline.json`
+- **Problem:** Before changing quantization algorithms in `octaquanta/`, establish a deterministic, untouched A/B audit harness measuring `Qwen3-1.7B` WikiText-2 test PPL + Hessian MSE (BF16 ref, `ODCE8_3B`, `ODCE8_2B`, Voronoi overflow rates) and `Qwen4-35B-A3B-FP8` Layer 0 routed MoE error/zero-code rates/v3c mixed MSE.
+- **Resolution:** Added `benchmarks/audit_algo.py` (no changes to `octaquanta/`). Ran untouched baseline on RX 9070 XT (`audits/t002_baseline.json`, `EXIT=0`, `rt_err=0.00e+00`): `Qwen3-1.7B` WT2 test PPL (`60x512`) `bf16_ref=21.3156`, `odce8_3bit=23.4327 (+2.1171, mean_err=7.280%, zero=0.0005%, 16.8s)`, `odce8_2bit=40.3743 (+19.0587, mean_err=14.612%, zero=0.0381%, 18.9s)`. Voronoi overflow rates before GPTQ: `~11.2%` (3-bit `c=1.80`) and `~28.7%` (2-bit `c=1.00`). `Qwen4-35B-A3B-FP8` L0 MoE (`253/256` active, `21` cold `<32`): `exp_3b mean=5.661% w_rel=5.644%`, `exp_2b mean=12.134% w_rel=11.954%`, `v3c_30_70 w_rel=8.233% (233.2 MB)`.
+- **Docs to update:** none
 
 ### T-001 — Initial standalone OctaQuanta quantization, GGUF export & rebrand toolkit
 - **Status:** CLOSED
