@@ -12,6 +12,20 @@ _none_
 
 ## Closed
 
+### T-012 — Build & benchmark real 40-layer Qwen4-35B-A3B `E8P12 + QTIP-3.0` sensitivity-knapsack `.strata v1.1`
+- **Status:** CLOSED
+- **Opened:** 2026-12-25
+- **Closed:** 2026-12-25
+- **Area:** `octaquanta/e8p_hip.py`, `octaquanta/qtip_gpu_worker.py`, `octaquanta/build_qwen4_strata_v2.py`, `benchmarks/bench_qwen4_t012_mix.py`
+- **Problem:** After `S-003` moved `E8P12 (code 11)` into LDS (`PF32` `1.223 ms`, `Dec1 Q8` `28.1 us`), mixing less-sensitive projections in `E8P12` with most-sensitive projections in `QTIP-3.0 (code 13)` via global `solve_projection_mckp` should beat uniform `QTIP-2.5` on both speed and error at the same ~13.7 GB 1-GPU footprint.
+- **Resolution:** Removed `.item()` host sync in `e8p_hip.py` (`refine_scales_hessian_e8p`), added per-expert `gu_codecs`/`dn_codecs` support in `qtip_gpu_worker.py`, added `--codec mix_e8p12_qtip30` + Pass 0 40-layer Hessian sensitivity scan (`scan_energies.npz` + `knapsack_plan.json`) + variable-slab `_assemble_strata` in `build_qwen4_strata_v2.py`. Built `qwen4_v4_mix_e8p12_qtip30.strata` (`13.709 GB`, `10.000 GiB` experts, `counts={'2b_2b': 3275, '2b_3b': 2, '3b_2b': 6811, '3b_3b': 152}`, `31.4 min`). Layer 0 roundtrip parity: `qtip30=1.490e-08`, `e8p12=7.451e-09`. 40L mean **`w_rel=7.745%`** (vs `QTIP-2.5` `10.031%`, `-22.8%` rel). Validated `strata-q4-lite.exe --info` (`expert directory: ok`).
+- **Live 1× RX 9070 XT Benchmark (`audits/qwen4_v4_mix_e8p12_qtip30_vs_qtip25.json`, `ACT_Q8=1`, `tiered=32768`, `10,240/0` spill):**
+  - `mix_s8_plain_tiered32k`: `16/16 (1 loop)` | `pp128=1824.2` | **`pp512=3494.2`** | `tg128=99.5` | **`avg16=104.2 t/s`**
+  - **`mix_s6_plain_tiered32k`**: `16/16 (1 loop)` | `pp128=1890.7` | `pp512=3407.7` | **`tg128=104.5`** | **`avg16=108.0 t/s`** (fastest plain!)
+  - `mix_s8_mtp2_q4head_32k`: `16/16 (1 loop)` | **`pp128=1993.0`** | `pp512=3461.9` | `tg128=151.0` | **`avg16=169.7 t/s`** (`+12.5` vs `QTIP-2.5`!)
+  - **`mix_s8_mtp2_q4head_full`**: `16/16 (1 loop)` | `pp128=1962.0` | `pp512=3466.5` | **`tg128=160.0`** | **`avg16=170.7 t/s`** (all-time record! `+12.1` vs `QTIP-2.5`, **`+37.7%`** vs old `v3c` MTP!)
+- **Docs to update:** `CHANGES.md`
+
 ### T-011 — Build & benchmark real 40-layer Qwen4-35B-A3B QTIP-2.5 `.strata v1.1` end-to-end
 - **Status:** CLOSED
 - **Opened:** 2026-12-25

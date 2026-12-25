@@ -58,15 +58,15 @@ def _pack_strata_sb_bytes(pk_u8: torch.Tensor, inv_eff: torch.Tensor, codec: str
 def _process_job(job_path: Path, out_slabs: Path, out_hat: Path, device: torch.device, Q_cache: dict) -> None:
     job = torch.load(job_path, map_location="cpu")
     codec = job["codec"]
-    spec = CODEC_SPECS[codec]
+    gu_codecs = job.get("gu_codecs")
+    dn_codecs = job.get("dn_codecs")
     cd_sweeps = int(job["cd_sweeps"])
     e_start = int(job["e_start"])
     e_end = int(job["e_end"])
     n_local = e_end - e_start
     D = int(job["D"])
     I_dim = int(job["I_dim"])
-    slab_bytes = int(job["slab_bytes"])
-    dn_off = int(job["dn_off"])
+    meta_out = []
 
     if (D, I_dim) not in Q_cache:
         Q_cache[(D, I_dim)] = (
@@ -135,29 +135,45 @@ def _process_job(job_path: Path, out_slabs: Path, out_hat: Path, device: torch.d
             w_gu_rot = torch.cat([Q_I @ w_g @ Q_D.T, Q_I @ w_u @ Q_D.T], dim=0)
             w_dn_rot = Q_D @ w_d @ Q_I.T
 
-            if codec == "e8p12":
+            gu_c = gu_codecs[loc] if gu_codecs is not None else codec
+            dn_c = dn_codecs[loc] if dn_codecs is not None else codec
+            gu_spec = CODEC_SPECS[gu_c]
+            dn_spec = CODEC_SPECS[dn_c]
+
+            if gu_c == "e8p12":
                 Q_gu_rot, pk_gu, inv_gu = pack_e8p12_2bit_opt_hip(
                     w_gu_rot, U_gu, H_gu_rot, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
                 )
+            else:
+                Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
+                    w_gu_rot, U_gu, H_gu_rot, bits=gu_spec["bits"], group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
+                )
+            if dn_c == "e8p12":
                 Q_dn_rot, pk_dn, inv_dn = pack_e8p12_2bit_opt_hip(
                     w_dn_rot, U_dn, H_dn_rot, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
                 )
             else:
-                Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
-                    w_gu_rot, U_gu, H_gu_rot, bits=spec["bits"], group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
-                )
                 Q_dn_rot, pk_dn, inv_dn = pack_qtip_opt_hip(
-                    w_dn_rot, U_dn, H_dn_rot, bits=spec["bits"], group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
+                    w_dn_rot, U_dn, H_dn_rot, bits=dn_spec["bits"], group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8"
                 )
 
-            gu_bytes = _pack_strata_sb_bytes(pk_gu, inv_gu, codec)
-            dn_bytes = _pack_strata_sb_bytes(pk_dn, inv_dn, codec)
-            pad_len = slab_bytes - (dn_off + len(dn_bytes))
+            gu_bytes = _pack_strata_sb_bytes(pk_gu, inv_gu, gu_c)
+            dn_bytes = _pack_strata_sb_bytes(pk_dn, inv_dn, dn_c)
+            dn_off_e = len(sxd_bytes) + len(gu_bytes)
+            slab_bytes_e = (dn_off_e + len(dn_bytes) + 16383) & ~16383
+            pad_len = slab_bytes_e - (dn_off_e + len(dn_bytes))
             sf.write(sxd_bytes)
             sf.write(gu_bytes)
             sf.write(dn_bytes)
             if pad_len > 0:
                 sf.write(b"\x00" * pad_len)
+            meta_out.append({
+                "eid": ei,
+                "gu_code_id": gu_spec["code_id"],
+                "dn_code_id": dn_spec["code_id"],
+                "body_bytes": slab_bytes_e,
+                "dn_offset": dn_off_e,
+            })
 
             w_g_hat = (Q_I.T @ Q_gu_rot[:I_dim]) @ Q_D
             w_u_hat = (Q_I.T @ Q_gu_rot[I_dim:]) @ Q_D
@@ -188,6 +204,7 @@ def _process_job(job_path: Path, out_slabs: Path, out_hat: Path, device: torch.d
             "rel_errs": rel_errs,
             "w_err_num": w_err_num,
             "w_err_den": w_err_den,
+            "meta": meta_out,
         },
         hat_tmp,
     )

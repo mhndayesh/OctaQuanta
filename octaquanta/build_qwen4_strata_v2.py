@@ -59,6 +59,7 @@ from .e8p_hip import (
     pack_e8p12_2bit_opt_hip,
     quantize_e8p_strata_subscales_f32,
 )
+from .moe_knapsack import solve_projection_mckp
 from .odc_e8_runtime import DEFAULT_RHT_SEEDS, make_rht_matrix, make_rht_signs_i8
 from .qtip_hip import (
     build_qtip_gauss_lut_i8,
@@ -85,6 +86,7 @@ CODEC_SPECS = {
     "e8p12": {"code_id": 11, "bits": 2.0, "pb": 64, "sb_bytes": 70, "tier": "odce8-v4-e8p12", "name": "Qwen4-35B-A3B-ODCE8-v4-E8P12"},
     "qtip25": {"code_id": 12, "bits": 2.5, "pb": 80, "sb_bytes": 86, "tier": "odce8-v4-qtip25", "name": "Qwen4-35B-A3B-ODCE8-v4-QTIP25"},
     "qtip30": {"code_id": 13, "bits": 3.0, "pb": 96, "sb_bytes": 102, "tier": "odce8-v4-qtip30", "name": "Qwen4-35B-A3B-ODCE8-v4-QTIP30"},
+    "mix_e8p12_qtip30": {"code_id": -1, "bits": 2.5, "pb": -1, "sb_bytes": -1, "tier": "odce8-v4-mix-e8p12-qtip30", "name": "Qwen4-35B-A3B-ODCE8-v4-Mix-E8P12-QTIP30"},
 }
 
 
@@ -228,26 +230,50 @@ def _assemble_strata(
         expert_entries: List[bytes] = []
         for il in range(n_layers):
             sl_path = work_dir / f"slabs_L{il:02d}.bin"
+            meta_path = work_dir / f"slabs_L{il:02d}_meta.json"
             data = sl_path.read_bytes()
-            expected_len = n_experts * slab_bytes
-            if len(data) != expected_len:
-                raise RuntimeError(f"{sl_path} size mismatch: {len(data)} != {expected_len}")
-            wf.write(data)
-            s4_h.update(data)
-            for eid in range(n_experts):
-                expert_entries.append(
-                    StrataExpertEntry(
-                        expert_id=eid,
-                        gu_code_id=code_id,
-                        dn_code_id=code_id,
-                        cluster_id=0,
-                        flags=0,
-                        body_offset=s4_cursor,
-                        body_bytes=slab_bytes,
-                        dn_offset=dn_off,
-                    ).pack()
-                )
-                s4_cursor += slab_bytes
+            if meta_path.exists():
+                metas = json.loads(meta_path.read_text(encoding="utf-8"))
+                expected_len = sum(int(m["body_bytes"]) for m in metas)
+                if len(data) != expected_len:
+                    raise RuntimeError(f"{sl_path} size mismatch: {len(data)} != {expected_len}")
+                wf.write(data)
+                s4_h.update(data)
+                for m in metas:
+                    bb = int(m["body_bytes"])
+                    expert_entries.append(
+                        StrataExpertEntry(
+                            expert_id=int(m["eid"]),
+                            gu_code_id=int(m["gu_code_id"]),
+                            dn_code_id=int(m["dn_code_id"]),
+                            cluster_id=0,
+                            flags=0,
+                            body_offset=s4_cursor,
+                            body_bytes=bb,
+                            dn_offset=int(m["dn_offset"]),
+                        ).pack()
+                    )
+                    s4_cursor += bb
+            else:
+                expected_len = n_experts * slab_bytes
+                if len(data) != expected_len:
+                    raise RuntimeError(f"{sl_path} size mismatch: {len(data)} != {expected_len}")
+                wf.write(data)
+                s4_h.update(data)
+                for eid in range(n_experts):
+                    expert_entries.append(
+                        StrataExpertEntry(
+                            expert_id=eid,
+                            gu_code_id=code_id,
+                            dn_code_id=code_id,
+                            cluster_id=0,
+                            flags=0,
+                            body_offset=s4_cursor,
+                            body_bytes=slab_bytes,
+                            dn_offset=dn_off,
+                        ).pack()
+                    )
+                    s4_cursor += slab_bytes
         sections[4] = StrataSectionEntry(s4_off, s4_cursor, s4_h.digest(), 4, 0)
 
         # Section 3: Expert directory
@@ -294,6 +320,7 @@ def build(args: argparse.Namespace) -> None:
     torch.cuda.empty_cache()
 
     spec = CODEC_SPECS[args.codec]
+    is_mix = args.codec == "mix_e8p12_qtip30"
     sbb = spec["sb_bytes"]
     trunk_secs, trunk_man = _read_strata_header_and_manifest(args.trunk_strata)
     _verify_trunk_rht_signs(args.trunk_strata, trunk_secs, trunk_man)
@@ -309,15 +336,24 @@ def build(args: argparse.Namespace) -> None:
     D = int(text_config.hidden_size)
     I_dim = int(text_config.moe_intermediate_size)
     sxd_bytes = np.ones(I_dim, dtype=np.float16).tobytes()
-    gu_bytes_len = (2 * I_dim) * (D // 256) * sbb
-    dn_bytes_len = D * (I_dim // 256) * sbb
-    dn_off = len(sxd_bytes) + gu_bytes_len
-    slab_bytes = _align_16k(dn_off + dn_bytes_len)
-    print(
-        f"Qwen4-35B-A3B: L={n_layers}, E={E}, D={D}, I={I_dim} | slab={slab_bytes} B (dn_off={dn_off}) | "
-        f"40L experts={(n_layers * E * slab_bytes) / 1e9:.2f} GB",
-        flush=True,
-    )
+    if is_mix:
+        dn_off = 0
+        slab_bytes = 0
+        print(
+            f"Qwen4-35B-A3B: L={n_layers}, E={E}, D={D}, I={I_dim} | MIX E8P12+QTIP-3.0 | "
+            f"expert budget={args.expert_budget_gib:.2f} GiB",
+            flush=True,
+        )
+    else:
+        gu_bytes_len = (2 * I_dim) * (D // 256) * sbb
+        dn_bytes_len = D * (I_dim // 256) * sbb
+        dn_off = len(sxd_bytes) + gu_bytes_len
+        slab_bytes = _align_16k(dn_off + dn_bytes_len)
+        print(
+            f"Qwen4-35B-A3B: L={n_layers}, E={E}, D={D}, I={I_dim} | slab={slab_bytes} B (dn_off={dn_off}) | "
+            f"40L experts={(n_layers * E * slab_bytes) / 1e9:.2f} GB",
+            flush=True,
+        )
 
     args.work_dir.mkdir(parents=True, exist_ok=True)
     meta_path = args.work_dir / "build_meta.json"
@@ -405,6 +441,152 @@ def build(args: argparse.Namespace) -> None:
         print(f"Resuming from layer {start_layer}/{n_layers} (H_cur={tuple(H_cur.shape)})", flush=True)
 
     eye_I = torch.eye(I_dim, device=device, dtype=torch.float32)
+
+    # Pass 0 (mix_e8p12_qtip30 only): 40-layer Hessian sensitivity scan -> exact MCKP knapsack plan
+    knapsack_plan = None
+    if is_mix:
+        plan_path = args.work_dir / "knapsack_plan.json"
+        if plan_path.exists():
+            knapsack_data = json.loads(plan_path.read_text(encoding="utf-8"))
+            knapsack_plan = knapsack_data["plan"]
+            print(f"Loaded cached knapsack plan from {plan_path.name}: {knapsack_data['counts_global']} ({knapsack_data['used_gb']:.3f} GB)", flush=True)
+        else:
+            print("\n=== Pass 0: 40-Layer Hessian Sensitivity Scan (E8P12 + QTIP-3.0 MCKP) ===", flush=True)
+            t_p0 = time.perf_counter()
+            H_scan = H_cur.clone()
+            costs_all = np.zeros((n_layers * E, 4), dtype=np.float64)
+            errs_all = np.zeros((n_layers * E, 4), dtype=np.float64)
+            layer_ids_all = np.zeros(n_layers * E, dtype=np.int32)
+            # Exact aligned `.strata v1.1` slab byte costs for (e8p12=70B/sb, qtip30=102B/sb)
+            gu_e8 = (2 * I_dim) * (D // 256) * 70
+            gu_q3 = (2 * I_dim) * (D // 256) * 102
+            dn_e8 = D * (I_dim // 256) * 70
+            dn_q3 = D * (I_dim // 256) * 102
+            c4 = (
+                _align_16k(len(sxd_bytes) + gu_e8 + dn_e8),
+                _align_16k(len(sxd_bytes) + gu_e8 + dn_q3),
+                _align_16k(len(sxd_bytes) + gu_q3 + dn_e8),
+                _align_16k(len(sxd_bytes) + gu_q3 + dn_q3),
+            )
+            # Measured normalized MSE factors from T-008/T-009 (E8P12 w_rel=9.89%, QTIP-3.0 w_rel=5.08%)
+            mse_e8 = 0.00978
+            mse_q3 = 0.00258
+            with SafetensorsShardReader(args.src) as scan_reader:
+                for sl_idx in range(n_layers):
+                    ts0 = time.perf_counter()
+                    layer_s, _ = load_source_layer_to_gpu(scan_reader, text_config, sl_idx, device, fp8_block_size, args.src)
+                    scan_reader.close()
+                    H_mg = torch.zeros((D, D), device=device, dtype=torch.float32)
+                    H_sgu: Dict[int, torch.Tensor] = {}
+                    H_sdn: Dict[int, torch.Tensor] = {}
+                    s_cnts = torch.zeros(E, dtype=torch.long)
+
+                    def _scan_exp(hidden_states, top_k_index, top_k_weights):
+                        x2 = hidden_states.detach().float()
+                        H_mg.addmm_(x2.T, x2)
+                        final_out = torch.zeros_like(hidden_states)
+                        mask = F.one_hot(top_k_index, num_classes=E + 1).permute(2, 1, 0)
+                        hits = torch.greater(mask.sum(dim=(-1, -2)), 0).nonzero()
+                        for e_t in hits:
+                            ei = int(e_t[0].item())
+                            if ei == E:
+                                continue
+                            tk_pos, tok_idx = torch.where(mask[ei])
+                            s_cnts[ei] += tok_idx.numel()
+                            cf = x2[tok_idx]
+                            H_sgu[ei] = (cf.T @ cf) if ei not in H_sgu else H_sgu[ei].addmm_(cf.T, cf)
+                            gu = F.linear(hidden_states[tok_idx], layer_s.mlp.experts.gate_up_proj[ei])
+                            g, u = gu.chunk(2, dim=-1)
+                            act = F.silu(g) * u
+                            af = act.detach().float()
+                            H_sdn[ei] = (af.T @ af) if ei not in H_sdn else H_sdn[ei].addmm_(af.T, af)
+                            dn = F.linear(act, layer_s.mlp.experts.down_proj[ei]) * top_k_weights[tok_idx, tk_pos, None].to(act.dtype)
+                            final_out.index_add_(0, tok_idx, dn.to(final_out.dtype))
+                        return final_out
+
+                    layer_s.mlp.experts.forward = _scan_exp
+                    next_s = []
+                    for i in range(0, calib_ids.size(0), args.batch_size):
+                        hb = H_scan[i : i + args.batch_size].to(device, dtype=torch.bfloat16)
+                        idb = calib_ids[i : i + args.batch_size].to(device)
+                        pe = (cos_g.expand(hb.size(0), -1, -1), sin_g.expand(hb.size(0), -1, -1))
+                        out_h = layer_s(hb, position_embeddings=pe, attention_mask=None, conv_mask=None, cache=None, ple_input_ids=idb)
+                        next_s.append(out_h.cpu())
+                        del hb, idb, pe, out_h
+                    H_scan = torch.cat(next_s, dim=0)
+                    del next_s
+
+                    H_fb = H_mg * (1.0 / max(1.0, float(H_mg.diag().mean().item())))
+                    e_gu_l = np.zeros(E, dtype=np.float64)
+                    e_dn_l = np.zeros(E, dtype=np.float64)
+                    for ei in range(E):
+                        cnt = int(s_cnts[ei].item())
+                        if cnt >= 32 and ei in H_sgu:
+                            H_gu = H_sgu[ei] + 0.05 * H_mg
+                        elif ei in H_sgu:
+                            H_gu = H_sgu[ei] + H_fb * max(1.0, float(H_sgu[ei].diag().mean().item()) * 0.25)
+                        else:
+                            H_gu = H_fb
+                        if cnt >= 32 and ei in H_sdn:
+                            H_dn = H_sdn[ei]
+                        elif ei in H_sdn:
+                            dm = float(H_sdn[ei].diag().mean().item())
+                            H_dn = H_sdn[ei] + eye_I * max(1e-3, dm * 0.25)
+                        else:
+                            H_dn = eye_I
+                        w_gu = layer_s.mlp.experts.gate_up_proj[ei].float()
+                        w_dn = layer_s.mlp.experts.down_proj[ei].float()
+                        e_gu_l[ei] = max(0.0, float((w_gu @ H_gu * w_gu).sum().item()))
+                        e_dn_l[ei] = max(0.0, float((w_dn @ H_dn * w_dn).sum().item()))
+
+                    norm_den = max(1e-12, float(e_gu_l.sum() + e_dn_l.sum()))
+                    e_gu_n = e_gu_l / norm_den
+                    e_dn_n = e_dn_l / norm_den
+                    for ei in range(E):
+                        idx_g = sl_idx * E + ei
+                        layer_ids_all[idx_g] = sl_idx
+                        costs_all[idx_g] = c4
+                        errs_all[idx_g] = (
+                            mse_e8 * e_gu_n[ei] + mse_e8 * e_dn_n[ei],
+                            mse_e8 * e_gu_n[ei] + mse_q3 * e_dn_n[ei],
+                            mse_q3 * e_gu_n[ei] + mse_e8 * e_dn_n[ei],
+                            mse_q3 * e_gu_n[ei] + mse_q3 * e_dn_n[ei],
+                        )
+                    if layer_s.ple is not None and hasattr(layer_s.ple.ple_embedding, "close"):
+                        layer_s.ple.ple_embedding.close()
+                    del layer_s, H_mg, H_sgu, H_sdn, H_fb
+                    gc.collect()
+                    torch.cuda.empty_cache()
+                    if sl_idx % 8 == 0 or sl_idx == n_layers - 1:
+                        print(f"  [Scan L{sl_idx:02d}/39] {time.perf_counter() - ts0:.1f}s | seen={int((s_cnts > 0).sum().item())}/256", flush=True)
+            del H_scan
+            gc.collect()
+
+            np.savez(args.work_dir / "scan_energies.npz", costs=costs_all, errs=errs_all, layer_ids=layer_ids_all, c4=np.array(c4, dtype=np.int64))
+            budget_b = int(args.expert_budget_gib * (1024 ** 3))
+            sol = solve_projection_mckp(costs_all, errs_all, budget_b, layer_ids=layer_ids_all)
+            chosen = sol["chosen_cfg"].reshape(n_layers, E)
+            cfg_pair = [("e8p12", "e8p12"), ("e8p12", "qtip30"), ("qtip30", "e8p12"), ("qtip30", "qtip30")]
+            knapsack_plan = [[list(cfg_pair[int(chosen[l, e])]) for e in range(E)] for l in range(n_layers)]
+            used_b = int(sol["used_bytes"])
+            knapsack_data = {
+                "budget_bytes": budget_b,
+                "used_bytes": used_b,
+                "used_gb": round(used_b / 1e9, 3),
+                "used_gib": round(used_b / (1024 ** 3), 3),
+                "counts_global": sol["config_counts"],
+                "per_layer_counts": sol["per_layer_counts"],
+                "scan_min": round((time.perf_counter() - t_p0) / 60.0, 2),
+                "slab_costs": list(c4),
+                "plan": knapsack_plan,
+            }
+            plan_path.write_text(json.dumps(knapsack_data), encoding="utf-8")
+            print(
+                f"=== Pass 0 DONE in {knapsack_data['scan_min']:.1f}m | counts={sol['config_counts']} | "
+                f"experts={knapsack_data['used_gb']:.3f} GB ({knapsack_data['used_gib']:.3f} GiB) ===",
+                flush=True,
+            )
+
     layer_limit = 1 if args.verify_layer0_only else n_layers
     layer_metrics: List[dict] = []
     for il in range(start_layer):
@@ -491,24 +673,25 @@ def build(args: argparse.Namespace) -> None:
             sl_gpu1 = args.work_dir / f"_slabs_gpu1_L{l_idx:02d}.bin"
             hat_gpu1 = args.work_dir / f"_hat_gpu1_L{l_idx:02d}.pt"
             if worker_proc is not None:
-                torch.save(
-                    {
-                        "codec": args.codec,
-                        "cd_sweeps": args.cd_sweeps,
-                        "e_start": e_split,
-                        "e_end": E,
-                        "D": D,
-                        "I_dim": I_dim,
-                        "slab_bytes": slab_bytes,
-                        "dn_off": dn_off,
-                        "x_mlp": torch.cat(x_mlp_chunks, dim=0),
-                        "top_k_idx": torch.cat(topk_chunks, dim=0),
-                        "H_mlp_global": H_mlp_global.cpu(),
-                        "gate_up_proj": layer.mlp.experts.gate_up_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
-                        "down_proj": layer.mlp.experts.down_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
-                    },
-                    job_pt,
-                )
+                job_dict = {
+                    "codec": args.codec,
+                    "cd_sweeps": args.cd_sweeps,
+                    "e_start": e_split,
+                    "e_end": E,
+                    "D": D,
+                    "I_dim": I_dim,
+                    "slab_bytes": slab_bytes,
+                    "dn_off": dn_off,
+                    "x_mlp": torch.cat(x_mlp_chunks, dim=0),
+                    "top_k_idx": torch.cat(topk_chunks, dim=0),
+                    "H_mlp_global": H_mlp_global.cpu(),
+                    "gate_up_proj": layer.mlp.experts.gate_up_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
+                    "down_proj": layer.mlp.experts.down_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
+                }
+                if is_mix and knapsack_plan is not None:
+                    job_dict["gu_codecs"] = [knapsack_plan[l_idx][ei][0] for ei in range(e_split, E)]
+                    job_dict["dn_codecs"] = [knapsack_plan[l_idx][ei][1] for ei in range(e_split, E)]
+                torch.save(job_dict, job_pt)
                 x_mlp_chunks.clear()
                 topk_chunks.clear()
                 assert worker_proc.stdin is not None
@@ -518,10 +701,12 @@ def build(args: argparse.Namespace) -> None:
             # Quantize experts 0..e_split-1 on GPU 0 and serialize exact `.strata v1.1` slabs
             H_gu_fb = H_mlp_global * (1.0 / max(1.0, float(H_mlp_global.diag().mean().item())))
             sl_tmp = args.work_dir / f"slabs_L{l_idx:02d}.bin.tmp"
+            meta_layer: List[dict] = []
             rel_errs: List[float] = []
             w_err_num = 0.0
             w_err_den = 0.0
             rt_checked = None
+            rt_checked_codecs: set = set()
 
             with open(sl_tmp, "wb") as sf:
                 for ei in range(e_split):
@@ -552,36 +737,59 @@ def build(args: argparse.Namespace) -> None:
                     w_gu_rot = torch.cat([Q_512 @ w_g @ Q_2048.T, Q_512 @ w_u @ Q_2048.T], dim=0)
                     w_dn_rot = Q_2048 @ w_d @ Q_512.T
 
-                    if args.codec == "e8p12":
+                    gu_c = knapsack_plan[l_idx][ei][0] if (is_mix and knapsack_plan is not None) else args.codec
+                    dn_c = knapsack_plan[l_idx][ei][1] if (is_mix and knapsack_plan is not None) else args.codec
+                    gu_spec = CODEC_SPECS[gu_c]
+                    dn_spec = CODEC_SPECS[dn_c]
+
+                    if gu_c == "e8p12":
                         Q_gu_rot, pk_gu, inv_gu = pack_e8p12_2bit_opt_hip(
                             w_gu_rot, U_gu, H_gu_rot, group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
                         )
+                    else:
+                        Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
+                            w_gu_rot, U_gu, H_gu_rot, bits=gu_spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
+                        )
+                    if dn_c == "e8p12":
                         Q_dn_rot, pk_dn, inv_dn = pack_e8p12_2bit_opt_hip(
                             w_dn_rot, U_dn, H_dn_rot, group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
                         )
                     else:
-                        Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
-                            w_gu_rot, U_gu, H_gu_rot, bits=spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
-                        )
                         Q_dn_rot, pk_dn, inv_dn = pack_qtip_opt_hip(
-                            w_dn_rot, U_dn, H_dn_rot, bits=spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
+                            w_dn_rot, U_dn, H_dn_rot, bits=dn_spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
                         )
 
-                    gu_bytes, _, _ = _pack_strata_sb_bytes(pk_gu, inv_gu, args.codec)
-                    dn_bytes, _, _ = _pack_strata_sb_bytes(pk_dn, inv_dn, args.codec)
+                    gu_bytes, _, _ = _pack_strata_sb_bytes(pk_gu, inv_gu, gu_c)
+                    dn_bytes, _, _ = _pack_strata_sb_bytes(pk_dn, inv_dn, dn_c)
 
-                    if l_idx == 0 and ei == 0:
-                        rt_gu = _verify_sb_roundtrip(args.codec, gu_bytes, Q_gu_rot, 2 * I_dim, D, device)
-                        rt_dn = _verify_sb_roundtrip(args.codec, dn_bytes, Q_dn_rot, D, I_dim, device)
-                        rt_checked = max(rt_gu, rt_dn)
-                        print(f"[ROUNDTRIP CHECK L0 E0] {args.codec}: max_abs_diff={rt_checked:.3e} (PASS)", flush=True)
+                    if l_idx == 0:
+                        if gu_c not in rt_checked_codecs:
+                            rt_gu = _verify_sb_roundtrip(gu_c, gu_bytes, Q_gu_rot, 2 * I_dim, D, device)
+                            rt_checked = max(rt_checked or 0.0, rt_gu)
+                            rt_checked_codecs.add(gu_c)
+                            print(f"[ROUNDTRIP CHECK L0 E{ei} GU] {gu_c}: max_abs_diff={rt_gu:.3e} (PASS)", flush=True)
+                        if dn_c not in rt_checked_codecs:
+                            rt_dn = _verify_sb_roundtrip(dn_c, dn_bytes, Q_dn_rot, D, I_dim, device)
+                            rt_checked = max(rt_checked or 0.0, rt_dn)
+                            rt_checked_codecs.add(dn_c)
+                            print(f"[ROUNDTRIP CHECK L0 E{ei} DN] {dn_c}: max_abs_diff={rt_dn:.3e} (PASS)", flush=True)
 
-                    pad_len = slab_bytes - (dn_off + len(dn_bytes))
+                    dn_off_e = len(sxd_bytes) + len(gu_bytes)
+                    slab_bytes_e = _align_16k(dn_off_e + len(dn_bytes))
+                    pad_len = slab_bytes_e - (dn_off_e + len(dn_bytes))
                     sf.write(sxd_bytes)
                     sf.write(gu_bytes)
                     sf.write(dn_bytes)
                     if pad_len > 0:
                         sf.write(b"\x00" * pad_len)
+                    if is_mix:
+                        meta_layer.append({
+                            "eid": ei,
+                            "gu_code_id": gu_spec["code_id"],
+                            "dn_code_id": dn_spec["code_id"],
+                            "body_bytes": slab_bytes_e,
+                            "dn_offset": dn_off_e,
+                        })
 
                     # Un-rotate for error measurement & closed-loop state propagation
                     w_g_hat = (Q_512.T @ Q_gu_rot[:I_dim]) @ Q_2048
@@ -617,11 +825,17 @@ def build(args: argparse.Namespace) -> None:
                     rel_errs.extend(hat_d["rel_errs"])
                     w_err_num += float(hat_d["w_err_num"])
                     w_err_den += float(hat_d["w_err_den"])
+                    if is_mix and "meta" in hat_d:
+                        meta_layer.extend(hat_d["meta"])
                     del hat_d
                     for tp in (job_pt, sl_gpu1, hat_gpu1):
                         if tp.exists():
                             tp.unlink()
 
+            if is_mix:
+                meta_tmp = args.work_dir / f"slabs_L{l_idx:02d}_meta.json.tmp"
+                meta_tmp.write_text(json.dumps(meta_layer), encoding="utf-8")
+                meta_tmp.replace(args.work_dir / f"slabs_L{l_idx:02d}_meta.json")
             sl_tmp.replace(args.work_dir / f"slabs_L{l_idx:02d}.bin")
 
             # Pass 2: Closed-loop quantized state propagation to next layer
@@ -725,7 +939,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--trunk-strata", type=Path, default=DEFAULT_TRUNK_STRATA)
-    ap.add_argument("--codec", choices=["qtip25", "qtip30", "e8p12"], default="qtip25")
+    ap.add_argument("--codec", choices=["qtip25", "qtip30", "e8p12", "mix_e8p12_qtip30"], default="qtip25")
+    ap.add_argument("--expert-budget-gib", type=float, default=10.00, help="Expert slab budget in GiB for mix_e8p12_qtip30")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--work-dir", type=Path, default=DEFAULT_WORK)
     ap.add_argument("--calib-seqs", type=int, default=64)

@@ -1338,10 +1338,9 @@ def refine_scales_hessian_e8p(
             ds = s_new - s_old
             dL = ds * (2.0 * num + ds * den)
             acc = torch.where(dL < -1e-12, ds, torch.zeros_like(ds))
-            if bool((acc != 0).any().item()):
-                inv_sc[:, g] = s_old + acc
-                Q_cur[:, j0:j1] = P_g * inv_sc[:, g : g + 1]
-                G.addmm_(P_g * acc.unsqueeze(1), H_c[j0:j1, :], beta=1.0, alpha=1.0)
+            inv_sc[:, g] = s_old + acc
+            Q_cur[:, j0:j1] = P_g * inv_sc[:, g : g + 1]
+            G.addmm_(P_g * acc.unsqueeze(1), H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
     inv_eff = _round_inv_scales_e8p(inv_sc, scale_format)
     c_new = (1.0 / inv_eff.clamp(min=1e-12)).contiguous()
