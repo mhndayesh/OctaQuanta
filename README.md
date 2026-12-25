@@ -1,11 +1,18 @@
 # OctaQuanta
 
-Companion Python toolkit for **OctaQuanta (`ODCE8`)** — 2-bit (`E8/4E8`) and 3-bit (`E8/8E8`) Voronoi lattice quantization with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
+Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** 2-bit (`E8/4E8`) and 3-bit (`E8/8E8`) E8 Voronoi lattice vector quantization pipeline with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
-- **Inference runtime fork:** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch)
+- **Inference runtime fork:** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)
+- **Underlying research & ODC paper:** [`mhndayesh/AtomODM-on-demand-construct`](https://github.com/mhndayesh/AtomODM-on-demand-construct)
 - Keeping the Python quantization & export pipeline separate from the C/C++/HIP/CUDA `llama.cpp` fork keeps the inference runtime lean and easy to rebase onto upstream `ggml-org/llama.cpp`.
 
-## `Qwen4-35B-A3B` OctaQuanta Variants
+## How OctaQuanta (`ODCE8`) Works
+1. **Kronecker `RHT` Rotation** — spreads outlier weights evenly across blocks in `O(d log d)` with zero extra matrix memory.
+2. **8D E8 Voronoi Lattice Quantization** — jointly packs 8 rotated weights into 24-bit (`E8/8E8`, `3.03125 bpw`) or 16-bit (`E8/4E8`, `2.03125 bpw`) lattice points with GPTQ error feedback.
+3. **Optional Low-Rank FP16 `H-SVD` Residual** — restores top singular directions for sensitive dense projections (`y = RHT_inv(W_e8 @ RHT(x)) + A @ B @ x`).
+4. **Native Fused Runtime** — exports standard GGUF v3 shards with `odce8.rht_signs.<dim>`, `.odc_a`/`.odc_b`, and optional mixed `2B`/`3B` `.weight_2b` expert splits consumed automatically by `octaquanta-llama.cpp`.
+
+## Reference Benchmarks (`Qwen4-35B-A3B`)
 
 | Variant | Total Size (GiB) | Layout | 1× RX 9070 XT `MTP(2)` Dec |
 | --- | ---: | --- | ---: |
