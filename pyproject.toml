@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "octaquanta"
-version = "0.1.0"
-description = "OctaQuanta (ODCE8) — 2-bit/3-bit E8 Voronoi lattice quantization, GGUF v3 export, and metadata rebranding toolkit"
+version = "0.2.0"
+description = "OctaQuanta (ODCE8) — Tier 1 E8 Voronoi & Tier 2 E8P12/QTIP quantization, GGUF v3 export, and metadata rebranding toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -21,6 +21,8 @@ octaquanta-quantize-qwen4 = "octaquanta.convert_qwen4_35b_to_odc_e8:main"
 octaquanta-build-all5 = "octaquanta.build_qwen4_35b_all5:main"
 octaquanta-export-gguf = "octaquanta.export_odce8_qwen4_gguf:main"
 octaquanta-rebrand-gguf = "octaquanta.rebrand_octaquanta_gguf:main"
+octaquanta-build-strata-v2 = "octaquanta.build_qwen4_strata_v2:main"
+octaquanta-calibrate-mtp = "octaquanta.calibrate_mtp:main"
 
 [tool.setuptools.packages.find]
 include = ["octaquanta*"]

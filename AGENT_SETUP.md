@@ -27,9 +27,9 @@ Strict Rules:
   - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.
   - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
-  - Single 16 GB GPU (Strata): `qwen4_v4_mix_e8p12_qtip30.strata` (all-rounder), `qwen4_v4_e8p12.strata` (fastest/smallest), or `qwen4_v4_qtip25.strata` (best 1-card PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
-  - Single 16 GB GPU (GGUF): `qwen4_v4_mix_e8p12_qtip30` (fastest MTP `Q5_K blk.40`), `qwen4_v4_e8p12`, or `qwen4_v4_qtip25` (best 1-card PPL); add `_mtp25` suffix to save `283 MB` VRAM.
-  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v4_qtip30` (near-FP8 `7.232` WT2 PPL; Strata fits 1x 16 GB plain, `llama.cpp` uses `-sm layer`).
+  - Single 16 GB GPU (Strata): `qwen4_v5_mix_e8p12_qtip30.strata` (all-rounder), `qwen4_v5_e8p12.strata` (fastest/smallest), or `qwen4_v5_qtip25.strata` (best 1-card PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
+  - Single 16 GB GPU (GGUF): `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12` (fastest `Q5_K blk.40`), or `qwen4_v5_qtip25` (best 1-card PPL); add `_mtp25` suffix for Hessian-calibrated `QTIP-2.5 blk.40` (`-283 MB` VRAM, higher MTP acceptance on `Mix`/`QTIP-2.5`/`QTIP-3.0`).
+  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_qtip30` (near-FP8 `7.237` WT2 PPL; Strata fits 1x 16 GB with `--vram-reserve 1024`, `llama.cpp` uses `-sm layer`).
 - Verify before finishing: for `octaquanta-llama.cpp`, confirm HTTP `/health` returns OK and run one short non-empty generation prompt; for `octaquanta-Strata` (`--serve` uses a stdio line protocol, not HTTP), send a short prompt through the stdio protocol (or wrap it with `terminal/serve/server.py` for HTTP `/health`). Print the final launch command + stop command.
 - Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
 ```
@@ -40,11 +40,11 @@ Strict Rules:
 
 | Hardware | Recommended Stack | Native GPU Kernels | Recommended Published Model | Expected Role |
 |---|---|---|---|---|
-| **AMD ROCm** (`gfx1030..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `qwen4_v4_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v4_qtip30` (2x 16 GB) | Fastest on 1x 16 GB (`153-212 t/s` Strata, `98-109 t/s` GGUF) |
-| **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; portable `width=32` + `dp4a`) | `qwen4_v4_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v4_qtip30` (24 GB+) | Full native GPU speed + all tricks |
-| **Intel Arc** (SYCL / oneAPI) | **`octaquanta-Strata`** | YES (`q4_sy_moe.cpp`, codes `9..13`) | `qwen4_v4_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
-| **Apple Silicon** (M1-M5 Metal) | **`octaquanta-Strata`** | YES (`q4m_moe.metal`, codes `9..13`) | `qwen4_v4_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
-| **CPU-only** (x86-64 / ARM64) | Either fork | CPU (`AVX2`/`AVX-512`/scalar) | `qwen4_v4_e8p12` or `qwen4_v4_mix_e8p12_qtip30` | Run `llama-server -ngl 0 --no-repack` |
+| **AMD ROCm** (`gfx1030..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (2x 16 GB) | Fastest on 1x 16 GB (`145-161 t/s` Strata, `90-100 t/s` GGUF) |
+| **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; portable `width=32` + `dp4a`) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (24 GB+) | Full native GPU speed + all tricks |
+| **Intel Arc** (SYCL / oneAPI) | **`octaquanta-Strata`** | YES (`q4_sy_moe.cpp`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
+| **Apple Silicon** (M1-M5 Metal) | **`octaquanta-Strata`** | YES (`q4m_moe.metal`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
+| **CPU-only** (x86-64 / ARM64) | Either fork | CPU (`AVX2`/`AVX-512`/scalar) | `qwen4_v5_e8p12` or `qwen4_v5_mix_e8p12_qtip30` | Run `llama-server -ngl 0 --no-repack` |
 
 ---
 
@@ -73,7 +73,7 @@ Strict Rules:
 
 ### Optional Overrides (Only If Needed)
 - **Disable any auto trick:** set its env var to `0` (e.g., `STRATA_ODCE8_ACT_Q8=0`, `STRATA_Q4_TIERED_HEAD=0`, `ODCE8_TIERED_HEAD=0`, `ODCE8_MTP_HEAD_Q4=0`, `ODCE8_HOT_CACHE_MB=0`).
-- **Fit larger `qwen4_v4_qtip30` on 1x 16 GB GPU:**
+- **Fit larger `qwen4_v5_qtip30` on 1x 16 GB GPU:**
   - Strata: fits `10,240/0` plain automatically; for MTP add `STRATA_Q4_TRUNK_COMPACT=gdn_s4`
   - `llama.cpp`: use `-sm layer` across 2x 16 GB GPUs (or `-ctk q8_0 -ctv q8_0` / `_mtp25` for tighter KV headroom)
 - **Multi-GPU (2x 16 GB):**
@@ -121,7 +121,7 @@ cmake --build build-q4lite-sycl --target strata-q4-lite -j
 # Launch (replace <backend> with hip, cuda, or sycl; omit --pack-s8 on sycl/port)
 # Note: --serve speaks the stdio engine protocol (use terminal/serve/server.py for HTTP /health)
 ./build-q4lite-<backend>/strata-q4-lite \
-  --model qwen4_v4_mix_e8p12_qtip30.strata \
+  --model qwen4_v5_mix_e8p12_qtip30.strata \
   --ple-gguf Qwen4-35B-A3B-PLE-Q4_0.gguf \
   --mtp Qwen4-35B-A3B-MTP.strata \
   --spec 2 --ple-io mmap --serve
@@ -138,7 +138,7 @@ python -m tests.test_verify
 
 ## 5. Troubleshooting Cheat Sheet
 
-- **Slow / host-spill warning (`experts spilled to host RAM`):** Use `--gpu2 1 --split-layer 24 --embed-host off`, `STRATA_Q4_TRUNK_COMPACT=gdn_s4`, or switch to a smaller 11.9-13.9 GB Tier 2 model (`qwen4_v4_e8p12`, `qwen4_v4_mix_e8p12_qtip30`, or `qwen4_v4_qtip25`).
+- **Slow / host-spill warning (`experts spilled to host RAM`):** Use `--gpu2 1 --split-layer 24 --embed-host off`, `STRATA_Q4_TRUNK_COMPACT=gdn_s4`, or switch to a smaller 11.9-13.9 GB Tier 2 model (`qwen4_v5_e8p12`, `qwen4_v5_mix_e8p12_qtip30`, or `qwen4_v5_qtip25`).
 - **Windows ROCm DLL not found:** Prepend `<ROCM_VENV>\_rocm_sdk_core\bin` to `PATH`.
 - **Stale CMake cache after moving folders:** Delete `<build_dir>\CMakeCache.txt` and `<build_dir>\build.ninja`, then reconfigure.
 - **Intel Arc or Apple Silicon user running `octaquanta-llama.cpp`:** It intentionally falls back to CPU (`-ngl 0 --no-repack`) because Metal/SYCL ODCE8 kernels live in **`octaquanta-Strata`**.
