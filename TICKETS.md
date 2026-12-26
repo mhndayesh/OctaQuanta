@@ -8,15 +8,28 @@ Never delete a ticket. Only one ticket may be FIXING at a time.
 _none_
 
 ## Fixing
-
-### T-016 — Build, export, benchmark & re-audit ALL 4 Tier 2 (`v4`) `Qwen4-35B-A3B` variants (`E8P12`, `QTIP-2.5`, `Mix`, `QTIP-3.0`)
-- **Status:** FIXING
-- **Opened:** 2026-12-26
-- **Area:** `OctaQuanta` (`build_qwen4_strata_v2.py`, `export_odce8_qwen4_gguf.py`, `benchmarks/`), `Strata-odce8`, `octaquanta-llama.cpp`
-- **Problem:** Only `QTIP-2.5` and `Mix E8P12+QTIP-3.0` `.strata` models exist so far; pure `E8P12` (~11.4 GB, fastest prefill) and pure `QTIP-3.0` (~16.3 GB, max quality) have not been built, and `qwen4_v4_qtip25_mtp25` GGUF has not been exported yet.
-- **Target:** Build `qwen4_v4_e8p12.strata` and `qwen4_v4_qtip30.strata` (dual RX 9070 XT, `cd_sweeps=2`), export `*_mtp25` GGUFs for all 4 variants, benchmark every variant on both `Strata-odce8` (16-question accuracy + speed) and `octaquanta-llama.cpp` (`llama-bench` + `llama-speculative-simple`), save consolidated `audits/qwen4_v4_all4_master_bench.json`, run review audit, commit locally, and fast-forward merge `enhancement` to `main`.
+_none_
 
 ## Closed
+
+### T-016 — Build, export, benchmark & re-audit ALL 4 Tier 2 (`v4`) `Qwen4-35B-A3B` variants (`E8P12`, `QTIP-2.5`, `Mix`, `QTIP-3.0`)
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `OctaQuanta` (`audits/qwen4_v4_{e8p12,qtip30}_strata.json`, `audits/qwen4_v4_all4_master_bench.json`), `Strata-odce8`, `octaquanta-llama.cpp`
+- **Resolution:** Built both remaining 40-layer `.strata v1.1` models on dual RX 9070 XT (`cd_sweeps=2`, `rt=1.490e-08`, `expert directory: ok`) and exported `*_mtp25` GGUFs (`blk.40` `QTIP-2.5`, `-283.12 MB` VRAM) for all 4 variants:
+  - **`qwen4_v4_e8p12`** (`11.863 GB` `.strata` | `12.21 GB` GGUF s1, 40L `w_rel=14.277%`, `24.6 min`):
+    - Strata 1× GPU (`10,240/0`): `s6_plain_tiered32k` `16/16` | `pp512=3619.7` | `tg128=105.5` | **`avg16=109.2 t/s`**; **`s8_mtp2_q4head_32k`** **`16/16 (0 loops)`** | **`pp512=3723.8`** | **`tg128=158.6`** | **`avg16=173.0 t/s`** (all-time record!).
+    - GGUF `e8p12_mtp25` 1× GPU: `pp512=1976.66` | **`tg128=100.40 ± 0.85 t/s`** | **`MTP n=2 = 106.63 t/s` (`61.54%` accept)**.
+  - **`qwen4_v4_mix_e8p12_qtip30`** (`13.709 GB` `.strata` | `14.06 GB` `mtp25` / `14.34 GB` `Q5_K`, 40L `w_rel=7.745%`):
+    - Strata 1× GPU (`10,240/0`): `s6_plain` `16/16` | `avg16=108.0`; `s8_mtp2_q4head_full` `16/16` | `tg128=160.0` | `avg16=170.7 t/s`.
+    - GGUF 1× GPU: `Q5_K blk.40` + D2D `h_nextn` **`MTP n=2 = 112.05 t/s` (`67.27%` accept)**; `mtp25` `tg128=98.99` | `MTP n=2 = 103.34 t/s` (`61.02%`).
+  - **`qwen4_v4_qtip25`** (`13.877 GB` `.strata` | `14.22 GB` `mtp25` / `14.51 GB` `Q5_K`, 40L `w_rel=10.031%`):
+    - Strata 1× GPU (`10,240/0`): `plain_q8` `16/16` | `pp512=3322.5` | `avg16=94.9`; `mtp2_q4` `15/16` | `avg16=141.8 t/s`.
+    - GGUF 1× GPU: `Q5_K blk.40` `pp512=2210.29` | `tg128=96.55` | `MTP n=2 = 100.17 t/s` (`57.85%`); `mtp25` warmed `pp512=1844.15` | `tg128=94.56` | `MTP n=2 = 91.78 t/s` (`51.16%`).
+  - **`qwen4_v4_qtip30`** (`15.890 GB` `.strata` | `16.24 GB` `mtp25`, 40L **`w_rel=7.107%`**, `39.8 min`):
+    - Strata 1× GPU (`9,215/1,025` spill s8, `9,525/715` s6): `s6_plain` `15/16 (0 loops)` | `pp512=271.3` | `tg128=60.0` | `avg16=61.5 t/s` (`+33%` vs old `v2_int8`); `s8_mtp2_full` `avg16=57.2 t/s`.
+    - GGUF `qtip30_mtp25`: 1× GPU `ngl=32` `tg128=5.34`; 2× GPU `-sm layer` `pp512=1151.40` | `tg128=27.48` | `MTP n=2 = 30.89 t/s` (`35.53%` accept).
 
 ### T-015 — Compact `blk.40` MTP quantization (`QTIP-2.5`) + GPU D2D `h_nextn` persistence in `octaquanta-llama.cpp`
 - **Status:** CLOSED
