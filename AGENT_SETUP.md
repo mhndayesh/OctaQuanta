@@ -30,7 +30,7 @@ Strict Rules:
   - Single 16 GB GPU (Strata): `Qwen4-35B-A3B-OQ2_3_Compact.strata` + `PLE-Q4_0.gguf` + `MTP.strata` (or local Tier 2 `v4` `e8p12` / `mix` / `qtip25` when available).
   - Single 16 GB GPU (GGUF): `OQ2_3_Compact` (fastest), `OQ3_UltraSmall` (best size/GSM8K), or `OQ3_HQ` with `-ctk q8_0 -ctv q8_0` (best published Tier 1 PPL).
   - Dual 16 GB GPUs or 24+ GB GPU: `OQ3_HQ` (Strata `--gpu2 1 --split-layer 24 --embed-host off`; `llama.cpp` `-sm layer`).
-- Verify before finishing: confirm `/health` returns OK, run one short non-empty generation prompt (no NaN/loops), and print the final launch command + stop command.
+- Verify before finishing: for `octaquanta-llama.cpp`, confirm HTTP `/health` returns OK and run one short non-empty generation prompt; for `octaquanta-Strata` (`--serve` uses a stdio line protocol, not HTTP), send a short prompt through the stdio protocol (or wrap it with `terminal/serve/server.py` for HTTP `/health`). Print the final launch command + stop command.
 - Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
 ```
 
@@ -110,20 +110,22 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"
 cmake --build build-q4lite-hip --target strata-q4-lite q4_specmoeoff_cpu_test -j
 
-# NVIDIA CUDA
-cmake -S engine/src/q4lite -B build-q4lite-cuda -G Ninja -DQ4LITE_CUDA_ARCH="86;89;90;120" -DQ4LITE_BW_Q4=ON
+# NVIDIA CUDA (adjust -DQ4LITE_CUDA_ARCH to match your GPU compute capability, e.g. 86, 89, 90, or 120)
+cmake -S engine/src/q4lite -B build-q4lite-cuda -G Ninja -DQ4LITE_CUDA_ARCH="89" -DQ4LITE_BW_Q4=ON
 cmake --build build-q4lite-cuda --target strata-q4-lite q4_specmoeoff_cpu_test -j
 
 # Intel Arc SYCL (oneAPI)
 cmake -S engine/src/q4lite/sycl/port -B build-q4lite-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -DQ4LITE_SYCL=ON -DQ4LITE_SYCL_TARGETS=intel_gpu_bmg_g31
 cmake --build build-q4lite-sycl --target strata-q4-lite -j
 
-# Launch (all verified ODCE8 optimizations auto-enabled)
-./strata-q4-lite \
+# Launch (replace <backend> with hip, cuda, or sycl; omit --pack-s8 on sycl/port)
+# Note: --serve speaks the stdio engine protocol (use terminal/serve/server.py for HTTP /health)
+./build-q4lite-<backend>/strata-q4-lite \
   --model Qwen4-35B-A3B-OQ2_3_Compact.strata \
   --ple-gguf Qwen4-35B-A3B-PLE-Q4_0.gguf \
   --mtp Qwen4-35B-A3B-MTP.strata \
-  --spec 2 --pack-s8 --ple-io mmap --serve
+  --spec 2 --ple-io mmap --serve
+# (On HIP/CUDA, optionally add --pack-s8 for packed S8 trunk GEMVs.)
 ```
 
 ### `OctaQuanta` (Quantizer & Exporter)
