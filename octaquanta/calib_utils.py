@@ -57,11 +57,14 @@ def _is_forbidden_split(path: Path, base: Optional[Path] = None) -> bool:
             return False
         except ValueError:
             pass
-    for part in path.parts[:-1]:
+    for part in path.parts[:-2]:
         if part.lower() in forbidden:
             return True
-    tokens = re.split(r"[^a-z0-9]+", path.name.lower())
-    return any(tok in forbidden for tok in tokens)
+    for part in (path.parent.name, path.name):
+        tokens = re.split(r"[^a-z0-9]+", part.lower())
+        if any(tok in forbidden for tok in tokens):
+            return True
+    return False
 
 
 def _discover_train_parquets(extra_parquets: Optional[Sequence[Path]] = None) -> List[Path]:

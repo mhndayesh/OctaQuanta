@@ -499,6 +499,7 @@ def test_cpu_unit_regressions() -> None:
     from octaquanta.calib_utils import _is_forbidden_split, _sample_text_rows_to_chunks, build_diverse_calib_ids
     assert not _is_forbidden_split(Path("/home/developer/test_workspace/wikitext/train-00000.parquet"))
     assert _is_forbidden_split(Path("/data/wikitext/validation/shard-0/00000.parquet"))
+    assert _is_forbidden_split(Path("/data/wikitext/validation-shards/00000.parquet"))
     assert _is_forbidden_split(Path("/home/user/validation/00000.parquet"))
     assert _is_forbidden_split(Path("/home/user/dev/00000.parquet"))
     assert _is_forbidden_split(Path("/home/user/wikitext/test-00000-of-00001.parquet"))
