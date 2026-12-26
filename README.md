@@ -124,7 +124,7 @@ Pass `--verify-only` to validate existing shards without rewriting payloads.
 # Build any Tier 2 .strata model (e8p12 | qtip25 | qtip30 | mix_e8p12_qtip30)
 python -m octaquanta.build_qwen4_strata_v2 \
   --codec mix_e8p12_qtip30 \
-  --trunk-strata ./checkpoints/strata_odce8/v2_int8.strata \
+  --trunk-strata <path/to/trunk-int8.strata> \
   --out ./checkpoints/strata_v2/qwen4_v4_mix_e8p12_qtip30.strata \
   --worker-gpu 1 --cd-sweeps 2
 
@@ -134,7 +134,7 @@ python -m octaquanta.export_odce8_qwen4_gguf \
   --out-dir ./checkpoints/gguf_t2 \
   --out-name qwen4_v4_mix_e8p12_qtip30_mtp25 \
   --src-gguf <path/to/reference-qwen4.gguf> \
-  --ple-gguf ./checkpoints/strata_odce8/shared_engram_q4_0.gguf \
+  --ple-gguf <path/to/Qwen4-35B-A3B-PLE-Q4_0.gguf> \
   --mtp-codec qtip25
 ```
 
