@@ -602,7 +602,7 @@ def build_kvs(
         drop_keys.add("qwen4exp.nextn_predict_layers")
     out = []
     for k, t, raw in raw_kvs:
-        if k in drop_keys or k == "general.repo_url":
+        if k in drop_keys or k == "general.repo_url" or k.startswith("odce8."):
             continue
         if k == "general.name":
             s = model_name.encode("utf-8")
