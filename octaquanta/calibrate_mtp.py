@@ -72,7 +72,7 @@ def _load_mtp_layer_to_gpu(
     prefix = "mtp.layers.0."
     layer_keys = [k for k in reader.keys() if k.startswith(prefix)]
     for k in sorted(layer_keys):
-        if ".mlp.experts." in k:
+        if ".mlp.experts." in k or k.endswith("_scale_inv") or k.endswith("_scale"):
             continue
         rel = k[len(prefix):]
         parts = rel.split(".")
@@ -141,6 +141,7 @@ def calibrate_mtp_qtip25(
     h_l39 = torch.load(h_l39_path, map_location="cpu")  # [B, T, hc*D]
     calib_ids = torch.load(calib_ids_path, map_location="cpu")  # [B, T]
     B, T = int(calib_ids.size(0)), int(calib_ids.size(1))
+    assert T >= 2, f"Need seq_len >= 2 for MTP calibration, got {T}"
     assert h_l39.shape == (B, T, hc * D), f"Unexpected h_l39 shape {tuple(h_l39.shape)}"
     T_mtp = T - 1
 
@@ -305,7 +306,7 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--cd-sweeps", type=int, default=2)
     ap.add_argument("--alt-rounds", type=int, default=2)
-    ap.add_argument("--qep-alpha", type=float, default=0.0)
+    ap.add_argument("--qep-alpha", type=float, default=0.75)
     ap.add_argument("--up-down-balance", type=float, default=0.0)
     ap.add_argument("--route-weight-hessian", action=argparse.BooleanOptionalAction, default=True)
     args = ap.parse_args()

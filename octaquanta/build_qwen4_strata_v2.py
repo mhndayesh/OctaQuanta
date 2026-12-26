@@ -988,7 +988,7 @@ def main() -> None:
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--cd-sweeps", type=int, default=2)
     ap.add_argument("--alt-rounds", type=int, default=2, help="Alternating scale-refit <-> CD rounds")
-    ap.add_argument("--qep-alpha", type=float, default=0.0, help="Sequential gate/up -> down QEP strength (0..1)")
+    ap.add_argument("--qep-alpha", type=float, default=0.75, help="Sequential gate/up -> down QEP strength (0..1)")
     ap.add_argument("--up-down-balance", type=float, default=0.0, help="Algebra-preserving up/down balancing exponent (0..0.5)")
     ap.add_argument("--route-weight-hessian", action=argparse.BooleanOptionalAction, default=True,
                     help="Weight per-expert Hessians by normalized MoE routing weights")

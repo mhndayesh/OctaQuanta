@@ -736,12 +736,12 @@ def copy_blk40_mtp_tensors(
     """
     calib_moe: Optional[Dict[str, np.ndarray]] = None
     if mtp_calibrated_npz is not None:
-        npz = np.load(str(mtp_calibrated_npz))
-        calib_moe = {
-            "blk.40.ffn_gate_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_gate_exps.weight"], dtype=np.uint8),
-            "blk.40.ffn_up_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_up_exps.weight"], dtype=np.uint8),
-            "blk.40.ffn_down_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_down_exps.weight"], dtype=np.uint8),
-        }
+        with np.load(str(mtp_calibrated_npz)) as npz:
+            calib_moe = {
+                "blk.40.ffn_gate_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_gate_exps.weight"], dtype=np.uint8),
+                "blk.40.ffn_up_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_up_exps.weight"], dtype=np.uint8),
+                "blk.40.ffn_down_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_down_exps.weight"], dtype=np.uint8),
+            }
         print(f"  [mtp] loaded calibrated QTIP-2.5 blk.40 experts from {mtp_calibrated_npz.name}", flush=True)
     def _skip_val(f, t: int) -> None:
         sz = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
@@ -1557,6 +1557,8 @@ def main() -> None:
         return
     if args.mtp_codec is not None and args.mtp_codec != "copy":
         raise SystemExit("ERROR: --mtp-codec qtip25/e8p12 is currently only supported with --from-strata.")
+    if args.mtp_calibrated is not None:
+        raise SystemExit("ERROR: --mtp-calibrated is only supported with --from-strata.")
     targets = ["v3c_mixed_2b3b", "v1_int4", "v3a_balanced", "v3b_e8_engram", "v2_int8"] if "all" in args.models else args.models
     if "v2_int8" in targets and (FP8_SRC_DIR is None or not FP8_SRC_DIR.exists()):
         raise SystemExit(

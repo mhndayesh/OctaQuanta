@@ -45,12 +45,7 @@ STRATA_BIN = Path(os.environ.get("STRATA_BIN", str(MAIN_ROOT / "Strata-odce8" / 
 LLAMA_BIN_DIR = Path(os.environ.get("LLAMA_BIN_DIR", str(ALIGN_ROOT / "third_party" / "llama.cpp" / "build-hip-win-t2" / "bin")))
 PLE_PATH = Path(os.environ.get("OCTAQUANTA_PLE_GGUF", str(MAIN_ROOT / "checkpoints" / "strata_v2" / "Qwen4-35B-A3B-PLE-Q4_0.gguf")))
 MTP_PATH = Path(os.environ.get("OCTAQUANTA_MTP_STRATA", str(MAIN_ROOT / "checkpoints" / "strata_v2" / "Qwen4-35B-A3B-MTP.strata")))
-WT2_RAW = Path(
-    os.environ.get(
-        "OCTAQUANTA_WT2_RAW",
-        str(Path.home() / ".gemini" / "antigravity" / "brain" / "c000eb0e-086c-46f9-ad8d-dc2aedbca0c3" / "scratch" / "wikitext2_test.raw"),
-    )
-)
+WT2_RAW = Path(os.environ.get("OCTAQUANTA_WT2_RAW", str(REPO_ROOT / "wikitext2_test.raw")))
 CKPT_STRATA = ENH_ROOT / "checkpoints" / "strata_v5"
 CKPT_GGUF = ENH_ROOT / "checkpoints" / "gguf_v5"
 OUT_JSON = REPO_ROOT / "audits" / "t020_qwen4_v5_all4_bench.json"
@@ -145,7 +140,7 @@ def _send_gen(proc: subprocess.Popen, ids: List[int], max_new: int, temperature:
     }
 
 
-def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int) -> Dict[str, Any]:
+def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int, vram_reserve: int = 1024) -> Dict[str, Any]:
     info_proc = subprocess.run(
         [str(STRATA_BIN), "--info", "--model", str(model_path)],
         capture_output=True, text=True, env=_rocm_env("0"), timeout=120,
@@ -161,7 +156,7 @@ def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int) -> Dict[str, An
         "--ple-io", "mmap",
         "--device", "0",
         "--elastic", "off",
-        "--vram-reserve", "2048",
+        "--vram-reserve", str(vram_reserve),
         "--embed-host", "on",
         "--max-tokens", "512",
         "--max-ctx", "2048",
@@ -371,6 +366,7 @@ def main() -> None:
     ap.add_argument("--variant", required=True, choices=list(VARIANTS.keys()))
     ap.add_argument("--skip-strata", action="store_true")
     ap.add_argument("--skip-ppl", action="store_true")
+    ap.add_argument("--vram-reserve", type=int, default=1024, help="Strata --vram-reserve MiB")
     args = ap.parse_args()
 
     stem, devices, multi_gpu = VARIANTS[args.variant]
@@ -385,8 +381,8 @@ def main() -> None:
 
     if not args.skip_strata:
         tok = Tokenizer.from_file(str(_find_qwen4_tokenizer()))
-        rec["strata_plain"] = _bench_strata(tok, strata_p, spec_k=0)
-        rec["strata_mtp2"] = _bench_strata(tok, strata_p, spec_k=2)
+        rec["strata_plain"] = _bench_strata(tok, strata_p, spec_k=0, vram_reserve=args.vram_reserve)
+        rec["strata_mtp2"] = _bench_strata(tok, strata_p, spec_k=2, vram_reserve=args.vram_reserve)
 
     if gguf_q5k.exists():
         rec["llamacpp_q5k_smoke"] = _bench_llamacpp_smoke(gguf_q5k, devices, multi_gpu)

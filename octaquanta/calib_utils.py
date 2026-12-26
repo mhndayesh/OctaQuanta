@@ -121,7 +121,6 @@ def build_diverse_calib_ids(
     n_total = int(n_seqs)
     n_wiki = max(1, int(round(0.70 * n_total)))
     n_math = max(0, int(round(0.15 * n_total)))
-    n_misc = max(0, n_total - n_wiki - n_math)
 
     wiki_chunks: List[List[int]] = []
     parquets = _discover_train_parquets(extra_parquets)
