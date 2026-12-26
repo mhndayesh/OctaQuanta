@@ -96,7 +96,10 @@ def detect_hardware(device_preference: str = "auto") -> HardwareProfile:
         if hip_ver:
             gcn = getattr(props, "gcnArchName", "gfx") or "gfx"
             arch = gcn.split(":")[0]
-            dtype_str = "bfloat16" if _safe_bf16_supported() else "float16"
+            if arch.startswith("gfx10") or arch == "gfx906":
+                dtype_str = "float16"
+            else:
+                dtype_str = "bfloat16" if _safe_bf16_supported() else "float16"
             return HardwareProfile(
                 vendor="amd_rocm",
                 device_str=f"cuda:{idx}",

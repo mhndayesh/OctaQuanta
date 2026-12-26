@@ -583,6 +583,63 @@ def test_tier2_cpu_fallback_and_gguf() -> None:
     print("  PASS: CPU fallback (E8P12, QTIP-2.5, QTIP-3.0) + GGUF Tier 2 (47/48/49)")
 
 
+def test_rdna234_hiprtc_cross_compile() -> None:
+    print("[7/7] Offline hiprtc cross-compile (RDNA2/3/4: gfx1030..gfx1201) ...")
+    from octaquanta.odc_hw_backend import find_hip_libraries
+    libs = find_hip_libraries()
+    if libs is None:
+        print("  SKIP: hiprtc not available on this host")
+        return
+    import ctypes
+    from octaquanta.e8_fused_hip import _E8_KERNEL_SRC
+    from octaquanta.e8_2bit_hip import _E8_2BIT_SRC
+    from octaquanta.e8p_hip import _E8P_SRC
+    from octaquanta.qtip_hip import _QTIP_SRC
+
+    hiprtc_path, _ = libs
+    rtc = ctypes.CDLL(str(hiprtc_path))
+    rtc.hiprtcCreateProgram.argtypes = [
+        ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p, ctypes.c_char_p,
+        ctypes.c_int, ctypes.POINTER(ctypes.c_char_p), ctypes.POINTER(ctypes.c_char_p),
+    ]
+    rtc.hiprtcCreateProgram.restype = ctypes.c_int
+    rtc.hiprtcCompileProgram.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
+    rtc.hiprtcCompileProgram.restype = ctypes.c_int
+    rtc.hiprtcGetProgramLogSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)]
+    rtc.hiprtcGetProgramLogSize.restype = ctypes.c_int
+    rtc.hiprtcGetProgramLog.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+    rtc.hiprtcGetProgramLog.restype = ctypes.c_int
+    rtc.hiprtcDestroyProgram.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+    rtc.hiprtcDestroyProgram.restype = ctypes.c_int
+
+    archs = ("gfx1030", "gfx1031", "gfx1032", "gfx1100", "gfx1101", "gfx1102", "gfx1151", "gfx1200", "gfx1201")
+    mods = (
+        ("e8_fused", _E8_KERNEL_SRC),
+        ("e8_2bit", _E8_2BIT_SRC),
+        ("e8p", _E8P_SRC),
+        ("qtip", _QTIP_SRC),
+    )
+    ok_count = 0
+    for arch in archs:
+        opts = (ctypes.c_char_p * 2)(f"--offload-arch={arch}".encode("utf-8"), b"-O3")
+        for mname, src in mods:
+            prog = ctypes.c_void_p()
+            rc = rtc.hiprtcCreateProgram(ctypes.byref(prog), src.encode("utf-8"), f"{mname}_{arch}.hip".encode("utf-8"), 0, None, None)
+            assert rc == 0, f"hiprtcCreateProgram failed ({rc}) for {mname} on {arch}"
+            try:
+                crc = rtc.hiprtcCompileProgram(prog, 2, opts)
+                if crc != 0:
+                    lsz = ctypes.c_size_t(0)
+                    rtc.hiprtcGetProgramLogSize(prog, ctypes.byref(lsz))
+                    buf = ctypes.create_string_buffer(lsz.value + 1)
+                    rtc.hiprtcGetProgramLog(prog, buf)
+                    raise AssertionError(f"hiprtc compile failed ({crc}) for {mname} on {arch}:\n{buf.value.decode('utf-8', 'replace')[:1200]}")
+                ok_count += 1
+            finally:
+                rtc.hiprtcDestroyProgram(ctypes.byref(prog))
+    print(f"  PASS: {ok_count}/{len(archs) * len(mods)} hiprtc cross-compiles succeeded across {', '.join(archs)}")
+
+
 def main() -> None:
     test_imports_and_cli_help()
     test_ram_guard()
@@ -590,6 +647,7 @@ def main() -> None:
     test_gguf_export_and_rebrand_roundtrip()
     test_cpu_unit_regressions()
     test_tier2_cpu_fallback_and_gguf()
+    test_rdna234_hiprtc_cross_compile()
     print("\nALL OCTAQUANTA VERIFICATION CHECKS PASSED.")
 
 

@@ -12,6 +12,23 @@ _none_
 
 ## Closed
 
+### T-021 — Full AMD RDNA2 (`gfx103x`) & RDNA3/3.5 (`gfx110x`/`gfx115x`) support & optimization (same model files, zero RDNA4/multi-vendor regression)
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `OctaQuanta` (`octaquanta/odc_hw_backend.py`, `tests/test_verify.py`, `audits/t021_rdna234_all4_verify.json`), `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`, `scripts/octaquanta/octaquanta-{build.ps1,launch.ps1}`), `Strata-odce8` (`engine/include/strata/hip_compat/intrinsics.hpp`, `engine/include/strata/platform/hip_compat/strata_hip.h`, `engine/src/q4lite/{q4_rdna23.cu,q4_engine.cu,q4_moe.hpp,q4_moe.cu}`, `engine/tests/q4lite/q4_odce8_gpu_test.cpp`, `.github/workflows/q4lite-odce8-ci.yml`)
+- **Resolution:** Full RDNA2/RDNA3/RDNA3.5 support & optimization across all 3 repos using the **exact same `.strata` and `.gguf` model files**, with zero changes to RDNA4 (`gfx1201`), NVIDIA CUDA, Intel SYCL, Apple Metal, or CPU codepaths:
+  - **`OctaQuanta`:** Hardened `odc_hw_backend.py` (`float16` safe default on `gfx10*`/`gfx906`, `TORCH_BLAS_PREFER_HIPBLASLT=1` kept strictly for `gfx11*`/`gfx12*`). Added `[7/7]` offline `hiprtc` cross-compile check in `tests/test_verify.py`: **`7/7 PASS`, `36/36 hiprtc cross-compiles`** across `gfx1030, gfx1031, gfx1032, gfx1100, gfx1101, gfx1102, gfx1151, gfx1200, gfx1201`.
+  - **`octaquanta-llama.cpp` (fat 9-arch build `[304/304]`, `EXIT=0`):** Fixed `odce8_dp4a` for all `RDNA2`/`CDNA`/`RDNA3`/`RDNA4`, added dual-arch RDNA3 (`AMD_WMMA_256B_AVAILABLE`) + RDNA4 (`AMD_WMMA_128B_AVAILABLE`) WMMA helpers across all 13 WMMA kernels, added `6.25 KiB` LDS-tiled `NT=16` Q8 `dp4a` prefill kernels for Tier 2 (`47/48/49`), tuned `<=12 GiB` hot-cache margins, and updated `octaquanta-{build,launch}.ps1` (`-FatBuild`, expanded GPU names, `rocm-targets.txt` manifest support).
+    - **ISA (`odce8.cu.obj` `.hip_fatbin`):** `gfx1031`: `1,284 v_dot4c_i32_i8`; `gfx1100`/`gfx1151`: `1,284 v_dot4_i32_i8`, `182 v_wmma_iu8`, `20 v_wmma_f16`; `gfx1201`: `1,284 v_dot4_i32_iu8`, `186 v_wmma_iu8`, `20 v_wmma_f16`.
+    - **Live RX 9070 XT — All 4 `*_mtp25` GGUFs (`8/8` smoke `"5"`, `pp512` `80–91%` of RDNA4 WMMA using ONLY LDS-tiled `dp4a`):** `e8p12_mtp25` default `1261.21/1826.64/97.91` PPL `5.2375` vs `dp4a_tiled` `1104.66/1501.37/101.55` PPL `5.2089` (`-0.0286`); `mix_mtp25` default `1182.34/1824.39/92.23` PPL `5.2158` vs `1056.98/1456.90/98.62` PPL `5.2620` (`+0.0462`); `qtip25_mtp25` default `1115.46/1770.22/90.21` PPL `5.0840` vs `1016.62/1415.89/94.98` PPL `5.0646` (`-0.0194`); `qtip30_mtp25` (2× GPU) default `1054.56/1740.09/74.77` PPL `5.0568` vs `901.66/1403.64/76.74` PPL `5.0750` (`+0.0182`).
+  - **`Strata-odce8` (fat 9-arch build `[93/94]`, `EXIT=0`):** Extended RDNA2 `sdot4` to `gfx1030–1036`, generalized `q4_rdna23.cu` by arch family (opt-in `STRATA_RDNA23` still off by default), fixed the ODCE8 + `STRATA_RDNA23` FWHT/RHT bug in `q4_engine.cu`, added `10.5 KiB` LDS `TN=32` Q8 `sdot4` prefill (`k_grouped_rdna2_q8_t32`), added **Test M** parity checks (`E8P12`, `QTIP-2.5`, `QTIP-3.0`: **`cos=1.000000`, `max_d=0.00e+00`** bit-exact!), and expanded CI matrix to all 9 RDNA2/3/4 arches.
+    - **ISA (`q4_moe.cu.obj` `.hip_fatbin`):** `gfx1031`: `20,332 v_dot4_i32_i8`; `gfx1100`/`gfx1151`: `20,332 v_dot4_i32_i8`, `17,808 v_wmma_iu8`, `4,704 v_wmma_f16`; `gfx1201`: `20,332 v_dot4_i32_iu8`, `12,432 v_wmma_iu8`, `4,704 v_wmma_f16`.
+    - **Live RX 9070 XT — All 4 `.strata` models (`10,240/0` VRAM, all answered `"5"`):** `e8p12` default `1549.0 / 101.20` vs `rdna2_pf` `1123.2 / 102.27`; `mix` default `1414.9 / 97.46` vs `1076.8 / 98.18`; `qtip25` default `1437.7 / 95.32` vs `1032.6 / 94.93`; `qtip30` default `1391.6 / 91.91` vs `1009.2 / 92.42`.
+- **Docs to update:** `CHANGES.md`
+
+## Closed
+
 ### T-020 — Drop-in quality upgrades (v5): Jacobian Mix knapsack + sequential QEP + 131k multi-domain calib + alternating scale/CD + calibrated MTP across ALL 4 variants (Strata & llama.cpp)
 - **Status:** CLOSED
 - **Opened:** 2026-12-26
