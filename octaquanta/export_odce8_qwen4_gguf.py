@@ -727,11 +727,22 @@ def copy_blk40_mtp_tensors(
     src_gguf: Path,
     mtp_codec: str = "copy",
     rht_signs: Optional[Dict[int, np.ndarray]] = None,
+    mtp_calibrated_npz: Optional[Path] = None,
 ) -> int:
     """Stream-copy all blk.40.* (native Qwen4 MTP/NextN head) tensors from src_gguf.
-    When mtp_codec in ('qtip25', 'e8p12'), quantizes the 3 giant Q5_K MoE expert tensors
-    (553.65 MB -> ~270 MB / ~220 MB) into rotated ODCE8 Tier 2 format matching rht_signs.
+    When mtp_calibrated_npz is given, injects calibrated QTIP-2.5 MoE expert tensors
+    verbatim as GGML_TYPE_ODCE8_QTIP25 (48). Otherwise, when mtp_codec in ('qtip25', 'e8p12'),
+    quantizes the 3 giant Q5_K MoE expert tensors into rotated ODCE8 Tier 2 format.
     """
+    calib_moe: Optional[Dict[str, np.ndarray]] = None
+    if mtp_calibrated_npz is not None:
+        npz = np.load(str(mtp_calibrated_npz))
+        calib_moe = {
+            "blk.40.ffn_gate_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_gate_exps.weight"], dtype=np.uint8),
+            "blk.40.ffn_up_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_up_exps.weight"], dtype=np.uint8),
+            "blk.40.ffn_down_exps.weight": np.ascontiguousarray(npz["blk.40.ffn_down_exps.weight"], dtype=np.uint8),
+        }
+        print(f"  [mtp] loaded calibrated QTIP-2.5 blk.40 experts from {mtp_calibrated_npz.name}", flush=True)
     def _skip_val(f, t: int) -> None:
         sz = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
         if t in sz:
@@ -784,7 +795,18 @@ def copy_blk40_mtp_tensors(
             f.seek(data_start + off)
             raw = f.read(nbytes)
             assert len(raw) == nbytes
-            if mtp_codec != "copy" and name in moe_names and gtype == 13 and len(dims) == 3:
+            if calib_moe is not None and name in calib_moe:
+                packed_all = calib_moe[name]
+                in_d, out_d, n_exp = int(dims[0]), int(dims[1]), int(dims[2])
+                exp_bytes = n_exp * out_d * (in_d // 256) * 86
+                assert packed_all.nbytes == exp_bytes, f"Calibrated {name} bytes {packed_all.nbytes} != {exp_bytes}"
+                orig_moe_bytes += nbytes
+                new_moe_bytes += int(packed_all.nbytes)
+                writer.add_tensor(name, dims, GGML_TYPE_ODCE8_QTIP25, packed_all)
+                added += 1
+                total_bytes += int(packed_all.nbytes)
+                print(f"  [mtp] injected calibrated {name} -> QTIP-2.5 ({packed_all.nbytes/1e6:.2f} MB)", flush=True)
+            elif mtp_codec != "copy" and name in moe_names and gtype == 13 and len(dims) == 3:
                 in_d, out_d, n_exp = int(dims[0]), int(dims[1]), int(dims[2])
                 assert in_d % 256 == 0 and (in_d * out_d) % 256 == 0, f"Unexpected {name} dims {dims}"
                 orig_moe_bytes += nbytes
@@ -1109,6 +1131,7 @@ def export_from_strata(
     ple_gguf: Path,
     with_mtp: bool = True,
     mtp_codec: str = "qtip25",
+    mtp_calibrated_npz: Optional[Path] = None,
     model_name_override: Optional[str] = None,
 ) -> Path:
     """Stream-export a Tier 2 `.strata v1.1` Qwen4-35B-A3B file into 2-shard GGUF v3 (types 47/48/49)."""
@@ -1344,45 +1367,62 @@ def export_from_strata(
                     d_blobs: Dict[int, bytes] = {}
                     b_hh: List[int] = []
                     b_hc: List[int] = []
+                    b_ch: List[int] = []
                     b_cc: List[int] = []
-                    upgraded = 0
                     for e in layer_entries:
                         eid, gc, dc, _cl, _fl, boff, _bb, dnoff, _a0, _a1 = e
                         g_row_b = 512 * (2048 // 256) * STRATA_SB_BYTES[gc]
                         d_row_b = 2048 * (512 // 256) * STRATA_SB_BYTES[dc]
                         sf.seek(s4_off + boff + 1024)
                         gu_raw = sf.read(2 * g_row_b)
-                        g_raw = gu_raw[:g_row_b]
-                        u_raw = gu_raw[g_row_b:]
+                        g_blobs[eid] = gu_raw[:g_row_b]
+                        u_blobs[eid] = gu_raw[g_row_b:]
                         sf.seek(s4_off + boff + dnoff)
-                        d_raw = sf.read(d_row_b)
-                        if gc == cold_code and dc == hot_code:
-                            # Rare (cold, hot) expert: upgrade gate/up from cold_code -> hot_code
-                            if cold_code != 11 or hot_code not in (12, 13):
-                                raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il} e{eid}")
-                            k_bits = 5 if hot_code == 12 else 6
-                            up_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-                            g_t = torch.from_numpy(_decode_e8p12_sb_to_f32(g_raw, 512, 2048)).to(up_dev)
-                            u_t = torch.from_numpy(_decode_e8p12_sb_to_f32(u_raw, 512, 2048)).to(up_dev)
-                            g_pk, _ = pack_odce8_qtip_gguf(g_t, k_bits=k_bits, cd_sweeps=0)
-                            u_pk, _ = pack_odce8_qtip_gguf(u_t, k_bits=k_bits, cd_sweeps=0)
-                            g_raw = g_pk.tobytes()
-                            u_raw = u_pk.tobytes()
-                            gc = hot_code
-                            upgraded += 1
-                        g_blobs[eid] = g_raw
-                        u_blobs[eid] = u_raw
-                        d_blobs[eid] = d_raw
+                        d_blobs[eid] = sf.read(d_row_b)
                         if gc == hot_code and dc == hot_code:
                             b_hh.append(eid)
                         elif gc == hot_code and dc == cold_code:
                             b_hc.append(eid)
+                        elif gc == cold_code and dc == hot_code:
+                            b_ch.append(eid)
                         else:
                             b_cc.append(eid)
-                    b_hh.sort(); b_hc.sort(); b_cc.sort()
+                    keep_ch = len(b_ch) >= len(b_hc)
+                    upgraded = 0
+                    up_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                    if keep_ch and b_hc:
+                        # Minority (hot, cold) experts: upgrade down_proj cold -> hot
+                        if cold_code != 11 or hot_code not in (12, 13):
+                            raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il}")
+                        k_bits = 5 if hot_code == 12 else 6
+                        for eid in b_hc:
+                            d_t = torch.from_numpy(_decode_e8p12_sb_to_f32(d_blobs[eid], 2048, 512)).to(up_dev)
+                            d_pk, _ = pack_odce8_qtip_gguf(d_t, k_bits=k_bits, cd_sweeps=0)
+                            d_blobs[eid] = d_pk.tobytes()
+                            b_hh.append(eid)
+                            upgraded += 1
+                        b_hc.clear()
+                    elif (not keep_ch) and b_ch:
+                        # Minority (cold, hot) experts: upgrade gate/up cold -> hot
+                        if cold_code != 11 or hot_code not in (12, 13):
+                            raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il}")
+                        k_bits = 5 if hot_code == 12 else 6
+                        for eid in b_ch:
+                            g_t = torch.from_numpy(_decode_e8p12_sb_to_f32(g_blobs[eid], 512, 2048)).to(up_dev)
+                            u_t = torch.from_numpy(_decode_e8p12_sb_to_f32(u_blobs[eid], 512, 2048)).to(up_dev)
+                            g_pk, _ = pack_odce8_qtip_gguf(g_t, k_bits=k_bits, cd_sweeps=0)
+                            u_pk, _ = pack_odce8_qtip_gguf(u_t, k_bits=k_bits, cd_sweeps=0)
+                            g_blobs[eid] = g_pk.tobytes()
+                            u_blobs[eid] = u_pk.tobytes()
+                            b_hh.append(eid)
+                            upgraded += 1
+                        b_ch.clear()
+
+                    b_hh.sort(); b_hc.sort(); b_ch.sort(); b_cc.sort()
                     if upgraded:
-                        print(f"  [mix] L{il}: upgraded {upgraded} rare ({cold_code},{hot_code}) experts -> ({hot_code},{hot_code})", flush=True)
-                    perm = b_hh + b_hc + b_cc
+                        kind = f"({hot_code},{cold_code}) down" if keep_ch else f"({cold_code},{hot_code}) gu"
+                        print(f"  [mix] L{il}: upgraded {upgraded} rare {kind} experts -> ({hot_code},{hot_code})", flush=True)
+                    perm = (b_hh + b_ch + b_cc) if keep_ch else (b_hh + b_hc + b_cc)
                     writer.add_tensor(f"blk.{il}.ffn_gate_inp.weight", (2048, n_experts), GGML_TYPE_F32, router[perm].astype(np.float32))
 
                     def _emit_split(gnm: str, in_d: int, out_d: int, blobs: Dict[int, bytes], hot_ids: List[int], cold_ids: List[int]) -> None:
@@ -1398,11 +1438,15 @@ def export_from_strata(
                             writer.add_tensor(f"blk.{il}.{gnm}.weight", (in_d, out_d, len(hot_ids)), gth, ah)
                             writer.add_tensor(f"blk.{il}.{gnm}.weight_2b", (in_d, out_d, len(cold_ids)), gtc, ac)
 
-                    hot_gu = b_hh + b_hc
-                    cold_gu = b_cc
+                    if keep_ch:
+                        hot_gu, cold_gu = b_hh, b_ch + b_cc
+                        hot_dn, cold_dn = b_hh + b_ch, b_cc
+                    else:
+                        hot_gu, cold_gu = b_hh + b_hc, b_cc
+                        hot_dn, cold_dn = b_hh, b_hc + b_cc
                     _emit_split("ffn_gate_exps", 2048, 512, g_blobs, hot_gu, cold_gu)
                     _emit_split("ffn_up_exps", 2048, 512, u_blobs, hot_gu, cold_gu)
-                    _emit_split("ffn_down_exps", 512, 2048, d_blobs, b_hh, b_hc + b_cc)
+                    _emit_split("ffn_down_exps", 512, 2048, d_blobs, hot_dn, cold_dn)
 
                 if (il + 1) % 10 == 0:
                     print(f"  layer {il+1}/{n_layers} done ({time.perf_counter()-t0:.1f}s, RAM={_ram_gb_str()} GB)", flush=True)
@@ -1414,7 +1458,7 @@ def export_from_strata(
                         rht_signs_map[dim] = np.frombuffer(read_raw(f"odce8.rht_signs.{dim}"), dtype=np.int8).copy()
                     else:
                         rht_signs_map[dim] = make_rht_signs_i8(dim, DEFAULT_RHT_SEEDS[dim], torch.device("cpu")).numpy().astype(np.int8)
-                copy_blk40_mtp_tensors(writer, src_gguf, mtp_codec=mtp_codec, rht_signs=rht_signs_map)
+                copy_blk40_mtp_tensors(writer, src_gguf, mtp_codec=mtp_codec, rht_signs=rht_signs_map, mtp_calibrated_npz=mtp_calibrated_npz)
 
             n_total = len(writer.tensors) + 1
             writer.kvs[-1] = ("split.tensors.count", GGUF_TYPE_I32, struct.pack("<i", n_total))
@@ -1468,6 +1512,8 @@ def main() -> None:
     ap.add_argument("--no-mtp", action="store_true", help="Omit blk.40 native MTP head")
     ap.add_argument("--mtp-codec", default=None, choices=["copy", "qtip25", "e8p12"],
                     help="Quantize blk.40 MTP MoE experts (default: qtip25 for --from-strata, copy otherwise)")
+    ap.add_argument("--mtp-calibrated", default=None,
+                    help="Optional calibrated QTIP-2.5 blk.40 .npz produced by octaquanta.calibrate_mtp")
     ap.add_argument("--out-name", default=None, help="Optional output model folder/file stem override for --from-strata")
     ap.add_argument("--ram-cap", type=float, default=40.0, help="Host RAM cap in GB")
     args = ap.parse_args()
@@ -1498,10 +1544,14 @@ def main() -> None:
         if not ple_p.exists():
             raise SystemExit(f"ERROR: --ple-gguf path does not exist: {ple_p}")
         enforce_ram_cap(args.ram_cap)
+        mtp_cal_p = Path(args.mtp_calibrated) if args.mtp_calibrated else None
+        if mtp_cal_p is not None and not mtp_cal_p.exists():
+            raise SystemExit(f"ERROR: --mtp-calibrated path does not exist: {mtp_cal_p}")
         export_from_strata(
             strata_p, OUT_ROOT, SRC_GGUF_META, ple_p,
             with_mtp=not args.no_mtp,
             mtp_codec=args.mtp_codec or "qtip25",
+            mtp_calibrated_npz=mtp_cal_p,
             model_name_override=args.out_name,
         )
         return

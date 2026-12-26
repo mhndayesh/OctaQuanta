@@ -61,6 +61,7 @@ from .e8p_hip import (
 )
 from .moe_knapsack import solve_projection_mckp
 from .odc_e8_runtime import DEFAULT_RHT_SEEDS, make_rht_matrix, make_rht_signs_i8
+from .qtip_gpu_worker import pack_single_expert
 from .qtip_hip import (
     build_qtip_gauss_lut_i8,
     decode_qtip_f32_hip,
@@ -364,6 +365,10 @@ def build(args: argparse.Namespace) -> None:
         "slab_bytes": int(slab_bytes),
         "dn_off": int(dn_off),
         "cd_sweeps": int(args.cd_sweeps),
+        "alt_rounds": int(args.alt_rounds),
+        "qep_alpha": float(args.qep_alpha),
+        "up_down_balance": float(args.up_down_balance),
+        "route_weight_hessian": bool(args.route_weight_hessian),
         "calib_seqs": int(args.calib_seqs),
         "calib_len": int(args.calib_len),
     }
@@ -499,22 +504,20 @@ def build(args: argparse.Namespace) -> None:
                 _align_16k(len(sxd_bytes) + gu_q3 + dn_e8),
                 _align_16k(len(sxd_bytes) + gu_q3 + dn_q3),
             )
-            # Measured normalized MSE factors from T-008/T-009 (E8P12 w_rel=9.89%, QTIP-3.0 w_rel=5.08%)
-            mse_e8 = 0.00978
-            mse_q3 = 0.00258
+            # Measured end-to-end relative MSE factors (T-008/T-009/T-017)
+            mse_e8 = 0.0204
+            mse_q3 = 0.00505
             with SafetensorsShardReader(args.src) as scan_reader:
                 for sl_idx in range(n_layers):
                     ts0 = time.perf_counter()
                     layer_s, _ = load_source_layer_to_gpu(scan_reader, text_config, sl_idx, device, fp8_block_size, args.src)
                     scan_reader.close()
-                    H_mg = torch.zeros((D, D), device=device, dtype=torch.float32)
-                    H_sgu: Dict[int, torch.Tensor] = {}
-                    H_sdn: Dict[int, torch.Tensor] = {}
                     s_cnts = torch.zeros(E, dtype=torch.long)
+                    e_gu_l = np.zeros(E, dtype=np.float64)
+                    e_dn_l = np.zeros(E, dtype=np.float64)
+                    layer_out_e = 0.0
 
                     def _scan_exp(hidden_states, top_k_index, top_k_weights):
-                        x2 = hidden_states.detach().float()
-                        H_mg.addmm_(x2.T, x2)
                         final_out = torch.zeros_like(hidden_states)
                         mask = F.one_hot(top_k_index, num_classes=E + 1).permute(2, 1, 0)
                         hits = torch.greater(mask.sum(dim=(-1, -2)), 0).nonzero()
@@ -524,15 +527,27 @@ def build(args: argparse.Namespace) -> None:
                                 continue
                             tk_pos, tok_idx = torch.where(mask[ei])
                             s_cnts[ei] += tok_idx.numel()
-                            cf = x2[tok_idx]
-                            H_sgu[ei] = (cf.T @ cf) if ei not in H_sgu else H_sgu[ei].addmm_(cf.T, cf)
+                            w_e = top_k_weights[tok_idx, tk_pos, None].float()
+                            w_e2 = w_e * w_e
                             gu = F.linear(hidden_states[tok_idx], layer_s.mlp.experts.gate_up_proj[ei])
-                            g, u = gu.chunk(2, dim=-1)
-                            act = F.silu(g) * u
-                            af = act.detach().float()
-                            H_sdn[ei] = (af.T @ af) if ei not in H_sdn else H_sdn[ei].addmm_(af.T, af)
-                            dn = F.linear(act, layer_s.mlp.experts.down_proj[ei]) * top_k_weights[tok_idx, tk_pos, None].to(act.dtype)
-                            final_out.index_add_(0, tok_idx, dn.to(final_out.dtype))
+                            z_g, z_u = gu.float().chunk(2, dim=-1)
+                            sig_g = torch.sigmoid(z_g)
+                            silu_g = z_g * sig_g
+                            dsilu_g = sig_g * (1.0 + z_g * (1.0 - sig_g))
+                            act = silu_g * z_u
+                            w_dn = layer_s.mlp.experts.down_proj[ei].float()
+                            y_e = F.linear(act, w_dn)
+                            # True residual-stream down_proj output energy
+                            e_dn_l[ei] += float((w_e2 * (y_e * y_e)).sum().item())
+                            # Jacobian-propagated gate/up output energy in identical residual-stream units
+                            dn_col_n2 = (w_dn * w_dn).sum(dim=0)
+                            z_g_rms2 = (z_g * z_g).mean(dim=0)
+                            z_u_rms2 = (z_u * z_u).mean(dim=0)
+                            g_sens = z_g_rms2 * (w_e2 * (dsilu_g * z_u).pow(2)).sum(dim=0)
+                            u_sens = z_u_rms2 * (w_e2 * silu_g.pow(2)).sum(dim=0)
+                            e_gu_l[ei] += float((dn_col_n2 * (g_sens + u_sens)).sum().item())
+                            dn = (y_e * w_e).to(final_out.dtype)
+                            final_out.index_add_(0, tok_idx, dn)
                         return final_out
 
                     layer_s.mlp.experts.forward = _scan_exp
@@ -542,37 +557,16 @@ def build(args: argparse.Namespace) -> None:
                         idb = calib_ids[i : i + args.batch_size].to(device)
                         pe = (cos_g.expand(hb.size(0), -1, -1), sin_g.expand(hb.size(0), -1, -1))
                         out_h = layer_s(hb, position_embeddings=pe, attention_mask=None, conv_mask=None, cache=None, ple_input_ids=idb)
+                        layer_out_e += float(out_h.float().pow(2).sum().item())
                         next_s.append(out_h.cpu())
                         del hb, idb, pe, out_h
                     H_scan = torch.cat(next_s, dim=0)
                     del next_s
 
-                    H_fb = H_mg * (1.0 / max(1.0, float(H_mg.diag().mean().item())))
-                    e_gu_l = np.zeros(E, dtype=np.float64)
-                    e_dn_l = np.zeros(E, dtype=np.float64)
-                    for ei in range(E):
-                        cnt = int(s_cnts[ei].item())
-                        if cnt >= 32 and ei in H_sgu:
-                            H_gu = H_sgu[ei] + 0.05 * H_mg
-                        elif ei in H_sgu:
-                            H_gu = H_sgu[ei] + H_fb * max(1.0, float(H_sgu[ei].diag().mean().item()) * 0.25)
-                        else:
-                            H_gu = H_fb
-                        if cnt >= 32 and ei in H_sdn:
-                            H_dn = H_sdn[ei]
-                        elif ei in H_sdn:
-                            dm = float(H_sdn[ei].diag().mean().item())
-                            H_dn = H_sdn[ei] + eye_I * max(1e-3, dm * 0.25)
-                        else:
-                            H_dn = eye_I
-                        w_gu = layer_s.mlp.experts.gate_up_proj[ei].float()
-                        w_dn = layer_s.mlp.experts.down_proj[ei].float()
-                        e_gu_l[ei] = max(0.0, float((w_gu @ H_gu * w_gu).sum().item()))
-                        e_dn_l[ei] = max(0.0, float((w_dn @ H_dn * w_dn).sum().item()))
-
-                    norm_den = max(1e-12, float(e_gu_l.sum() + e_dn_l.sum()))
-                    e_gu_n = e_gu_l / norm_den
-                    e_dn_n = e_dn_l / norm_den
+                    # Normalize by total layer residual-stream output energy to preserve cross-layer sensitivity
+                    norm_den = max(1e-12, layer_out_e)
+                    e_gu_n = np.maximum(1e-12, e_gu_l / norm_den)
+                    e_dn_n = np.maximum(1e-12, e_dn_l / norm_den)
                     for ei in range(E):
                         idx_g = sl_idx * E + ei
                         layer_ids_all[idx_g] = sl_idx
@@ -585,7 +579,7 @@ def build(args: argparse.Namespace) -> None:
                         )
                     if layer_s.ple is not None and hasattr(layer_s.ple.ple_embedding, "close"):
                         layer_s.ple.ple_embedding.close()
-                    del layer_s, H_mg, H_sgu, H_sdn, H_fb
+                    del layer_s
                     gc.collect()
                     torch.cuda.empty_cache()
                     if sl_idx % 8 == 0 or sl_idx == n_layers - 1:
@@ -672,18 +666,17 @@ def build(args: argparse.Namespace) -> None:
 
             orig_exp_fwd = layer.mlp.experts.forward
             H_mlp_global = torch.zeros((D, D), device=device, dtype=torch.float32)
-            H_exp_gu: Dict[int, torch.Tensor] = {}
-            H_exp_dn: Dict[int, torch.Tensor] = {}
             exp_counts = torch.zeros(E, dtype=torch.long)
             x_mlp_chunks: List[torch.Tensor] = []
             topk_chunks: List[torch.Tensor] = []
+            topw_chunks: List[torch.Tensor] = []
 
             def _capture_exp(hidden_states, top_k_index, top_k_weights):
                 x2 = hidden_states.detach().float()
                 H_mlp_global.addmm_(x2.T, x2)
-                if worker_proc is not None:
-                    x_mlp_chunks.append(hidden_states.detach().to(torch.bfloat16).cpu())
-                    topk_chunks.append(top_k_index.detach().to(torch.int16).cpu())
+                x_mlp_chunks.append(hidden_states.detach().to(torch.bfloat16).cpu())
+                topk_chunks.append(top_k_index.detach().to(torch.int16).cpu())
+                topw_chunks.append(top_k_weights.detach().to(torch.float16).cpu())
                 final_out = torch.zeros_like(hidden_states)
                 mask = F.one_hot(top_k_index, num_classes=E + 1).permute(2, 1, 0)
                 hits = torch.greater(mask.sum(dim=(-1, -2)), 0).nonzero()
@@ -693,18 +686,14 @@ def build(args: argparse.Namespace) -> None:
                         continue
                     tk_pos, tok_idx = torch.where(mask[ei])
                     exp_counts[ei] += tok_idx.numel()
-                    cur_f = x2[tok_idx]
-                    H_exp_gu[ei] = (cur_f.T @ cur_f) if ei not in H_exp_gu else H_exp_gu[ei].addmm_(cur_f.T, cur_f)
                     gu = F.linear(hidden_states[tok_idx], layer.mlp.experts.gate_up_proj[ei])
                     g, u = gu.chunk(2, dim=-1)
                     act = F.silu(g) * u
-                    af = act.detach().float()
-                    H_exp_dn[ei] = (af.T @ af) if ei not in H_exp_dn else H_exp_dn[ei].addmm_(af.T, af)
                     dn = F.linear(act, layer.mlp.experts.down_proj[ei]) * top_k_weights[tok_idx, tk_pos, None].to(act.dtype)
                     final_out.index_add_(0, tok_idx, dn.to(final_out.dtype))
                 return final_out
 
-            # Pass 1: Gather per-expert Hessians
+            # Pass 1: Gather tokens, routing indices/weights & global MLP Hessian (avoids giant per-expert H VRAM dicts)
             layer.mlp.experts.forward = _capture_exp
             for i in range(0, calib_ids.size(0), args.batch_size):
                 hb = H_cur[i : i + args.batch_size].to(device, dtype=torch.bfloat16)
@@ -715,6 +704,13 @@ def build(args: argparse.Namespace) -> None:
                     raise RuntimeError(f"Non-finite activation in Pass 1 at layer {l_idx}")
                 del hb, idb, pe, out_h
 
+            x_mlp_all_cpu = torch.cat(x_mlp_chunks, dim=0)
+            topk_all_cpu = torch.cat(topk_chunks, dim=0)
+            topw_all_cpu = torch.cat(topw_chunks, dim=0)
+            x_mlp_chunks.clear()
+            topk_chunks.clear()
+            topw_chunks.clear()
+
             # Dispatch second half (experts e_split..E-1) to GPU 1 worker in parallel!
             e_split = (E // 2) if worker_proc is not None else E
             job_pt = args.work_dir / f"_job_gpu1_L{l_idx:02d}.pt"
@@ -724,14 +720,19 @@ def build(args: argparse.Namespace) -> None:
                 job_dict = {
                     "codec": args.codec,
                     "cd_sweeps": args.cd_sweeps,
+                    "alt_rounds": args.alt_rounds,
+                    "qep_alpha": args.qep_alpha,
+                    "up_down_balance": args.up_down_balance,
+                    "route_weight_hessian": args.route_weight_hessian,
                     "e_start": e_split,
                     "e_end": E,
                     "D": D,
                     "I_dim": I_dim,
                     "slab_bytes": slab_bytes,
                     "dn_off": dn_off,
-                    "x_mlp": torch.cat(x_mlp_chunks, dim=0),
-                    "top_k_idx": torch.cat(topk_chunks, dim=0),
+                    "x_mlp": x_mlp_all_cpu,
+                    "top_k_idx": topk_all_cpu,
+                    "top_k_wt": topw_all_cpu,
                     "H_mlp_global": H_mlp_global.cpu(),
                     "gate_up_proj": layer.mlp.experts.gate_up_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
                     "down_proj": layer.mlp.experts.down_proj[e_split:E].detach().to(torch.bfloat16).cpu(),
@@ -740,72 +741,66 @@ def build(args: argparse.Namespace) -> None:
                     job_dict["gu_codecs"] = [knapsack_plan[l_idx][ei][0] for ei in range(e_split, E)]
                     job_dict["dn_codecs"] = [knapsack_plan[l_idx][ei][1] for ei in range(e_split, E)]
                 torch.save(job_dict, job_pt)
-                x_mlp_chunks.clear()
-                topk_chunks.clear()
                 assert worker_proc.stdin is not None
                 worker_proc.stdin.write(f"PACK\t{job_pt}\t{sl_gpu1}\t{hat_gpu1}\n")
                 worker_proc.stdin.flush()
 
-            # Quantize experts 0..e_split-1 on GPU 0 and serialize exact `.strata v1.1` slabs
+            # Quantize experts 0..e_split-1 on GPU 0 using the exact same shared pack_single_expert() helper
+            x_mlp_gpu = x_mlp_all_cpu.to(device=device, dtype=torch.bfloat16)
+            topk_gpu = topk_all_cpu.to(device=device, dtype=torch.int32)
+            topw_gpu = topw_all_cpu.to(device=device, dtype=torch.float32)
+            del x_mlp_all_cpu, topk_all_cpu, topw_all_cpu
+
             H_gu_fb = H_mlp_global * (1.0 / max(1.0, float(H_mlp_global.diag().mean().item())))
             sl_tmp = args.work_dir / f"slabs_L{l_idx:02d}.bin.tmp"
             meta_layer: List[dict] = []
             rel_errs: List[float] = []
             w_err_num = 0.0
             w_err_den = 0.0
+            moe_err_num = 0.0
+            moe_err_den = 0.0
             rt_checked = None
             rt_checked_codecs: set = set()
 
             with open(sl_tmp, "wb") as sf:
                 for ei in range(e_split):
-                    cnt = int(exp_counts[ei].item())
-                    if cnt >= 32 and ei in H_exp_gu:
-                        H_gu = H_exp_gu[ei] + 0.05 * H_mlp_global
-                    elif ei in H_exp_gu:
-                        H_gu = H_exp_gu[ei] + H_gu_fb * max(1.0, float(H_exp_gu[ei].diag().mean().item()) * 0.25)
-                    else:
-                        H_gu = H_gu_fb
+                    hit = topk_gpu == ei
+                    tok_idx, tk_pos = torch.where(hit)
+                    cnt = int(tok_idx.numel())
+                    x_sel = x_mlp_gpu[tok_idx] if cnt > 0 else None
+                    w_sel = topw_gpu[tok_idx, tk_pos] if cnt > 0 else None
 
-                    if cnt >= 32 and ei in H_exp_dn:
-                        H_dn = H_exp_dn[ei]
-                    elif ei in H_exp_dn:
-                        dm = float(H_exp_dn[ei].diag().mean().item())
-                        H_dn = H_exp_dn[ei] + eye_I * max(1e-3, dm * 0.25)
-                    else:
-                        H_dn = eye_I
-
-                    H_gu_rot, U_gu = _prep_hessian_rot(Q_2048 @ H_gu @ Q_2048.T, damp_rel=0.01)
-                    H_dn_rot, U_dn = _prep_hessian_rot(Q_512 @ H_dn @ Q_512.T, damp_rel=0.01)
-
-                    w_g = layer.mlp.experts.gate_up_proj[ei, :I_dim].float()
-                    w_u = layer.mlp.experts.gate_up_proj[ei, I_dim:].float()
-                    w_d = layer.mlp.experts.down_proj[ei].float()
-
-                    w_gu_orig = torch.cat([w_g, w_u], dim=0)
-                    w_gu_rot = torch.cat([Q_512 @ w_g @ Q_2048.T, Q_512 @ w_u @ Q_2048.T], dim=0)
-                    w_dn_rot = Q_2048 @ w_d @ Q_512.T
+                    w_g = layer.mlp.experts.gate_up_proj[ei, :I_dim]
+                    w_u = layer.mlp.experts.gate_up_proj[ei, I_dim:]
+                    w_d = layer.mlp.experts.down_proj[ei]
 
                     gu_c = knapsack_plan[l_idx][ei][0] if (is_mix and knapsack_plan is not None) else args.codec
                     dn_c = knapsack_plan[l_idx][ei][1] if (is_mix and knapsack_plan is not None) else args.codec
                     gu_spec = CODEC_SPECS[gu_c]
                     dn_spec = CODEC_SPECS[dn_c]
 
-                    if gu_c == "e8p12":
-                        Q_gu_rot, pk_gu, inv_gu = pack_e8p12_2bit_opt_hip(
-                            w_gu_rot, U_gu, H_gu_rot, group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
-                        )
-                    else:
-                        Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
-                            w_gu_rot, U_gu, H_gu_rot, bits=gu_spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
-                        )
-                    if dn_c == "e8p12":
-                        Q_dn_rot, pk_dn, inv_dn = pack_e8p12_2bit_opt_hip(
-                            w_dn_rot, U_dn, H_dn_rot, group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
-                        )
-                    else:
-                        Q_dn_rot, pk_dn, inv_dn = pack_qtip_opt_hip(
-                            w_dn_rot, U_dn, H_dn_rot, bits=dn_spec["bits"], group_size=64, cd_sweeps=args.cd_sweeps, scale_format="strata_u8"
-                        )
+                    res = pack_single_expert(
+                        x_sel,
+                        w_sel,
+                        cnt,
+                        H_mlp_global,
+                        H_gu_fb,
+                        w_g,
+                        w_u,
+                        w_d,
+                        Q_2048,
+                        Q_512,
+                        eye_I,
+                        gu_c,
+                        dn_c,
+                        cd_sweeps=args.cd_sweeps,
+                        alt_rounds=args.alt_rounds,
+                        qep_alpha=args.qep_alpha,
+                        up_down_balance=args.up_down_balance,
+                        route_weight_hessian=args.route_weight_hessian,
+                    )
+                    Q_gu_rot, pk_gu, inv_gu = res["Q_gu_rot"], res["pk_gu"], res["inv_gu"]
+                    Q_dn_rot, pk_dn, inv_dn = res["Q_dn_rot"], res["pk_dn"], res["inv_dn"]
 
                     gu_bytes, _, _ = _pack_strata_sb_bytes(pk_gu, inv_gu, gu_c)
                     dn_bytes, _, _ = _pack_strata_sb_bytes(pk_dn, inv_dn, dn_c)
@@ -839,26 +834,19 @@ def build(args: argparse.Namespace) -> None:
                             "dn_offset": dn_off_e,
                         })
 
-                    # Un-rotate for error measurement & closed-loop state propagation
-                    w_g_hat = (Q_512.T @ Q_gu_rot[:I_dim]) @ Q_2048
-                    w_u_hat = (Q_512.T @ Q_gu_rot[I_dim:]) @ Q_2048
-                    w_d_hat = (Q_2048.T @ Q_dn_rot) @ Q_512
+                    rel_errs.extend(res["rel_errs"])
+                    w_err_num += float(res["w_err_num"])
+                    w_err_den += float(res["w_err_den"])
+                    moe_err_num += float(res["moe_err_num"])
+                    moe_err_den += float(res["moe_err_den"])
 
-                    wt = float(max(1, cnt))
-                    for orig_m, hat_m, H_m in ((w_g, w_g_hat, H_gu), (w_u, w_u_hat, H_gu), (w_d, w_d_hat, H_dn)):
-                        dW = hat_m - orig_m
-                        e_sq = float((dW @ H_m * dW).sum().item())
-                        y_sq = float((orig_m @ H_m * orig_m).sum().item())
-                        rel_errs.append(math.sqrt(max(0.0, e_sq) / max(1e-12, y_sq)))
-                        w_err_num += wt * max(0.0, e_sq)
-                        w_err_den += wt * max(1e-12, y_sq)
+                    layer.mlp.experts.gate_up_proj[ei, :I_dim].copy_(res["w_g_hat"].to(torch.bfloat16))
+                    layer.mlp.experts.gate_up_proj[ei, I_dim:].copy_(res["w_u_hat"].to(torch.bfloat16))
+                    layer.mlp.experts.down_proj[ei].copy_(res["w_d_hat"].to(torch.bfloat16))
 
-                    layer.mlp.experts.gate_up_proj[ei, :I_dim].copy_(w_g_hat.to(torch.bfloat16))
-                    layer.mlp.experts.gate_up_proj[ei, I_dim:].copy_(w_u_hat.to(torch.bfloat16))
-                    layer.mlp.experts.down_proj[ei].copy_(w_d_hat.to(torch.bfloat16))
+                    del x_sel, w_sel, res, Q_gu_rot, pk_gu, inv_gu, Q_dn_rot, pk_dn, inv_dn
 
-                    del H_gu_rot, H_dn_rot, U_gu, U_dn, w_g, w_u, w_d, w_gu_orig, w_gu_rot, w_dn_rot
-                    del Q_gu_rot, pk_gu, inv_gu, Q_dn_rot, pk_dn, inv_dn, w_g_hat, w_u_hat, w_d_hat
+                del x_mlp_gpu, topk_gpu, topw_gpu
 
                 # Merge GPU 1 worker's second half into slabs_L{l_idx:02d}.bin
                 if worker_proc is not None:
@@ -873,6 +861,8 @@ def build(args: argparse.Namespace) -> None:
                     rel_errs.extend(hat_d["rel_errs"])
                     w_err_num += float(hat_d["w_err_num"])
                     w_err_den += float(hat_d["w_err_den"])
+                    moe_err_num += float(hat_d.get("moe_err_num", 0.0))
+                    moe_err_den += float(hat_d.get("moe_err_den", 0.0))
                     if is_mix and "meta" in hat_d:
                         meta_layer.extend(hat_d["meta"])
                     del hat_d
@@ -912,6 +902,7 @@ def build(args: argparse.Namespace) -> None:
 
             mean_rel = 100.0 * sum(rel_errs) / max(1, len(rel_errs))
             w_rel = 100.0 * math.sqrt(w_err_num / max(1e-12, w_err_den))
+            moe_rel = 100.0 * math.sqrt(moe_err_num / max(1e-12, moe_err_den))
             seen = int((exp_counts > 0).sum().item())
             sec = time.perf_counter() - tl0
             ram = get_ram_usage_gb()
@@ -919,6 +910,7 @@ def build(args: argparse.Namespace) -> None:
                 "layer": l_idx,
                 "codec": args.codec,
                 "w_rel_pct": round(w_rel, 3),
+                "moe_rel_pct": round(moe_rel, 3),
                 "mean_rel_pct": round(mean_rel, 3),
                 "seen_experts": seen,
                 "sec": round(sec, 1),
@@ -928,14 +920,14 @@ def build(args: argparse.Namespace) -> None:
             (args.work_dir / f"L{l_idx:02d}_metrics.json").write_text(json.dumps(rec, indent=2), encoding="utf-8")
             layer_metrics.append(rec)
             print(
-                f"[L{l_idx:02d}/39 {args.codec}] w_rel={w_rel:.3f}% | mean_rel={mean_rel:.3f}% | "
+                f"[L{l_idx:02d}/39 {args.codec}] moe_rel={moe_rel:.3f}% | w_rel={w_rel:.3f}% | mean_rel={mean_rel:.3f}% | "
                 f"seen={seen}/256 | RAM={ram['proc_private_gb']:.1f}G | {sec:.1f}s",
                 flush=True,
             )
 
             if layer.ple is not None and hasattr(layer.ple.ple_embedding, "close"):
                 layer.ple.ple_embedding.close()
-            del layer, H_mlp_global, H_exp_gu, H_exp_dn, H_gu_fb
+            del layer, H_mlp_global, H_gu_fb
             gc.collect()
             torch.cuda.empty_cache()
     finally:
@@ -991,10 +983,15 @@ def main() -> None:
     ap.add_argument("--expert-budget-gib", type=float, default=10.00, help="Expert slab budget in GiB for mix_e8p12_qtip30")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--work-dir", type=Path, default=DEFAULT_WORK)
-    ap.add_argument("--calib-seqs", type=int, default=64)
-    ap.add_argument("--calib-len", type=int, default=256)
+    ap.add_argument("--calib-seqs", type=int, default=256)
+    ap.add_argument("--calib-len", type=int, default=512)
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--cd-sweeps", type=int, default=2)
+    ap.add_argument("--alt-rounds", type=int, default=2, help="Alternating scale-refit <-> CD rounds")
+    ap.add_argument("--qep-alpha", type=float, default=0.0, help="Sequential gate/up -> down QEP strength (0..1)")
+    ap.add_argument("--up-down-balance", type=float, default=0.0, help="Algebra-preserving up/down balancing exponent (0..0.5)")
+    ap.add_argument("--route-weight-hessian", action=argparse.BooleanOptionalAction, default=True,
+                    help="Weight per-expert Hessians by normalized MoE routing weights")
     ap.add_argument("--worker-gpu", type=int, default=-1, help="Physical GPU id for isolated parallel worker (e.g. 1)")
     ap.add_argument("--verify-layer0-only", action="store_true")
     args = ap.parse_args()

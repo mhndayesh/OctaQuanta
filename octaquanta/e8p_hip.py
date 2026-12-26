@@ -1824,18 +1824,27 @@ def pack_e8p12_2bit_opt_hip(
     group_size: int = 64,
     cd_sweeps: int = 2,
     scale_format: str = "strata_u8",
+    alt_rounds: int = 2,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Unified optimal-scale + exact 65,536-pt QuIP# E8P12 GPTQ + CD + Hessian scale refit."""
+    """Unified optimal-scale + exact 65,536-pt QuIP# E8P12 GPTQ + CD + alternating Hessian scale refit."""
     H_c = H_rot.to(device=W_rot.device, dtype=torch.float32).contiguous()
     h_diag = H_c.diagonal().clamp(min=1e-12)
     c_init = opt_scale_e8p12_2bit_hip(W_rot, h_diag, group_size=group_size)
     Q_rot, pk_u8 = gptq_e8p12_pack_2bit_hip(W_rot, U, c_init, H_rot=H_c, cd_sweeps=cd_sweeps)
-    Q_rot, c_new, inv_eff = refine_scales_hessian_e8p(
-        W_rot, Q_rot, c_init, H_c, scale_format=scale_format, sweeps=2
-    )
-    if cd_sweeps > 0:
-        H_inv8 = _preinvert_h_diag8(H_c)
-        _run_cd_sweeps_e8p12(Q_rot, W_rot, pk_u8, c_new, H_c, H_inv8, 1)
+    c_cur = c_init
+    H_inv8 = _preinvert_h_diag8(H_c) if cd_sweeps > 0 else None
+    n_alt = max(1, int(alt_rounds))
+    for _ in range(n_alt):
+        Q_rot, c_cur, inv_eff = refine_scales_hessian_e8p(
+            W_rot, Q_rot, c_cur, H_c, scale_format=scale_format, sweeps=2
+        )
+        if cd_sweeps > 0 and H_inv8 is not None:
+            _run_cd_sweeps_e8p12(Q_rot, W_rot, pk_u8, c_cur, H_c, H_inv8, 1)
+    if cd_sweeps > 0 and H_inv8 is not None:
+        # Always finish with exact scale polish for the final stored codes
+        Q_rot, c_cur, inv_eff = refine_scales_hessian_e8p(
+            W_rot, Q_rot, c_cur, H_c, scale_format=scale_format, sweeps=2
+        )
     return Q_rot, pk_u8, inv_eff
 
 

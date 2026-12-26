@@ -289,6 +289,15 @@ def test_rht_and_e8_roundtrip() -> None:
         assert qtip_cos[2.0] > cos_e12, f"QTIP-2.0 ({qtip_cos[2.0]:.5f}) <= E8P12 ({cos_e12:.5f})"
         assert qtip_cos[2.5] > 0.978, f"QTIP-2.5 ({qtip_cos[2.5]:.5f}) too low"
         assert qtip_cos[3.0] > cos_o3_t, f"QTIP-3.0 ({qtip_cos[3.0]:.5f}) <= ODCE8_3B ({cos_o3_t:.5f})"
+        # T-020: alt_rounds=2 exact parity and MSE <= alt_rounds=1
+        Qq1, pkq1, invq1 = pack_qtip_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], bits=2.5, group_size=64, cd_sweeps=2, alt_rounds=1)
+        Qq2, pkq2, invq2 = pack_qtip_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], bits=2.5, group_size=64, cd_sweeps=2, alt_rounds=2)
+        assert float((Qq2 - decode_qtip_f32_hip(pkq2, invq2, 128, 512, bits=2.5)).abs().max().item()) <= 1e-6
+        assert float((Qq2 - Wg[:128, :512]).pow(2).mean().item()) <= float((Qq1 - Wg[:128, :512]).pow(2).mean().item()) + 1e-9
+        Qe1, pke1, inve1 = pack_e8p12_2bit_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], group_size=64, cd_sweeps=2, alt_rounds=1)
+        Qe2, pke2, inve2 = pack_e8p12_2bit_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], group_size=64, cd_sweeps=2, alt_rounds=2)
+        assert float((Qe2 - decode_e8p12_2bit_f32_hip(pke2, inve2, 128, 512)).abs().max().item()) <= 1e-6
+        assert float((Qe2 - Wg[:128, :512]).pow(2).mean().item()) <= float((Qe1 - Wg[:128, :512]).pow(2).mean().item()) + 1e-9
         # Regression: CPU packing before CUDA packing must never poison GPU device LUT/codebook caches
         from octaquanta import e8p_hip as _e8p_mod, qtip_hip as _qtip_mod
         _e8p_mod._CB12_DEV_CACHE.clear()

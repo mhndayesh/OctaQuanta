@@ -12,6 +12,25 @@ _none_
 
 ## Closed
 
+### T-020 — Drop-in quality upgrades (v5): Jacobian Mix knapsack + sequential QEP + 131k multi-domain calib + alternating scale/CD + calibrated MTP across ALL 4 variants (Strata & llama.cpp)
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `octaquanta/{calib_utils,qtip_hip,e8p_hip,qtip_gpu_worker,build_qwen4_strata_v2,export_odce8_qwen4_gguf,calibrate_mtp}.py`, `tests/test_verify.py`, `benchmarks/{audit_qwen4_v5_l0,bench_qwen4_v5_all4}.py`, `audits/t020_qwen4_v5_{l0_ablation,all4_bench}.json`
+- **Resolution:** Zero size cost, zero runtime/format change — upgraded all 4 Tier 2 `Qwen4-35B-A3B` variants (`E8P12`, `Mix`, `QTIP-2.5`, `QTIP-3.0`) across BOTH `Strata-odce8` (`.strata v1.1`) and `octaquanta-llama.cpp` (`Q5_K blk.40` & calibrated `_mtp25` GGUFs):
+  - **Multi-domain calibration (`calib_utils.py`):** `256×512 = 131,072` train-only tokens (~70% WikiText-103-raw train, ~15% GSM8K train, ~15% code/SQL/JSON/math/chat).
+  - **Alternating scale/CD (`qtip_hip.py`, `e8p_hip.py`):** `alt_rounds=2` with final Hessian-exact scale polish (`test_verify` 6/6 PASS).
+  - **Shared `pack_single_expert` (`qtip_gpu_worker.py`):** `route_weight_hessian=True` + sequential `gate/up → down` QEP (`qep_alpha=0.75`); dropped `up_down_balance` after L0 ablation showed slight regression.
+  - **Fixed `Mix` Pass 0 knapsack (`build_qwen4_strata_v2.py`) + 4-bucket exporter (`export_odce8_qwen4_gguf.py`):** Jacobian residual-stream energy flipped `Mix` from `v4` `{'2b_2b': 3275, '2b_3b': 2, '3b_2b': 6811, '3b_3b': 152}` (`98.5%` `down_proj` at 2-bit) to `v5` `{'2b_2b': 5372, '2b_3b': 244, '3b_2b': 36, '3b_3b': 4588}`.
+  - **Hessian-calibrated `blk.40` MTP (`calibrate_mtp.py`):** Direct FP8 → `QTIP-2.5` using real L39 `h_cur_after_L39.pt` activations (`-283.12 MB` VRAM).
+  - **Layer-0 Held-Out Unseen Validation A/B (`audits/t020_qwen4_v5_l0_ablation.json`):** `E8P12` `17.1909% → 13.4913%` (`-21.5%` rel), `QTIP-2.5` `11.4608% → 10.0471%` (`-12.3%` rel), `QTIP-3.0` `8.0323% → 7.0785%` (`-11.9%` rel).
+  - **Full 40-Layer WikiText-2 `60×512` PPL & Live Benchmarks (`audits/t020_qwen4_v5_all4_bench.json`, Official `FP8=7.2061`, `UD-Q4_K_M=7.1628`):**
+    - **`qwen4_v5_e8p12`** (`11.86 GB` `.strata` | `11.37 GiB` s1): 40L `w_rel 14.277% → 13.004%` | PPL **`7.7112 → 7.4887 ± 0.1628` (`-0.2225`, `-44.1%` gap vs FP8!)** | Strata `16/16 (0 loops)`, `pp512=3177.3`, `avg16=160.61` | llama.cpp `_mtp25` `96.46 t/s` (`55.74%` accept).
+    - **`qwen4_v5_mix_e8p12_qtip30`** (`13.71 GB` `.strata` | `13.09 GiB` s1): PPL **`7.4689 → 7.3310 ± 0.1597` (`-0.1379`, beats `v4 QTIP-2.5`!)** | Strata **`16/16 (0 loops)`**, `pp512=2949.1`, `avg16=148.94` | llama.cpp `_mtp25` `89.67 t/s` (`54.03%` accept vs `Q5_K` `45.93%`).
+    - **`qwen4_v5_qtip25`** (`13.88 GB` `.strata` | `13.25 GiB` s1): 40L `w_rel 10.031% → 9.104%` | PPL **`7.3402 → 7.2992 ± 0.1584` (`-0.0410`, `+0.0931` vs FP8!)** | Strata **`16/16 (0 loops)`**, `pp512=2805.2`, `avg16=144.97` | llama.cpp `_mtp25` **`97.57 t/s` (`66.96%` accept vs `Q5_K` `55.29%`!)**.
+    - **`qwen4_v5_qtip30`** (`15.89 GB` `.strata` | `15.12 GiB` s1): 40L `w_rel 7.107% → 6.454%` | PPL **`7.2370 ± 0.1575`** (vs `v4` `7.2318`, `+0.0309` vs FP8!) | Strata **`16/16 (0 loops)`**, `avg16=66.94` | llama.cpp 2× GPU `_mtp25` **`61.04 t/s` (`63.48%` accept vs `v4` `30.89 t/s` / `35.53%`!)**.
+- **Docs to update:** `CHANGES.md`
+
 ### T-019 — Complete Tier 2 (`v4`) release: missing `Q5_K blk.40` GGUFs, multi-GPU HIP Graph fix, live re-benchmarks, simplified BF16/FP8 charts, repo hygiene & live HF upload
 - **Status:** CLOSED
 - **Opened:** 2026-12-26

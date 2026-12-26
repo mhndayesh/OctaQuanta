@@ -583,8 +583,9 @@ def pack_qtip_opt_hip(
     cd_sweeps: int = 2,
     scale_format: str = "strata_u8",
     use_gptq: bool = True,
+    alt_rounds: int = 2,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Unified QTIP Block-256 GPTQ + Hessian Block CD + Gauss-Seidel scale refit.
+    """Unified QTIP Block-256 GPTQ + Hessian Block CD + alternating Gauss-Seidel scale refit.
     When `use_gptq=False` (or `U`/`H_rot` is None), runs the identity-Hessian fast path
     with zero `rocBLAS trsm` / `N x N` matmul calls and closed-form group-64 scale refit.
     Returns `(Q_rot_f32 [M, N], packed_u8 [M, N//256, pb], inv_scale_unit_eff [M, n_grp])`.
@@ -642,11 +643,19 @@ def pack_qtip_opt_hip(
     if cd_sweeps > 0:
         _run_cd_sweeps_qtip(Q_rot, W_rot, packed_out, c_init, H_c, K, cd_sweeps)
 
-    Q_rot, c_new, inv_eff = refine_scales_hessian_qtip(
-        W_rot, Q_rot, c_init, H_c, scale_format=scale_format, sweeps=2
-    )
+    c_cur = c_init
+    n_alt = max(1, int(alt_rounds))
+    for _ in range(n_alt):
+        Q_rot, c_cur, inv_eff = refine_scales_hessian_qtip(
+            W_rot, Q_rot, c_cur, H_c, scale_format=scale_format, sweeps=2
+        )
+        if cd_sweeps > 0:
+            _run_cd_sweeps_qtip(Q_rot, W_rot, packed_out, c_cur, H_c, K, 1)
     if cd_sweeps > 0:
-        _run_cd_sweeps_qtip(Q_rot, W_rot, packed_out, c_new, H_c, K, 1)
+        # Always finish with exact scale polish for the final stored codes
+        Q_rot, c_cur, inv_eff = refine_scales_hessian_qtip(
+            W_rot, Q_rot, c_cur, H_c, scale_format=scale_format, sweeps=2
+        )
 
     return Q_rot, packed_out, inv_eff
 
