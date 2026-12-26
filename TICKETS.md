@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-017 — Fix multi-GPU `-sm layer` `odce8_rht_signs` bug & complete WikiText-2 PPL audit (`FP8` vs `UD-Q4_K_M` vs all 4 Tier 2 variants)
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `octaquanta-llama.cpp` (`src/llama-model.{h,cpp}`, `src/llama-graph.cpp`, `src/models/qwen4exp.cpp`, `ggml/src/ggml-cuda/odce8.cu`), `OctaQuanta` (`audits/qwen4_v4_all4_ppl.json`, `audits/qwen4_v4_all4_master_bench.json`, `README.md`)
+- **Problem:** During WikiText-2 PPL testing of `qwen4_v4_qtip30_mtp25` on 2× GPU (`-sm layer`), `llama-perplexity` returned `285015.85` (and `Mix` returned `124991.7` on 2× GPU vs `5.40` on 1× GPU) because `llama_model::add_odce8_rht_signs` allocated `odce8.rht_signs.{2048,512}` only on GPU 0 instead of one copy per device buffer type.
+- **Resolution:**
+  1. Added `odce8_rht_signs_by_buft` + `get_odce8_rht_signs(d, ref_w)` in `llama-model.{h,cpp}` allocating one local `I8` sign copy per unique `dev_layer` buffer type + CPU (matching `prism.hadamard.signs`), updated all 5 lookup sites in `llama-graph.cpp` & `qwen4exp.cpp`, and added defensive `ggml_cuda_set_device(dev)` before `cudaMalloc` in `odce8.cu`.
+  2. Verified 1× vs 2× GPU parity on `Mix` (2 chunks): `1× GPU` `5.4037 ± 0.6375` vs `2× GPU` **`5.4049 ± 0.6365`** (previously `124991.7`; `2×` faster per pass `1.28s → 0.64s`).
+  3. **`QTIP-3.0` (`2× GPU -sm layer`):** PPL `285015.85` → **`7.2318 ± 0.1571`**; `llama-bench` `pp128`: `685.0 → 1021.0`, `pp512`: `1151.4 → 1782.5`, **`tg128`: `27.48 → 77.36 t/s` (`2.82×` faster!)**.
+  4. **Full WikiText-2 PPL (60 chunks × 512 tok, second-half `n=15,360`):** Official `FP8` (`56.03 GiB`) **`7.2061 ± 0.1576`** | Unsloth `UD-Q4_K_M` (`22.04 GiB`) **`7.1628 ± 0.1558`** | `QTIP-3.0` (`15.12 GiB`) **`7.2318 ± 0.1571`** (`+0.0257` vs FP8!) | `QTIP-2.5` (`13.25 GiB`) **`7.3402 ± 0.1602`** (`+0.1341`) | `Mix` `S-004 32k` (`13.09 GiB`) **`7.4689 ± 0.1619`** (`+0.2628`, zero loss vs full `Q8_0` `7.4785`) | `E8P12` (`11.37 GiB`) **`7.7112 ± 0.1688`** (`+0.5051`).
+
 ### T-016 — Build, export, benchmark & re-audit ALL 4 Tier 2 (`v4`) `Qwen4-35B-A3B` variants (`E8P12`, `QTIP-2.5`, `Mix`, `QTIP-3.0`)
 - **Status:** CLOSED
 - **Opened:** 2026-12-26

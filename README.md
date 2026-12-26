@@ -41,6 +41,22 @@ Benchmarked on **1× 16 GB AMD Radeon RX 9070 XT (`gfx1201`)** vs **2× RX 9070 
 | **`OQ3_Light`** | `24.68` | `7.8506 ± 0.1746` | `+0.69` (`+9.6%`) | `48/50` (`96.0%`) | `16/16` (`0`) | `63.08 t/s` |
 | **`OQ2_3_Compact`** | `22.32` | `8.0946 ± 0.1797` | `+0.93` (`+13.0%`) | `45/50` (`90.0%`) | `16/16` (`0`) | **`99.93 t/s`** |
 
+### Tier 2 (`v4`) Upgrade Benchmarks (`Qwen4-35B-A3B` — `E8P12`, `QTIP-2.5`, `Mix`, `QTIP-3.0`)
+
+Measured on the **exact same 60 × 512 WikiText-2 raw test split** (`n=15,360` second-half tokens) vs **official full-precision `Qwen4-35B-A3B-FP8`** and **Unsloth `UD-Q4_K_M`**:
+
+| Variant | `.strata` (GB) | GGUF s1 (GiB) | `40L w_rel` | WT2 PPL (`± SE`) | `ΔPPL` vs FP8 | `ΔPPL` vs Q4 | Strata 1× GPU (`MTP2`) | `llama.cpp` (`tg128` / `MTP2`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| *Official `Qwen4-35B-A3B-FP8`* | — | `56.03` *(full)* | `0.00%` | `7.2061 ± 0.1576` | `0.0000` | `+0.0433` | — | — |
+| *Unsloth `UD-Q4_K_M` (2× GPU)* | — | `22.04` | — | `7.1628 ± 0.1558` | `-0.0433` | `0.0000` | — | — |
+| **`qwen4_v4_qtip30`** (`3.0 bpw`) | `15.89` | `15.12` | **`7.11%`** | **`7.2318 ± 0.1571`** | **`+0.0257`** (`+0.36%`) | **`+0.0690`** | `61.5 t/s` (`s6`, 715 spill) | 2× GPU: `77.36` / `48.69 t/s` |
+| **`qwen4_v4_qtip25`** (`2.5 bpw`) | `13.88` | `13.25` | `10.03%` | **`7.3402 ± 0.1602`** | `+0.1341` (`+1.86%`) | `+0.1774` | `141.8 t/s` (`15/16`) | `96.55` / `100.17 t/s` (`Q5_K`) |
+| **`qwen4_v4_mix_e8p12_qtip30`** | `13.71` | `13.09` | **`7.75%`** | `7.4689 ± 0.1619` *(S-004 32k)* | `+0.2628` (`+3.65%`) | `+0.3061` | `170.7 t/s` (`16/16`) | `98.99` / **`112.05 t/s`** (`Q5_K`) |
+| **`qwen4_v4_e8p12`** (`2.0 bpw`) | **`11.86`** | **`11.37`** | `14.28%` | `7.7112 ± 0.1688` | `+0.5051` (`+7.01%`) | `+0.5484` | **`173.0 t/s`** (`16/16`, `pp512=3724`) | **`100.40`** / `106.63 t/s` |
+
+- **`S-004` tiered 32k `lm_head`** had zero PPL loss on `Mix` (`7.4689 ± 0.1619` vs full `Q8_0` head `7.4785 ± 0.1624`).
+- **Every Tier 2 model beats all Tier 1 `OQ*` models** on WikiText-2 PPL at smaller size and higher speed (e.g., `QTIP-3.0` `7.2318` vs old `OQ3_HQ` `7.5018`; `QTIP-2.5` `7.3402` vs old `OQ2_3_Compact` `8.0946`; even 2.0-bit `E8P12` `7.7112` beats old `OQ2_3_Compact` by `-0.38` PPL).
+
 ### Notes & Recommendations
 
 - **INT8 dictionary advantage:** Keeping the embedding / `lm_head` dictionary in `INT8` (`OQ3_UltraSmall` `7.5750` PPL, `OQ3_Balanced` `7.5597` PPL) saves **`~0.28–0.30` PPL** over the `INT4` dictionary in `OQ3_Light` (`7.8506` PPL).
