@@ -91,6 +91,23 @@ def _pack_strata_tier2_hdr(inv_scale_64: np.ndarray, payload: np.ndarray, sb_byt
     return out.reshape(-1)
 
 
+def _gptq_u_from_h_inv(H_rot: torch.Tensor, damp_rel: float = 0.01) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Build damped symmetric Hessian Hs and upper Cholesky factor U of Hs^-1 (matches _prep_hessian_rot)."""
+    Hs = 0.5 * (H_rot + H_rot.T)
+    diag_mean = float(Hs.diag().mean().item())
+    damp = max(1e-6, damp_rel * max(diag_mean, 1e-6))
+    Hs = Hs.clone()
+    Hs.diagonal().add_(damp)
+    try:
+        L = torch.linalg.cholesky(Hs)
+    except RuntimeError:
+        Hs.diagonal().add_(damp * 10.0 + 1e-3)
+        L = torch.linalg.cholesky(Hs)
+    H_inv = torch.cholesky_inverse(L)
+    U = torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True).contiguous()
+    return Hs, U
+
+
 def pack_odce8_e8p12_gguf(
     w_f32_2d: torch.Tensor | np.ndarray,
     H_rot: Optional[torch.Tensor] = None,
@@ -101,8 +118,11 @@ def pack_odce8_e8p12_gguf(
     w = torch.as_tensor(w_f32_2d, dtype=torch.float32)
     M, N = w.shape
     assert N % 256 == 0, f"E8P12 requires N % 256 == 0, got {N}"
-    H = H_rot if H_rot is not None else torch.eye(N, device=w.device, dtype=torch.float32)
-    U = torch.linalg.cholesky(H).t().contiguous()
+    if H_rot is None:
+        H = torch.eye(N, device=w.device, dtype=torch.float32)
+        U = H
+    else:
+        H, U = _gptq_u_from_h_inv(H_rot.to(device=w.device, dtype=torch.float32))
     _, pk, inv_eff = pack_e8p12_2bit_opt_hip(w, U, H, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8")
     inv_np = inv_eff.detach().cpu().numpy().reshape(M, N // 256, 4)
     pk_np = pk.detach().cpu().numpy().reshape(M, N // 256, 64)
@@ -130,8 +150,7 @@ def pack_odce8_qtip_gguf(
             w, None, None, bits=bits, group_size=64, cd_sweeps=0, scale_format="strata_u8", use_gptq=False
         )
     else:
-        H = H_rot.to(device=w.device, dtype=torch.float32)
-        U = torch.linalg.cholesky(H).t().contiguous()
+        H, U = _gptq_u_from_h_inv(H_rot.to(device=w.device, dtype=torch.float32))
         _, pk, inv_eff = pack_qtip_opt_hip(
             w, U, H, bits=bits, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", use_gptq=True
         )
@@ -568,8 +587,15 @@ def hardlink_or_copy(src: Path, dst: Path) -> None:
 # Main Shard 1 Exporter
 # ---------------------------------------------------------------------------
 
-def build_kvs(cfg: dict, n_total_tensors: int, model_name: str, with_mtp: bool = True) -> List[Tuple[str, int, Any]]:
-    raw_kvs = read_template_kvs(SRC_GGUF_META)
+def build_kvs(
+    cfg: dict,
+    n_total_tensors: int,
+    model_name: str,
+    with_mtp: bool = True,
+    src_gguf: Optional[Path] = None,
+) -> List[Tuple[str, int, Any]]:
+    template_path = src_gguf if src_gguf is not None else SRC_GGUF_META
+    raw_kvs = read_template_kvs(template_path)
     drop_keys = {"split.no", "split.count", "split.tensors.count",
                  "quantize.imatrix.file", "quantize.imatrix.dataset", "quantize.imatrix.entries_count", "quantize.imatrix.chunks_count"}
     if not with_mtp:
@@ -1159,7 +1185,7 @@ def export_from_strata(
 
         # Build GGUF KVs from template + actual RHT signs from strata Section 1
         cfg = {"rht_seeds": dict(DEFAULT_RHT_SEEDS), "engram_rht_seed": 20128}
-        kvs = build_kvs(cfg, 0, f"Qwen4-35B-A3B-{model_name}", with_mtp=with_mtp)
+        kvs = build_kvs(cfg, 0, f"Qwen4-35B-A3B-{model_name}", with_mtp=with_mtp, src_gguf=src_gguf)
         # Replace odce8.rht_signs.{2048,512} with exact vectors stored in .strata
         for dim in (2048, 512):
             nm = f"odce8.rht_signs.{dim}"
@@ -1479,6 +1505,8 @@ def main() -> None:
             model_name_override=args.out_name,
         )
         return
+    if args.mtp_codec is not None and args.mtp_codec != "copy":
+        raise SystemExit("ERROR: --mtp-codec qtip25/e8p12 is currently only supported with --from-strata.")
     targets = ["v3c_mixed_2b3b", "v1_int4", "v3a_balanced", "v3b_e8_engram", "v2_int8"] if "all" in args.models else args.models
     if "v2_int8" in targets and (FP8_SRC_DIR is None or not FP8_SRC_DIR.exists()):
         raise SystemExit(

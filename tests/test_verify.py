@@ -290,6 +290,9 @@ def test_rht_and_e8_roundtrip() -> None:
         assert qtip_cos[2.5] > 0.978, f"QTIP-2.5 ({qtip_cos[2.5]:.5f}) too low"
         assert qtip_cos[3.0] > cos_o3_t, f"QTIP-3.0 ({qtip_cos[3.0]:.5f}) <= ODCE8_3B ({cos_o3_t:.5f})"
         # Regression: CPU packing before CUDA packing must never poison GPU device LUT/codebook caches
+        from octaquanta import e8p_hip as _e8p_mod, qtip_hip as _qtip_mod
+        _e8p_mod._CB12_DEV_CACHE.clear()
+        _qtip_mod._LUT_DEV_CACHE.clear()
         pack_qtip_opt_hip(Wg[:64, :256].cpu(), None, None, bits=2.5, group_size=64, cd_sweeps=0, use_gptq=False)
         _, pk_iso, _ = pack_qtip_opt_hip(Wg[:64, :256], None, None, bits=2.5, group_size=64, cd_sweeps=0, use_gptq=False)
         _ = pk_iso.cpu()
@@ -453,7 +456,37 @@ def test_cpu_unit_regressions() -> None:
     assert r2.size == M_t * (N_t // 512) * 130
     assert float(r2[:2].view(np.float16)[0]) == 0.25
 
-    print("  PASS: knapsack DP, MCKP DP, calib split filter, E8P12 shape, GGUF per-512 repack")
+    # 6. CPU fallback E8P12 exact match (cb_n2 not 4x over-penalized) + parity-aware argmin
+    from octaquanta.e8p_hip import _fb_gptq_e8p_pack, _fb_nearest_e8p12, _get_e8p12_cb_gpu
+    cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(torch.device("cpu"))
+    y_exact = torch.tensor([[-5.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]], dtype=torch.float32)
+    p_exact, _ = _fb_nearest_e8p12(y_exact, cb_u8.float(), cb_par, cb_n2)
+    assert float((p_exact - y_exact).abs().max().item()) <= 1e-6, f"E8P12 exact match failed: {p_exact}"
+
+    # 7. CPU fallback E8P12 GPTQ uses U_bb.T lower solve (finite + correlated Hessian)
+    torch.manual_seed(123)
+    W_g = torch.randn((4, 256), dtype=torch.float32) * 0.1
+    A_h = torch.randn((256, 256), dtype=torch.float32) * 0.1
+    H_g = (A_h @ A_h.T) + torch.eye(256, dtype=torch.float32) * 0.5
+    from octaquanta.export_odce8_qwen4_gguf import _gptq_u_from_h_inv
+    Hs_g, U_g = _gptq_u_from_h_inv(H_g)
+    Q_g, _ = _fb_gptq_e8p_pack(W_g, U_g, torch.full((4, 4), 2.5, dtype=torch.float32), 4, Hs_g, cd_sweeps=0, is_e8p12=True)
+    assert torch.isfinite(Q_g).all(), "E8P12 CPU GPTQ returned non-finite values"
+
+    # 8. _gptq_u_from_h_inv builds U from H^-1 (diag(4,1,...) -> U[0,0] ~= 0.5)
+    H_diag = torch.eye(16, dtype=torch.float32)
+    H_diag[0, 0] = 4.0
+    _, U_diag = _gptq_u_from_h_inv(H_diag, damp_rel=0.0)
+    assert abs(float(U_diag[0, 0].item()) - 0.5) < 1e-4, f"Expected U[0,0]~=0.5, got {U_diag[0,0].item()}"
+
+    # 9. CPU fallback QTIP Viterbi handles unequal group scales in original weight space
+    from octaquanta.qtip_hip import _fb_viterbi_sb256
+    W_q = torch.randn((2, 256), dtype=torch.float32) * 0.05
+    sc_uneq = torch.tensor([[100.0, 1.0, 1.0, 1.0], [100.0, 1.0, 1.0, 1.0]], dtype=torch.float32)
+    Q_v, pk_v = _fb_viterbi_sb256(W_q, torch.ones(256, dtype=torch.float32), sc_uneq, K=5, N_total=256, j0=0)
+    assert torch.isfinite(Q_v).all() and pk_v.shape == (2, 80)
+
+    print("  PASS: knapsack DP, MCKP DP, calib split filter, E8P12 shape, GGUF per-512 repack, CPU fallback math")
 
 
 def test_tier2_cpu_fallback_and_gguf() -> None:

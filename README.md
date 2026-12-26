@@ -76,7 +76,7 @@ Measured on the **exact same 60 × 512 WikiText-2 raw test split** (`n=15,360` s
 | **`qwen4_v4_e8p12`** (`2.0 bpw`) | **`11.86`** | **`11.37`** | `14.28%` | `7.7112 ± 0.1688` | `+0.5051` (`+7.01%`) | `+0.5484` | **`173.0 t/s`** (`16/16`, `pp512=3724`) | **`100.40`** / `106.63 t/s` |
 
 - **`S-004` tiered 32k `lm_head`** had zero PPL loss on `Mix` (`7.4689 ± 0.1619` vs full `Q8_0` head `7.4785 ± 0.1624`).
-- **Every Tier 2 model beats all Tier 1 `OQ*` models** on WikiText-2 PPL at smaller size and higher speed (e.g., `QTIP-3.0` `7.2318` vs old `OQ3_HQ` `7.5018`; `QTIP-2.5` `7.3402` vs old `OQ2_3_Compact` `8.0946`; even 2.0-bit `E8P12` `7.7112` beats old `OQ2_3_Compact` by `-0.38` PPL).
+- **Tier 2 vs Tier 1 highlights (from tables above):** `QTIP-3.0` (`7.2318`), `QTIP-2.5` (`7.3402`), and `Mix` (`7.4689`) all beat every Tier 1 `OQ*` model on WT2 PPL (`OQ3_HQ` `7.5018`) at smaller shard-1 size; 2.0-bit `E8P12` (`7.7112` PPL, `11.86 GB`) beats `OQ2_3_Compact` (`8.0946`) and `OQ3_Light` (`7.8506`) at the smallest size and highest speed (`173.0 t/s` Strata / `106.63 t/s` `llama.cpp`), while `QTIP-3.0` trades decode speed (`77.36 t/s` on 2× GPU vs `81.16 t/s` `OQ3_HQ` 1× GPU MTP) for near-FP8 PPL (`+0.0257`).
 
 ### Notes & Recommendations
 

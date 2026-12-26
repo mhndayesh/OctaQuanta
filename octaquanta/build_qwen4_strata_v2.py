@@ -357,6 +357,7 @@ def build(args: argparse.Namespace) -> None:
 
     args.work_dir.mkdir(parents=True, exist_ok=True)
     meta_path = args.work_dir / "build_meta.json"
+    req_budget_b = int(round(args.expert_budget_gib * (1024 ** 3))) if is_mix else 0
     expected_meta = {
         "codec": args.codec,
         "code_id": spec["code_id"],
@@ -365,7 +366,24 @@ def build(args: argparse.Namespace) -> None:
         "cd_sweeps": int(args.cd_sweeps),
         "calib_seqs": int(args.calib_seqs),
         "calib_len": int(args.calib_len),
+        "expert_budget_bytes": req_budget_b,
     }
+
+    def _validate_slab_file(il: int, sp: Path) -> None:
+        sz = sp.stat().st_size
+        if is_mix:
+            mp = args.work_dir / f"slabs_L{il:02d}_meta.json"
+            if not mp.exists():
+                raise RuntimeError(f"Mixed-mode slab {sp} is missing companion metadata {mp.name}.")
+            meta_l = json.loads(mp.read_text(encoding="utf-8"))
+            if not isinstance(meta_l, list) or len(meta_l) != E:
+                raise RuntimeError(f"Mixed-mode metadata {mp.name} has {len(meta_l) if isinstance(meta_l, list) else 'invalid'} entries (expected {E}).")
+            exp_sz = sum(int(m["body_bytes"]) for m in meta_l)
+            if exp_sz <= 0 or sz != exp_sz:
+                raise RuntimeError(f"Corrupt or mismatched mixed-mode slab {sp}: {sz} B != expected {exp_sz} B from {mp.name}")
+        elif sz != E * slab_bytes:
+            raise RuntimeError(f"Corrupt or mismatched slab {sp}: {sz} B != expected {E * slab_bytes} B")
+
     existing_slabs = sorted(args.work_dir.glob("slabs_L*.bin"))
     if meta_path.exists():
         saved_meta = json.loads(meta_path.read_text(encoding="utf-8"))
@@ -377,11 +395,12 @@ def build(args: argparse.Namespace) -> None:
                 )
     elif existing_slabs:
         for sp in existing_slabs:
-            if sp.stat().st_size != E * slab_bytes:
-                raise RuntimeError(
-                    f"Work directory {args.work_dir} has incompatible slab {sp.name} "
-                    f"({sp.stat().st_size} B != expected {E * slab_bytes} B) and no build_meta.json."
-                )
+            stem = sp.stem  # slabs_L00
+            try:
+                il_sp = int(stem.split("_L", 1)[1])
+            except (IndexError, ValueError):
+                raise RuntimeError(f"Unrecognized slab filename {sp.name} in {args.work_dir}")
+            _validate_slab_file(il_sp, sp)
     else:
         meta_tmp = meta_path.with_suffix(".json.tmp")
         meta_tmp.write_text(json.dumps(expected_meta, indent=2), encoding="utf-8")
@@ -400,10 +419,7 @@ def build(args: argparse.Namespace) -> None:
     for il in range(n_layers):
         sl_p = args.work_dir / f"slabs_L{il:02d}.bin"
         if sl_p.exists():
-            if sl_p.stat().st_size != E * slab_bytes:
-                raise RuntimeError(
-                    f"Corrupt or mismatched slab {sl_p}: {sl_p.stat().st_size} B != expected {E * slab_bytes} B"
-                )
+            _validate_slab_file(il, sl_p)
             start_layer = il + 1
         else:
             break
@@ -448,9 +464,23 @@ def build(args: argparse.Namespace) -> None:
         plan_path = args.work_dir / "knapsack_plan.json"
         if plan_path.exists():
             knapsack_data = json.loads(plan_path.read_text(encoding="utf-8"))
-            knapsack_plan = knapsack_data["plan"]
-            print(f"Loaded cached knapsack plan from {plan_path.name}: {knapsack_data['counts_global']} ({knapsack_data['used_gb']:.3f} GB)", flush=True)
-        else:
+            saved_budget_b = int(knapsack_data.get("budget_bytes", -1))
+            if saved_budget_b != req_budget_b:
+                if existing_slabs or start_layer > 0:
+                    raise RuntimeError(
+                        f"Cached {plan_path.name} budget_bytes={saved_budget_b} != requested {req_budget_b} "
+                        f"with existing slabs in {args.work_dir}. Use a separate --work-dir."
+                    )
+                print(
+                    f"WARN: Cached {plan_path.name} budget_bytes={saved_budget_b} != requested {req_budget_b}; "
+                    f"recomputing plan (no slabs exist yet).",
+                    flush=True,
+                )
+                knapsack_plan = None
+            else:
+                knapsack_plan = knapsack_data["plan"]
+                print(f"Loaded cached knapsack plan from {plan_path.name}: {knapsack_data['counts_global']} ({knapsack_data['used_gb']:.3f} GB)", flush=True)
+        if knapsack_plan is None:
             print("\n=== Pass 0: 40-Layer Hessian Sensitivity Scan (E8P12 + QTIP-3.0 MCKP) ===", flush=True)
             t_p0 = time.perf_counter()
             H_scan = H_cur.clone()
@@ -580,7 +610,9 @@ def build(args: argparse.Namespace) -> None:
                 "slab_costs": list(c4),
                 "plan": knapsack_plan,
             }
-            plan_path.write_text(json.dumps(knapsack_data), encoding="utf-8")
+            plan_tmp = plan_path.with_suffix(".json.tmp")
+            plan_tmp.write_text(json.dumps(knapsack_data), encoding="utf-8")
+            plan_tmp.replace(plan_path)
             print(
                 f"=== Pass 0 DONE in {knapsack_data['scan_min']:.1f}m | counts={sol['config_counts']} | "
                 f"experts={knapsack_data['used_gb']:.3f} GB ({knapsack_data['used_gib']:.3f} GiB) ===",

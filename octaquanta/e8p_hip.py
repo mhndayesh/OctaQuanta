@@ -1180,7 +1180,7 @@ def _fb_nearest_e8p12(
     orig = y.shape[:-1]
     yf = y.reshape(-1, 8)
     cb2 = cb_f * 2.0
-    cb2_n2 = cb_n2 * 4.0
+    cb2_n2 = cb_n2
     best_obj = torch.full((yf.size(0),), float("inf"), device=y.device, dtype=torch.float32)
     best_p = torch.empty_like(yf)
     best_idx = torch.zeros((yf.size(0),), device=y.device, dtype=torch.uint8)
@@ -1192,12 +1192,16 @@ def _fb_nearest_e8p12(
         ys = yf - shift
         neg = ys < 0.0
         ay = ys.abs()
-        # Fix parity bit 7 to match E8P12 codebook parity (flip smallest |ys| if needed)
+        # Include parity-mismatch flip penalty before argmin (exact match to native HIP kernel)
         dots = torch.mm(ay, cb2.t())
-        obj = cb2_n2.unsqueeze(0) - 2.0 * dots
-        idx = obj.argmin(dim=1)
         sg_raw = (neg.to(torch.int32) * bits8).sum(dim=1)
         pc = neg.to(torch.int32).sum(dim=1) & 1
+        mismatch = (pc.unsqueeze(1) ^ cb_par_i.unsqueeze(0)).bool()
+        if mismatch.any():
+            min_prod = (ay.unsqueeze(1) * cb2.unsqueeze(0)).amin(dim=2)
+            dots = torch.where(mismatch, dots - 2.0 * min_prod, dots)
+        obj = cb2_n2.unsqueeze(0) - 2.0 * dots
+        idx = obj.argmin(dim=1)
         need_flip = (pc ^ cb_par_i[idx]).bool()
         if need_flip.any():
             # Flip coordinate with minimal penalty: 2 * |ys[j]| * cb2[idx, j]
@@ -1297,7 +1301,7 @@ def _fb_gptq_e8p_pack(
         packed_out[:, b >> 3, :] = code
         if b1 < N:
             U_bb = U_c[b:b1, b:b1]
-            err = torch.linalg.solve_triangular(U_bb, (xb - qb).t(), upper=True).t()
+            err = torch.linalg.solve_triangular(U_bb.t(), (xb - qb).t(), upper=False).t()
             W_work[:, b1:].addmm_(err, U_c[b:b1, b1:], beta=1.0, alpha=-1.0)
     if H_rot is not None and cd_sweeps > 0:
         H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()

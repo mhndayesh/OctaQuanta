@@ -399,14 +399,16 @@ def _fb_viterbi_sb256(
     em1_p = em1.reshape(-1)[order].reshape(n_states, n_pred)
 
     for t in range(128):
-        x0 = W_c[:, 2 * t] * sc_g[:, 2 * t]
-        x1 = W_c[:, 2 * t + 1] * sc_g[:, 2 * t + 1]
+        x0 = W_c[:, 2 * t]
+        x1 = W_c[:, 2 * t + 1]
+        inv0 = inv_g[:, 2 * t].view(M, 1, 1)
+        inv1 = inv_g[:, 2 * t + 1].view(M, 1, 1)
         h0 = hd_c[2 * t]
         h1 = hd_c[2 * t + 1]
-        # Gather predecessor dp [M, 256, n_e]
+        # Gather predecessor dp [M, 256, n_e] in original weight space (matching native kernel)
         dp_prev = dp[:, pred_s]  # [M, 256, n_e]
-        d0 = x0.view(M, 1, 1) - em0_p.unsqueeze(0)
-        d1 = x1.view(M, 1, 1) - em1_p.unsqueeze(0)
+        d0 = x0.view(M, 1, 1) - em0_p.unsqueeze(0) * inv0
+        d1 = x1.view(M, 1, 1) - em1_p.unsqueeze(0) * inv1
         cost = dp_prev + h0 * d0 * d0 + h1 * d1 * d1
         best_cost, best_p = cost.min(dim=2)
         dp = best_cost
