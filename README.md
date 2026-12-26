@@ -7,6 +7,11 @@
 > [!WARNING]
 > **Experimental:** OctaQuanta (`ODCE8`) is under active development. GGUF tensor layouts, quantization presets, and benchmarks may evolve.
 
+> [!NOTE]
+> **AMD RDNA2 & RDNA3/3.5 Support (`T-021`) — No Real Hardware Benchmarks Yet:**
+> Codepath, build, and 9-arch `hiprtc` / fatbin support is included for **AMD RDNA2** (`gfx1030`–`gfx1036`, RX 6600–6950 XT) and **RDNA3 / RDNA3.5** (`gfx1100`–`gfx1103`, `gfx1151`, RX 7600–7900 XTX, Strix Halo) using the **exact same `v5` `.strata` and `.gguf` model files** (`sdot4` / LDS-tiled `dp4a` prefill on RDNA2, dual-arch `WMMA` on RDNA3/3.5, `float16` safe default on `gfx10*`).
+> **Limitation:** **No real RDNA2 or RDNA3 hardware benchmarks have been measured yet** — all published live speed and PPL numbers were measured on **AMD RDNA4 (`RX 9070 XT`, `gfx1201`)**. RDNA2/RDNA3 paths were verified via cross-compilation, ISA inspection, host-emulated WMMA fragment tests, and forced-kernel execution on RDNA4. Community RDNA2/RDNA3 benchmark reports are welcome.
+
 Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** low-bit vector & trellis quantization pipeline (**Tier 1:** 2-bit `E8/4E8` & 3-bit `E8/8E8` E8 Voronoi; **Tier 2:** Gaussian-matched `QuIP# E8P12`, `QTIP-2.5` & `QTIP-3.0` TCQ, and sensitivity-knapsack `Mix`) with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
 - **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)

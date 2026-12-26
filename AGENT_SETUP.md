@@ -21,7 +21,7 @@ Strict Rules:
   - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
   - For quantizing/exporting models: use https://github.com/mhndayesh/OctaQuanta (branch `main`).
 - Vendor routing:
-  - AMD ROCm (RX 7000/9000, Strix Halo, MI*): BOTH forks have native GPU kernels. Prefer `octaquanta-Strata` for peak speed (up to 173 t/s decode / 3,724 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / MI*): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** RDNA2/RDNA3/3.5 have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 160.6 t/s avg16 decode / 3,177 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
   - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
   - Intel Arc (SYCL / oneAPI): use `octaquanta-Strata` (native SYCL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on Intel Arc.
   - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.

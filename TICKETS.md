@@ -27,8 +27,6 @@ _none_
     - **Live RX 9070 XT — All 4 `.strata` models (`10,240/0` VRAM, all answered `"5"`):** `e8p12` default `1549.0 / 101.20` vs `rdna2_pf` `1123.2 / 102.27`; `mix` default `1414.9 / 97.46` vs `1076.8 / 98.18`; `qtip25` default `1437.7 / 95.32` vs `1032.6 / 94.93`; `qtip30` default `1391.6 / 91.91` vs `1009.2 / 92.42`.
 - **Docs to update:** `CHANGES.md`
 
-## Closed
-
 ### T-020 — Drop-in quality upgrades (v5): Jacobian Mix knapsack + sequential QEP + 131k multi-domain calib + alternating scale/CD + calibrated MTP across ALL 4 variants (Strata & llama.cpp)
 - **Status:** CLOSED
 - **Opened:** 2026-12-26
