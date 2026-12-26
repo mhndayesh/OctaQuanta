@@ -12,6 +12,23 @@ _none_
 
 ## Closed
 
+### T-018 — Live GPU `verification-loop` across all 3 stacks & fix `llama.cpp` `MUL_MAT_ID` MoE GPU placement regression
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/mmvq.cu`, `ggml/src/ggml-cuda/ggml-cuda.cu`, `scripts/octaquanta/octaquanta-launch.ps1`), `Strata-odce8`, `OctaQuanta`
+- **Problem:** During live GPU `verification-loop` after lifting the GPU pause, `third_party/llama.cpp` (`build-hip-win-t2`, `qwen4_v4_e8p12_mtp25`) ran at **`pp128 = 74.90 ± 0.28 t/s`, `tg64 = 3.12 ± 0.03 t/s`** (`llama-cli`: `Prompt: 3.1 t/s | Generation: 1.6 t/s`). `GGML_SCHED_DEBUG=2` showed all 120 `ODCE8_E8P12` MoE expert tensors (`40 × 210 MiB = 8,400 MiB`) placed in `CPU_Mapped` instead of `ROCm0` VRAM (`162` splits) because commit `9b114da` made `ggml-cuda.cu` return `false` for `GGML_OP_MUL_MAT_ID` on `ODCE8_*`, which `llama_model_loader` uses to check GPU placement.
+- **Resolution:**
+  1. Added early `ODCE8_*` guards to `get_mmvq_mmid_max_batch` (returning `0`) and `ggml_cuda_should_use_mmvq` (returning `false`) in `ggml/src/ggml-cuda/mmvq.cu` so non-fused `MUL_MAT_ID` safely uses `ggml_cuda_mul_mat_id`'s per-expert `ggml_cuda_mul_mat` fallback instead of entering `mmvq`, and returned `ggml_is_contiguously_allocated(a)` for `ODCE8_*` in `ggml/src/ggml-cuda/ggml-cuda.cu` (`4c8980a`). Also committed `octaquanta-launch.ps1` effective env banner fix (`4a5ad11`).
+  2. Rebuilt `build-hip-win-t2` (`-j 18`, `LLAMA_HIP_T2_OK`).
+  3. **Live GPU verification (all on `HIP_VISIBLE_DEVICES=0`, `TORCH_BLAS_PREFER_HIPBLASLT=1`, zero manual `STRATA_*`/`ODCE8_*` env overrides):**
+     - `OctaQuanta` (`python -m tests.test_verify`): **`ALL OCTAQUANTA VERIFICATION CHECKS PASSED.`** (`[1/4]`–`[6/6]`).
+     - `Strata-odce8`: `q4_odce8_gpu_test.exe` (Tests A–K `0.000000e+00`, Test L `min_cos=0.996051`, `max_rel_err=0.094398`, `finite=1`, `bounds_ok=1`) **`ALL PASS`**; `q4_specmoeoff_cpu_test.exe` **`ALL PASS`**; live 1-prompt `qwen4_v4_e8p12.strata` (`STRATA_SMOKE_EXIT=0`, `10240 in VRAM (0 host spill)`, `plain=100.94 tok/s`, `spec K=2=133.15 tok/s`, answered `"5"`).
+     - `third_party/llama.cpp` (`qwen4_v4_e8p12_mtp25`): `llama-bench.exe -ngl 99 -fa 1 -p 128 -n 64 -r 2` **`pp128 = 1547.86 ± 50.91 t/s`** (was `74.90 t/s`, **`20.7×`**), **`tg64 = 101.91 ± 0.57 t/s`** (was `3.12 t/s`, **`32.7×`**); `llama-cli.exe` (`LLAMA_CLI_EXIT=0`, answered `"5"`, **`Prompt: 199.0 t/s | Generation: 97.4 t/s`**).
+  4. **CodeRabbit & security:** `coderabbit review --agent --uncommitted` on `third_party/llama.cpp` returned **`findings: 0`** across `ggml-cuda.cu`, `mmvq.cu`, and `octaquanta-launch.ps1`; secret regex scan returned `SECRET_HITS=0` across all 3 repos.
+- **Commits:** `third_party/llama.cpp` `4c8980a`, `4a5ad11` (local only, not pushed/merged).
+- **Docs to update:** none (README, `OCTAQUANTA.md`, `ODCE8_STANDARD.md`, and `AGENT_SETUP.md` already updated in prior commits).
+
 ### T-017 — Fix multi-GPU `-sm layer` `odce8_rht_signs` bug & complete WikiText-2 PPL audit (`FP8` vs `UD-Q4_K_M` vs all 4 Tier 2 variants)
 - **Status:** CLOSED
 - **Opened:** 2026-12-26
