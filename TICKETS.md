@@ -12,6 +12,17 @@ _none_
 
 ## Closed
 
+### T-022 — Dual-GPU Expert-Parallel MoE (`--ep-gpu2`) + `qwen4_v5_ultra` 4-bit `S4_K` (~20 GB) + All-Vendors/All-Generations Support
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `OctaQuanta` (`octaquanta/s4k_hip.py`, `qtip_gpu_worker.py`, `build_qwen4_strata_v2.py`, `export_odce8_qwen4_gguf.py`, `tests/test_verify.py`, `audits/t022_dual_gpu_ep_and_ultra.json`), `Strata-odce8` (`engine/src/q4lite/{q4_model,q4_tier,q4_moe,q4_engine,q4_main}*`, `engine/tests/q4lite/q4_odce8_gpu_test.cpp`), `octaquanta-llama.cpp` (`GGML_TYPE_ODCE8_S4K = 50` across CPU/CUDA/HIP/GGML/models, `scripts/octaquanta/*`)
+- **Resolution:** Completed Option 3 (`--ep-gpu2` Expert-Parallel MoE with Linux ROCm/CUDA & Windows NVIDIA CUDA P2P + Windows ROCm WDDM-safe async pinned handoff) and Option 4 (`qwen4_v5_ultra`: 4-bit RHT+GPTQ `S4_K`, `code 4` / `GGML_TYPE_ODCE8_S4K = 50`, `19.916 GB` `.strata`, `20.26 GB` s1 + `11.52 GB` s2 GGUF), with full multi-vendor & multi-generation support:
+  - **`OctaQuanta`:** `tests.test_verify` **`8/8 PASS`**, **`65/65 hiprtc cross-compiles`** across AMD CDNA (`gfx906, gfx90a, gfx942`), RDNA1 (`gfx1010`), RDNA2 (`gfx1030..1032`), RDNA3/3.5 (`gfx1100..1151`), and RDNA4 (`gfx1200..1201`). `s4k_gptq_panel64_f32` GPU vs CPU parity (`20.0 ms`, `rt_err=0.00e+00`, `mean_diff=9.31e-07`, `cos_gpu=0.99240` vs `cos_cpu=0.99242`). `qwen4_v5_ultra.strata` 40L mean **`w_rel=4.945%`** (`mean_rel=5.710%`).
+  - **`Strata-odce8`:** `q4_odce8_gpu_test.exe` **Tests A–N ALL PASS** (`Test N ep_split_merge max_abs_diff=8.94e-08`, `Test K cpu_vs_gpu=0.00e+00`, `Test M rdna2_q8_tiled cos=1.000000`); CPU tests ALL PASS. Live 2× RX 9070 XT: `qwen4_v5_ultra.strata` **`--gpu2 1`**: `pp512=2717.5 t/s`, **`tg64=102.70 t/s` (MTP `--spec 2`) / `69.11 t/s` (plain)**, `10,240/10,240` VRAM (`0` host spill). `1x == gpu2` **`32/32`** exact greedy match on `e8p12` & `qtip30`. On Windows ROCm WDDM, host-staged `--ep-gpu2 1` (`40` PCIe syncs/token) measures `20.88–23.92 t/s` vs `68.01–114.97 t/s` for `--gpu2 1` layer-pipeline (`1` sync/token); Linux ROCm/CUDA and Windows NVIDIA CUDA use direct zero-host-sync P2P.
+  - **`octaquanta-llama.cpp`:** 9-arch build `EXIT=0` (`347/347`), `.hip_fatbin` **`scratch_ops=0`** on `gfx1031`, `gfx1100`, `gfx1151`, `gfx1201`. Smoke tests on `qwen4_v5_ultra` GGUF: 2× GPU `-sm layer` **exact `"5"` (`70.6 t/s`)**, CPU `-ngl 0 --no-repack` **PASS (`3.2 t/s`)**. `llama-bench` (`-sm layer -fa 1`): **`pp128=1011.58 ± 89.99 t/s | pp512=1781.74 ± 11.08 t/s | tg128=81.74 ± 0.56 t/s`**. **Exact 60-chunk WikiText-2 PPL: `7.1832 ± 0.15620`** — **beats Official `Qwen4-35B-A3B-FP8` (`7.2061`) by `-0.0229 PPL`!** Extended `octaquanta-{build,launch}.{ps1,sh}` with CDNA/RDNA1 arches, `qwen4_v5_ultra`, and Intel Arc detection.
+- **Docs to update:** `CHANGES.md`
+
 ### T-021 — Full AMD RDNA2 (`gfx103x`) & RDNA3/3.5 (`gfx110x`/`gfx115x`) support & optimization (same model files, zero RDNA4/multi-vendor regression)
 - **Status:** CLOSED
 - **Opened:** 2026-12-26

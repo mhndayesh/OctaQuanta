@@ -69,6 +69,7 @@ from .qtip_hip import (
     quantize_qtip_strata_subscales_f32,
 )
 from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap, get_ram_usage_gb
+from .s4k_hip import decode_s4k_f32_hip, quantize_s4k_strata_subscales_f32
 
 def _default_hf_snapshot(repo_folder: str) -> Path:
     env_p = os.environ.get("OCTAQUANTA_FP8_SRC_DIR")
@@ -87,6 +88,7 @@ CODEC_SPECS = {
     "e8p12": {"code_id": 11, "bits": 2.0, "pb": 64, "sb_bytes": 70, "tier": "odce8-v4-e8p12", "name": "Qwen4-35B-A3B-ODCE8-v4-E8P12"},
     "qtip25": {"code_id": 12, "bits": 2.5, "pb": 80, "sb_bytes": 86, "tier": "odce8-v4-qtip25", "name": "Qwen4-35B-A3B-ODCE8-v4-QTIP25"},
     "qtip30": {"code_id": 13, "bits": 3.0, "pb": 96, "sb_bytes": 102, "tier": "odce8-v4-qtip30", "name": "Qwen4-35B-A3B-ODCE8-v4-QTIP30"},
+    "s4k": {"code_id": 4, "bits": 4.0, "pb": 128, "sb_bytes": 134, "tier": "odce8-v5-ultra", "name": "Qwen4-35B-A3B-ODCE8-v5-Ultra"},
     "mix_e8p12_qtip30": {"code_id": -1, "bits": 2.5, "pb": -1, "sb_bytes": -1, "tier": "odce8-v4-mix-e8p12-qtip30", "name": "Qwen4-35B-A3B-ODCE8-v4-Mix-E8P12-QTIP30"},
 }
 
@@ -130,6 +132,8 @@ def _pack_strata_sb_bytes(pk_u8: torch.Tensor, inv_eff: torch.Tensor, codec: str
     assert pb == spec["pb"], f"Expected pb={spec['pb']} for {codec}, got {pb}"
     if codec == "e8p12":
         _, D_f16, u8 = quantize_e8p_strata_subscales_f32(inv_eff)
+    elif codec == "s4k":
+        _, D_f16, u8 = quantize_s4k_strata_subscales_f32(inv_eff)
     else:
         _, _, sc_i8 = build_qtip_gauss_lut_i8()
         _, D_f16, u8 = quantize_qtip_strata_subscales_f32(inv_eff, sc_i8)
@@ -170,6 +174,8 @@ def _verify_sb_roundtrip(
     if codec == "e8p12":
         pk_dec = pk.contiguous().reshape(M, n_sb * 32, 2)
         dec = decode_e8p12_2bit_f32_hip(pk_dec, eff_i8, M, N)
+    elif codec == "s4k":
+        dec = decode_s4k_f32_hip(pk, eff_i8, M, N)
     else:
         _, _, sc_i8 = build_qtip_gauss_lut_i8()
         dec = decode_qtip_f32_hip(pk, eff_i8 * float(sc_i8), M, N, bits=spec["bits"])
@@ -980,7 +986,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--trunk-strata", type=Path, default=DEFAULT_TRUNK_STRATA)
-    ap.add_argument("--codec", choices=["qtip25", "qtip30", "e8p12", "mix_e8p12_qtip30"], default="qtip25")
+    ap.add_argument("--codec", choices=["qtip25", "qtip30", "e8p12", "mix_e8p12_qtip30", "s4k"], default="qtip25")
     ap.add_argument("--expert-budget-gib", type=float, default=10.00, help="Expert slab budget in GiB for mix_e8p12_qtip30")
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
     ap.add_argument("--work-dir", type=Path, default=DEFAULT_WORK)

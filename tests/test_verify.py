@@ -572,19 +572,45 @@ def test_tier2_cpu_fallback_and_gguf() -> None:
     assert (t30, b30.size) == (GGML_TYPE_ODCE8_QTIP30, M * 102)
     r12, rt12 = repack_strata_tier2_to_gguf(b12.tobytes(), 11)
     assert rt12 == GGML_TYPE_ODCE8_E8P12 and np.array_equal(r12, b12)
+
+    # S4_K (code 4 -> GGML_TYPE_ODCE8_S4K = 50) exact roundtrip + cosine check
+    from octaquanta.s4k_hip import _gptq_pass_s4k, decode_s4k_f32_hip, opt_scale_s4k_hip, pack_s4k_opt_hip
+    from octaquanta.export_odce8_qwen4_gguf import GGML_TYPE_ODCE8_S4K
+    from octaquanta.qtip_gpu_worker import pack_strata_sb_bytes
+    Q4k, pk4k, eff4k = pack_s4k_opt_hip(W, U, H, group_size=64, alt_rounds=2)
+    W4k = decode_s4k_f32_hip(pk4k, eff4k, M, N)
+    assert float((Q4k - W4k).abs().max().item()) <= 1e-6
+    cos4k = float(torch.nn.functional.cosine_similarity(W.reshape(1, -1), Q4k.reshape(1, -1)).item())
+    assert cos4k > 0.994, f"Expected S4_K cos > 0.994, got {cos4k:.5f}"
+    if torch.cuda.is_available():
+        W_c = W.cuda()
+        H_c = (torch.randn((N, N), device="cuda") * 0.05)
+        H_c = H_c @ H_c.T + torch.eye(N, device="cuda") * 0.5
+        from octaquanta.export_odce8_qwen4_gguf import _gptq_u_from_h_inv
+        Hs_c, U_c = _gptq_u_from_h_inv(H_c)
+        eff_c = opt_scale_s4k_hip(W_c, Hs_c.diagonal())
+        Qg_c, Qig_c = _gptq_pass_s4k(W_c, U_c, eff_c)
+        Qc_c, Qic_c = _gptq_pass_s4k(W_c.cpu(), U_c.cpu(), eff_c.cpu())
+        s4k_diff = float((Qg_c.cpu() - Qc_c).abs().max().item())
+        assert s4k_diff < 1e-5, f"S4_K GPU vs CPU GPTQ mismatch: max_abs_diff={s4k_diff:.3e}"
+    sb4k = pack_strata_sb_bytes(pk4k, eff4k, "s4k")
+    r4k, rt4k = repack_strata_tier2_to_gguf(sb4k, 4)
+    assert rt4k == GGML_TYPE_ODCE8_S4K and r4k.size == M * 134
+
     with tempfile.TemporaryDirectory() as td:
         gp = Path(td) / "tier2_test.gguf"
         with StreamingGGUFWriter(gp, []) as w:
             w.add_tensor("t_e8p12", (N, M), t12, b12)
             w.add_tensor("t_qtip25", (N, M), t25, b25)
             w.add_tensor("t_qtip30", (N, M), t30, b30)
+            w.add_tensor("t_s4k", (N, M), rt4k, r4k)
             w.finalize()
-        assert gp.exists() and gp.stat().st_size > b12.size + b25.size + b30.size
-    print("  PASS: CPU fallback (E8P12, QTIP-2.5, QTIP-3.0) + GGUF Tier 2 (47/48/49)")
+        assert gp.exists() and gp.stat().st_size > b12.size + b25.size + b30.size + r4k.size
+    print(f"  PASS: CPU fallback (E8P12, QTIP-2.5, QTIP-3.0, S4_K cos={cos4k:.5f}) + GGUF Tier 2 (47/48/49/50)")
 
 
 def test_rdna234_hiprtc_cross_compile() -> None:
-    print("[7/7] Offline hiprtc cross-compile (RDNA2/3/4: gfx1030..gfx1201) ...")
+    print("[7/7] Offline hiprtc cross-compile (RDNA1/2/3/3.5/4 + CDNA: gfx906..gfx1201) ...")
     from octaquanta.odc_hw_backend import find_hip_libraries
     libs = find_hip_libraries()
     if libs is None:
@@ -595,6 +621,7 @@ def test_rdna234_hiprtc_cross_compile() -> None:
     from octaquanta.e8_2bit_hip import _E8_2BIT_SRC
     from octaquanta.e8p_hip import _E8P_SRC
     from octaquanta.qtip_hip import _QTIP_SRC
+    from octaquanta.s4k_hip import _S4K_SRC
 
     hiprtc_path, _ = libs
     rtc = ctypes.CDLL(str(hiprtc_path))
@@ -612,12 +639,19 @@ def test_rdna234_hiprtc_cross_compile() -> None:
     rtc.hiprtcDestroyProgram.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
     rtc.hiprtcDestroyProgram.restype = ctypes.c_int
 
-    archs = ("gfx1030", "gfx1031", "gfx1032", "gfx1100", "gfx1101", "gfx1102", "gfx1151", "gfx1200", "gfx1201")
+    archs = (
+        "gfx906", "gfx90a", "gfx942",
+        "gfx1010",
+        "gfx1030", "gfx1031", "gfx1032",
+        "gfx1100", "gfx1101", "gfx1102", "gfx1151",
+        "gfx1200", "gfx1201",
+    )
     mods = (
         ("e8_fused", _E8_KERNEL_SRC),
         ("e8_2bit", _E8_2BIT_SRC),
         ("e8p", _E8P_SRC),
         ("qtip", _QTIP_SRC),
+        ("s4k", _S4K_SRC),
     )
     ok_count = 0
     for arch in archs:

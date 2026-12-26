@@ -46,14 +46,17 @@ GGML_TYPE_ODCE8_3B_128 = 46
 GGML_TYPE_ODCE8_E8P12 = 47   # QuIP# E8P12 2.0-bit Gaussian lattice (QK=256, 70 B/sb)
 GGML_TYPE_ODCE8_QTIP25 = 48  # QTIP 2.5-bit Trellis-Coded Quantization (QK=256, 86 B/sb)
 GGML_TYPE_ODCE8_QTIP30 = 49  # QTIP 3.0-bit Trellis-Coded Quantization (QK=256, 102 B/sb)
+GGML_TYPE_ODCE8_S4K = 50     # Strata S4_K 4.0-bit rotated+GPTQ (QK=256, 134 B/sb)
 
 GGML_TYPE_FROM_STRATA_CODE: Dict[int, int] = {
+    4: GGML_TYPE_ODCE8_S4K,
     11: GGML_TYPE_ODCE8_E8P12,
     12: GGML_TYPE_ODCE8_QTIP25,
     13: GGML_TYPE_ODCE8_QTIP30,
 }
 
 STRATA_SB_BYTES: Dict[int, int] = {
+    4: 134,
     11: 70,
     12: 86,
     13: 102,
@@ -61,9 +64,9 @@ STRATA_SB_BYTES: Dict[int, int] = {
 
 
 def repack_strata_tier2_to_gguf(strata_bytes: bytes | np.ndarray, codec_code: int) -> Tuple[np.ndarray, int]:
-    """Validate and pass through exact Tier 2 .strata superblocks (codes 11/12/13) as GGML types 47/48/49."""
+    """Validate and pass through exact Tier 2 .strata superblocks (codes 4/11/12/13) as GGML types 50/47/48/49."""
     if codec_code not in GGML_TYPE_FROM_STRATA_CODE:
-        raise ValueError(f"Unsupported Tier 2 strata codec_code={codec_code} (expected 11, 12, or 13)")
+        raise ValueError(f"Unsupported Tier 2 strata codec_code={codec_code} (expected 4, 11, 12, or 13)")
     raw = np.frombuffer(strata_bytes, dtype=np.uint8) if not isinstance(strata_bytes, np.ndarray) else strata_bytes.reshape(-1)
     sb_sz = STRATA_SB_BYTES[codec_code]
     if raw.size % sb_sz != 0:

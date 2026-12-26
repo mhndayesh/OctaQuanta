@@ -27,11 +27,13 @@ from .e8p_hip import pack_e8p12_2bit_opt_hip, quantize_e8p_strata_subscales_f32
 from .odc_e8_runtime import DEFAULT_RHT_SEEDS, make_rht_matrix
 from .qtip_hip import build_qtip_gauss_lut_i8, pack_qtip_opt_hip, quantize_qtip_strata_subscales_f32
 from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap
+from .s4k_hip import pack_s4k_opt_hip, quantize_s4k_strata_subscales_f32
 
 CODEC_SPECS = {
     "e8p12": {"code_id": 11, "bits": 2.0, "pb": 64, "sb_bytes": 70},
     "qtip25": {"code_id": 12, "bits": 2.5, "pb": 80, "sb_bytes": 86},
     "qtip30": {"code_id": 13, "bits": 3.0, "pb": 96, "sb_bytes": 102},
+    "s4k": {"code_id": 4, "bits": 4.0, "pb": 128, "sb_bytes": 134},
 }
 
 
@@ -43,6 +45,8 @@ def pack_strata_sb_bytes(pk_u8: torch.Tensor, inv_eff: torch.Tensor, codec: str)
     assert pb == spec["pb"]
     if codec == "e8p12":
         _, D_f16, u8 = quantize_e8p_strata_subscales_f32(inv_eff)
+    elif codec == "s4k":
+        _, D_f16, u8 = quantize_s4k_strata_subscales_f32(inv_eff)
     else:
         _, _, sc_i8 = build_qtip_gauss_lut_i8()
         _, D_f16, u8 = quantize_qtip_strata_subscales_f32(inv_eff, sc_i8)
@@ -137,6 +141,10 @@ def pack_single_expert(
         Q_gu_rot, pk_gu, inv_gu = pack_e8p12_2bit_opt_hip(
             w_gu_rot, U_gu, H_gu_rot, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds
         )
+    elif gu_c == "s4k":
+        Q_gu_rot, pk_gu, inv_gu = pack_s4k_opt_hip(
+            w_gu_rot, U_gu, H_gu_rot, group_size=64, alt_rounds=alt_rounds
+        )
     else:
         Q_gu_rot, pk_gu, inv_gu = pack_qtip_opt_hip(
             w_gu_rot, U_gu, H_gu_rot, bits=gu_spec["bits"], group_size=64, cd_sweeps=cd_sweeps,
@@ -178,6 +186,10 @@ def pack_single_expert(
     if dn_c == "e8p12":
         Q_dn_rot, pk_dn, inv_dn = pack_e8p12_2bit_opt_hip(
             w_dn_rot, U_dn, H_dn_rot, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds
+        )
+    elif dn_c == "s4k":
+        Q_dn_rot, pk_dn, inv_dn = pack_s4k_opt_hip(
+            w_dn_rot, U_dn, H_dn_rot, group_size=64, alt_rounds=alt_rounds
         )
     else:
         Q_dn_rot, pk_dn, inv_dn = pack_qtip_opt_hip(
