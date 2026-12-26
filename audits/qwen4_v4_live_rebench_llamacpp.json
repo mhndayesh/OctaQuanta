@@ -1,0 +1,205 @@
+{
+  "generated": "2026-12-26 07:45:53",
+  "hardware": "Dual AMD Radeon RX 9070 XT 16 GB (gfx1201, Windows ROCm, auto-enabled defaults)",
+  "binary": "C:\\projects\\odc allginment\\third_party\\llama.cpp\\build-hip-win-t2\\bin",
+  "results": {
+    "ud_q4_k_m_ref": {
+      "path": "C:\\Users\\mhnda\\.lmstudio\\models\\unsloth\\Qwen4-35B-A3B-GGUF\\Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+      "s1_gb": 23.664,
+      "s1_gib": 22.04,
+      "devices": "0,1",
+      "bench": {
+        "elapsed_s": 29.9,
+        "size_bytes": 35173580288,
+        "pp128": 1287.79,
+        "pp128_std": 44.07,
+        "pp512": 2484.61,
+        "pp512_std": 62.62,
+        "tg128": 75.11,
+        "tg128_std": 0.17
+      },
+      "mtp2": {
+        "mtp2_tps": 72.8,
+        "mtp2_accept_pct": 59.32,
+        "elapsed_s": 14.6,
+        "raw_tail": "0.12.237.921 I n_drafted = 123\n0.12.237.921 I n_accept  = 68\n0.12.237.922 I accept    = 55.285%\n0.12.237.922 I draft:\n0.12.237.962 I common_perf_print: prompt eval time =    1262.29 ms /   215 tokens (    5.87 ms per token,   170.33 tokens per second)\n0.12.237.964 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "e8p12_q5k": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_e8p12\\qwen4_v4_e8p12-00001-of-00002.gguf",
+      "s1_gb": 12.494,
+      "s1_gib": 11.64,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 16.4,
+        "size_bytes": 24003231232,
+        "pp128": 1241.37,
+        "pp128_std": 31.92,
+        "pp512": 1907.69,
+        "pp512_std": 1.0,
+        "tg128": 100.51,
+        "tg128_std": 0.97
+      },
+      "mtp2": {
+        "mtp2_tps": 101.77,
+        "mtp2_accept_pct": 65.49,
+        "elapsed_s": 9.2,
+        "raw_tail": "0.07.821.448 I n_drafted = 129\n0.07.821.448 I n_accept  = 66\n0.07.821.449 I accept    = 51.163%\n0.07.821.449 I draft:\n0.07.821.476 I common_perf_print: prompt eval time =    1017.27 ms /   224 tokens (    4.54 ms per token,   220.20 tokens per second)\n0.07.821.477 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "e8p12_mtp25": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_e8p12_mtp25\\qwen4_v4_e8p12_mtp25-00001-of-00002.gguf",
+      "s1_gb": 12.211,
+      "s1_gib": 11.37,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 15.8,
+        "size_bytes": 23720115712,
+        "pp128": 1240.41,
+        "pp128_std": 21.9,
+        "pp512": 1960.0,
+        "pp512_std": 38.74,
+        "tg128": 100.95,
+        "tg128_std": 1.23
+      },
+      "mtp2": {
+        "mtp2_tps": 97.42,
+        "mtp2_accept_pct": 56.56,
+        "elapsed_s": 9.0,
+        "raw_tail": "0.07.684.671 I n_drafted = 132\n0.07.684.671 I n_accept  = 64\n0.07.684.672 I accept    = 48.485%\n0.07.684.672 I draft:\n0.07.684.700 I common_perf_print: prompt eval time =    1027.55 ms /   228 tokens (    4.51 ms per token,   221.89 tokens per second)\n0.07.684.701 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "mix_q5k": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_mix_e8p12_qtip30\\qwen4_v4_mix_e8p12_qtip30-00001-of-00002.gguf",
+      "s1_gb": 14.34,
+      "s1_gib": 13.36,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 17.4,
+        "size_bytes": 25849249280,
+        "pp128": 1234.62,
+        "pp128_std": 8.08,
+        "pp512": 1864.11,
+        "pp512_std": 36.9,
+        "tg128": 97.1,
+        "tg128_std": 0.78
+      },
+      "mtp2": {
+        "mtp2_tps": 109.34,
+        "mtp2_accept_pct": 71.96,
+        "elapsed_s": 9.9,
+        "raw_tail": "0.08.345.650 I n_drafted = 104\n0.08.345.650 I n_accept  = 79\n0.08.345.651 I accept    = 75.962%\n0.08.345.651 I draft:\n0.08.345.680 I common_perf_print: prompt eval time =     833.54 ms /   186 tokens (    4.48 ms per token,   223.15 tokens per second)\n0.08.345.681 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "mix_mtp25": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_mix_e8p12_qtip30_mtp25\\qwen4_v4_mix_e8p12_qtip30_mtp25-00001-of-00002.gguf",
+      "s1_gb": 14.057,
+      "s1_gib": 13.09,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 17.5,
+        "size_bytes": 25566133760,
+        "pp128": 1209.47,
+        "pp128_std": 4.62,
+        "pp512": 1848.89,
+        "pp512_std": 30.41,
+        "tg128": 96.47,
+        "tg128_std": 0.91
+      },
+      "mtp2": {
+        "mtp2_tps": 98.31,
+        "mtp2_accept_pct": 56.56,
+        "elapsed_s": 9.9,
+        "raw_tail": "0.08.420.525 I n_drafted = 117\n0.08.420.525 I n_accept  = 72\n0.08.420.525 I accept    = 61.538%\n0.08.420.525 I draft:\n0.08.420.552 I common_perf_print: prompt eval time =     960.97 ms /   206 tokens (    4.66 ms per token,   214.37 tokens per second)\n0.08.420.553 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "qtip25_q5k": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_qtip25\\qwen4_v4_qtip25-00001-of-00002.gguf",
+      "s1_gb": 14.507,
+      "s1_gib": 13.51,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 17.4,
+        "size_bytes": 26016497152,
+        "pp128": 1162.92,
+        "pp128_std": 0.73,
+        "pp512": 1833.75,
+        "pp512_std": 49.29,
+        "tg128": 93.87,
+        "tg128_std": 1.2
+      },
+      "mtp2": {
+        "mtp2_tps": 97.95,
+        "mtp2_accept_pct": 71.96,
+        "elapsed_s": 10.3,
+        "raw_tail": "0.08.649.530 I n_drafted = 106\n0.08.649.531 I n_accept  = 77\n0.08.649.531 I accept    = 72.642%\n0.08.649.531 I draft:\n0.08.649.558 I common_perf_print: prompt eval time =     927.32 ms /   189 tokens (    4.91 ms per token,   203.81 tokens per second)\n0.08.649.559 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "qtip25_mtp25": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_qtip25_mtp25\\qwen4_v4_qtip25_mtp25-00001-of-00002.gguf",
+      "s1_gb": 14.224,
+      "s1_gib": 13.25,
+      "devices": "0",
+      "bench": {
+        "elapsed_s": 16.3,
+        "size_bytes": 25733381632,
+        "pp128": 1194.54,
+        "pp128_std": 1.95,
+        "pp512": 1792.42,
+        "pp512_std": 1.72,
+        "tg128": 93.19,
+        "tg128_std": 0.47
+      },
+      "mtp2": {
+        "mtp2_tps": 98.84,
+        "mtp2_accept_pct": 65.49,
+        "elapsed_s": 10.2,
+        "raw_tail": "0.08.613.796 I n_drafted = 114\n0.08.613.796 I n_accept  = 73\n0.08.613.796 I accept    = 64.035%\n0.08.613.797 I draft:\n0.08.613.854 I common_perf_print: prompt eval time =     997.84 ms /   201 tokens (    4.96 ms per token,   201.43 tokens per second)\n0.08.613.855 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "qtip30_q5k_2xgpu": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_qtip30\\qwen4_v4_qtip30-00001-of-00002.gguf",
+      "s1_gb": 16.521,
+      "s1_gib": 15.39,
+      "devices": "0,1",
+      "bench": {
+        "elapsed_s": 20.8,
+        "size_bytes": 28029763072,
+        "pp128": 1010.82,
+        "pp128_std": 16.24,
+        "pp512": 1740.39,
+        "pp512_std": 2.39,
+        "tg128": 75.8,
+        "tg128_std": 0.2
+      },
+      "mtp2": {
+        "mtp2_tps": 56.74,
+        "mtp2_accept_pct": 51.16,
+        "elapsed_s": 11.6,
+        "raw_tail": "0.09.887.719 I n_drafted = 106\n0.09.887.719 I n_accept  = 76\n0.09.887.719 I accept    = 71.698%\n0.09.887.719 I draft:\n0.09.887.760 I common_perf_print: prompt eval time =    1317.86 ms /   189 tokens (    6.97 ms per token,   143.41 tokens per second)\n0.09.887.761 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    },
+    "qtip30_mtp25_2xgpu": {
+      "path": "C:\\projects\\ODC - OCTAQUANTA\\checkpoints\\gguf_t2\\qwen4_v4_qtip30_mtp25\\qwen4_v4_qtip30_mtp25-00001-of-00002.gguf",
+      "s1_gb": 16.237,
+      "s1_gib": 15.12,
+      "devices": "0,1",
+      "bench": {
+        "elapsed_s": 21.2,
+        "size_bytes": 27746647552,
+        "pp128": 999.73,
+        "pp128_std": 49.09,
+        "pp512": 1732.51,
+        "pp512_std": 5.46,
+        "tg128": 75.79,
+        "tg128_std": 0.35
+      },
+      "mtp2": {
+        "mtp2_tps": 64.36,
+        "mtp2_accept_pct": 60.17,
+        "elapsed_s": 12.4,
+        "raw_tail": "0.10.518.992 I n_drafted = 118\n0.10.518.992 I n_accept  = 70\n0.10.518.993 I accept    = 59.322%\n0.10.518.993 I draft:\n0.10.519.069 I common_perf_print: prompt eval time =    1515.13 ms /   207 tokens (    7.32 ms per token,   136.62 tokens per second)\n0.10.519.070 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)"
+      }
+    }
+  }
+}

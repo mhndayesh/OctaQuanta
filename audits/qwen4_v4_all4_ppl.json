@@ -1,0 +1,86 @@
+{
+  "generated": "2026-12-26",
+  "dataset": "Salesforce/wikitext wikitext-2-raw-v1 test",
+  "protocol": "60 non-overlapping chunks x 512 tokens, second-half scoring (positions 256..511, n=15360 tokens)",
+  "models": [
+    {
+      "name": "Qwen4-35B-A3B-FP8 (official)",
+      "runner": "PyTorch ROCm streaming (bf16 activations, fp32 CE)",
+      "size_gib": 56.03,
+      "size_note": "Full checkpoint incl. Engram + vision",
+      "w_rel_40l_pct": 0.0,
+      "ppl": 7.2061,
+      "se": 0.1576,
+      "full_window_ppl": 8.9063,
+      "dppl_vs_fp8": 0.0,
+      "dppl_vs_q4": 0.0433,
+      "elapsed_s": 376.7
+    },
+    {
+      "name": "Unsloth UD-Q4_K_M",
+      "runner": "llama-perplexity (HIP=0,1 -sm layer)",
+      "size_gib_s1": 22.04,
+      "w_rel_40l_pct": null,
+      "ppl": 7.1628,
+      "se": 0.15582,
+      "dppl_vs_fp8": -0.0433,
+      "dppl_vs_q4": 0.0,
+      "elapsed_s": 35.7
+    },
+    {
+      "name": "qwen4_v4_qtip30_mtp25 (3.0 bpw)",
+      "runner": "llama-perplexity (HIP=0,1 -sm layer, after T-017 fix)",
+      "size_gib_s1": 15.12,
+      "w_rel_40l_pct": 7.107,
+      "ppl": 7.2318,
+      "se": 0.15705,
+      "dppl_vs_fp8": 0.0257,
+      "dppl_vs_q4": 0.0690,
+      "note": "T-017 pre-fix 2xGPU was 285015.85 due to GPU-0-only odce8_rht_signs"
+    },
+    {
+      "name": "qwen4_v4_qtip25_mtp25 (2.5 bpw)",
+      "runner": "llama-perplexity (HIP=0, 1x GPU)",
+      "size_gib_s1": 13.25,
+      "w_rel_40l_pct": 10.031,
+      "ppl": 7.3402,
+      "se": 0.16021,
+      "dppl_vs_fp8": 0.1341,
+      "dppl_vs_q4": 0.1774,
+      "elapsed_s": 31.1
+    },
+    {
+      "name": "qwen4_v4_mix_e8p12_qtip30_mtp25 (S-004 tiered 32k head)",
+      "runner": "llama-perplexity (HIP=0, ODCE8_TIERED_HEAD=32768)",
+      "size_gib_s1": 13.09,
+      "w_rel_40l_pct": 7.745,
+      "ppl": 7.4689,
+      "se": 0.16185,
+      "dppl_vs_fp8": 0.2628,
+      "dppl_vs_q4": 0.3061,
+      "elapsed_s": 26.7
+    },
+    {
+      "name": "qwen4_v4_mix_e8p12_qtip30_mtp25 (Full Q8_0 head)",
+      "runner": "llama-perplexity (HIP=0, ODCE8_TIERED_HEAD=0)",
+      "size_gib_s1": 13.09,
+      "w_rel_40l_pct": 7.745,
+      "ppl": 7.4785,
+      "se": 0.16242,
+      "dppl_vs_fp8": 0.2724,
+      "dppl_vs_q4": 0.3157,
+      "elapsed_s": 32.2
+    },
+    {
+      "name": "qwen4_v4_e8p12_mtp25 (2.0 bpw)",
+      "runner": "llama-perplexity (HIP=0, 1x GPU)",
+      "size_gib_s1": 11.37,
+      "w_rel_40l_pct": 14.277,
+      "ppl": 7.7112,
+      "se": 0.16878,
+      "dppl_vs_fp8": 0.5051,
+      "dppl_vs_q4": 0.5484,
+      "elapsed_s": 29.9
+    }
+  ]
+}

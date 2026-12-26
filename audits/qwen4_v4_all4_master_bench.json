@@ -1,0 +1,132 @@
+{
+  "generated": "2026-12-26",
+  "hardware": "Dual AMD Radeon RX 9070 XT 16 GB (gfx1201, Windows ROCm, TORCH_BLAS_PREFER_HIPBLASLT=1)",
+  "model": "Qwen4-35B-A3B (40 layers, 256 experts, top-8)",
+  "variants": {
+    "e8p12": {
+      "strata_file": "qwen4_v4_e8p12.strata",
+      "strata_size_gb": 11.863,
+      "gguf_mtp25_s1_gb": 12.21,
+      "gguf_mtp25_s2_gb": 11.52,
+      "mean_w_rel_pct": 14.277,
+      "mean_rel_pct": 14.835,
+      "build_min": 24.6,
+      "strata_1xgpu": {
+        "experts_vram": 10240,
+        "experts_host": 0,
+        "s8_plain_tiered32k": {"acc": "16/16", "loops": 0, "pp128": 1857.5, "pp512": 3691.1, "tg128": 101.0, "avg16": 92.3},
+        "s6_plain_tiered32k": {"acc": "16/16", "loops": 1, "pp128": 1822.9, "pp512": 3619.7, "tg128": 105.5, "avg16": 109.2},
+        "s8_mtp2_q4head_32k": {"acc": "16/16", "loops": 0, "pp128": 1940.0, "pp512": 3723.8, "tg128": 158.6, "avg16": 173.0},
+        "s8_mtp2_q4head_full": {"acc": "16/16", "loops": 0, "pp128": 1941.3, "pp512": 3710.4, "tg128": 156.2, "avg16": 166.9}
+      },
+      "llamacpp_mtp25_1xgpu": {
+        "pp128": 1254.61,
+        "pp512": 1976.66,
+        "tg128": 100.40,
+        "mtp2_tps": 106.630,
+        "mtp2_accept_pct": 61.538,
+        "mtp3_tps": 95.001,
+        "mtp3_accept_pct": 41.860
+      }
+    },
+    "mix_e8p12_qtip30": {
+      "strata_file": "qwen4_v4_mix_e8p12_qtip30.strata",
+      "strata_size_gb": 13.709,
+      "gguf_q5k_s1_gb": 14.34,
+      "gguf_mtp25_s1_gb": 14.06,
+      "gguf_s2_gb": 11.52,
+      "mean_w_rel_pct": 7.745,
+      "build_min": 31.4,
+      "strata_1xgpu": {
+        "experts_vram": 10240,
+        "experts_host": 0,
+        "s8_plain_tiered32k": {"acc": "16/16", "loops": 1, "pp128": 1824.2, "pp512": 3494.2, "tg128": 99.5, "avg16": 104.2},
+        "s6_plain_tiered32k": {"acc": "16/16", "loops": 1, "pp128": 1890.7, "pp512": 3407.7, "tg128": 104.5, "avg16": 108.0},
+        "s8_mtp2_q4head_32k": {"acc": "16/16", "loops": 1, "pp128": 1993.0, "pp512": 3461.9, "tg128": 151.0, "avg16": 169.7},
+        "s8_mtp2_q4head_full": {"acc": "16/16", "loops": 1, "pp128": 1962.0, "pp512": 3466.5, "tg128": 160.0, "avg16": 170.7}
+      },
+      "llamacpp_q5k_blk40_1xgpu": {
+        "pp128": 1295.21,
+        "pp512": 1962.34,
+        "tg128": 97.33,
+        "mtp2_tps": 112.05,
+        "mtp2_accept_pct": 67.27
+      },
+      "llamacpp_mtp25_1xgpu": {
+        "pp128": 1261.42,
+        "pp512": 1910.35,
+        "tg128": 98.99,
+        "mtp2_tps": 103.344,
+        "mtp2_accept_pct": 61.017,
+        "mtp3_tps": 89.875,
+        "mtp3_accept_pct": 41.143
+      }
+    },
+    "qtip25": {
+      "strata_file": "qwen4_v4_qtip25.strata",
+      "strata_size_gb": 13.877,
+      "gguf_q5k_s1_gb": 14.51,
+      "gguf_mtp25_s1_gb": 14.22,
+      "gguf_s2_gb": 11.52,
+      "mean_w_rel_pct": 10.031,
+      "build_min": 21.4,
+      "strata_1xgpu": {
+        "experts_vram": 10240,
+        "experts_host": 0,
+        "plain_q8_t011": {"acc": "16/16", "loops": 0, "pp128": 1845.2, "pp512": 3322.5, "tg128": 92.0, "avg16": 94.9},
+        "mtp2_q4_t011": {"acc": "15/16", "loops": 1, "pp128": 1841.4, "pp512": 3320.4, "tg128": 129.1, "avg16": 141.8},
+        "s8_plain_tiered32k": {"acc": "16/16", "loops": 0, "pp128": 1960.81, "pp512": 3393.46, "tg128": 95.5, "avg16": 100.21},
+        "s6_plain_tiered32k": {"acc": "16/16", "loops": 0, "pp128": 1832.71, "pp512": 3298.19, "tg128": 100.66, "avg16": 103.59},
+        "s8_mtp2_tiered32k": {"acc": "16/16", "loops": 0, "pp128": 1937.9, "pp512": 3427.07, "tg128": 149.05, "avg16": 156.4},
+        "s8_mtp2_q4head_32k": {"acc": "16/16", "loops": 0, "pp128": 1946.08, "pp512": 3433.95, "tg128": 147.56, "avg16": 157.25},
+        "s8_mtp2_q4head_full": {"acc": "16/16", "loops": 0, "pp128": 1946.91, "pp512": 3411.73, "tg128": 145.0, "avg16": 158.63}
+      },
+      "llamacpp_q5k_blk40_1xgpu": {
+        "pp128": 1406.84,
+        "pp512": 2210.29,
+        "tg128": 96.55,
+        "mtp2_tps": 100.17,
+        "mtp2_accept_pct": 57.85
+      },
+      "llamacpp_mtp25_1xgpu": {
+        "pp128": 1192.30,
+        "pp512": 1844.15,
+        "tg128": 94.56,
+        "mtp2_tps": 91.780,
+        "mtp2_accept_pct": 51.163,
+        "mtp3_tps": 83.869,
+        "mtp3_accept_pct": 38.764
+      }
+    },
+    "qtip30": {
+      "strata_file": "qwen4_v4_qtip30.strata",
+      "strata_size_gb": 15.890,
+      "gguf_mtp25_s1_gb": 16.24,
+      "gguf_mtp25_s2_gb": 11.52,
+      "mean_w_rel_pct": 7.107,
+      "mean_rel_pct": 8.159,
+      "build_min": 39.8,
+      "strata_1xgpu": {
+        "s8_plain_tiered32k": {"experts_vram": 9215, "experts_host": 1025, "acc": "15/16", "loops": 1, "pp128": 61.6, "pp512": 188.5, "tg128": 51.4, "avg16": 52.3},
+        "s6_plain_tiered32k": {"experts_vram": 9525, "experts_host": 715, "acc": "15/16", "loops": 0, "pp128": 91.8, "pp512": 271.3, "tg128": 60.0, "avg16": 61.5},
+        "s8_mtp2_q4head_32k": {"experts_vram": 9215, "experts_host": 1025, "acc": "15/16", "loops": 1, "pp128": 61.0, "pp512": 189.0, "tg128": 53.9, "avg16": 56.1},
+        "s8_mtp2_q4head_full": {"experts_vram": 9215, "experts_host": 1025, "acc": "15/16", "loops": 1, "pp128": 60.7, "pp512": 187.5, "tg128": 49.2, "avg16": 57.2}
+      },
+      "llamacpp_mtp25_1xgpu_ngl32": {
+        "pp128": 139.47,
+        "pp512": 442.90,
+        "tg128": 5.34
+      },
+      "llamacpp_mtp25_2xgpu_layer": {
+        "pp128": 1020.98,
+        "pp512": 1782.46,
+        "tg128": 77.36,
+        "mtp2_tps": 48.692,
+        "mtp2_accept_pct": 26.786,
+        "mtp3_tps": 40.553,
+        "mtp3_accept_pct": 15.589,
+        "ppl_wt2_60c": 7.2318
+      }
+    }
+  }
+}

@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-019 — Complete Tier 2 (`v4`) release: missing `Q5_K blk.40` GGUFs, multi-GPU HIP Graph fix, live re-benchmarks, simplified BF16/FP8 charts, repo hygiene & live HF upload
+- **Status:** CLOSED
+- **Opened:** 2026-12-26
+- **Closed:** 2026-12-26
+- **Area:** `OctaQuanta` (`octaquanta/export_odce8_qwen4_gguf.py`, `audits/`, `assets/benchmarks/`, `.gitignore`, `README.md`, `AGENT_SETUP.md`), `Strata-odce8` (`assets/benchmarks/`, `.gitignore`, `README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`), `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/ggml-cuda.cu`, `scripts/octaquanta/octaquanta-launch.{ps1,sh}`, `docs/assets/`, `.gitignore`, `README.md`, `docs/OCTAQUANTA.md`, `docs/AGENT_SETUP.md`)
+- **Resolution:**
+  1. **Missing Tier 2 exports & sidecars:** Added `k.startswith("odce8.")` dedup guard to `build_kvs` in `octaquanta/export_odce8_qwen4_gguf.py` (preventing duplicate `odce8.*` keys when using an ODCE8 GGUF as `--src-gguf`). Copied shared Strata sidecars (`Qwen4-35B-A3B-MTP.strata`, `Qwen4-35B-A3B-PLE-Q4_0.gguf`) and exported/header-validated both missing `Q5_K blk.40` GGUFs: `qwen4_v4_e8p12` (`12.49 GB` s1 + `11.52 GB` s2) and `qwen4_v4_qtip30` (`16.52 GB` s1 + `11.52 GB` s2).
+  2. **Windows ROCm multi-GPU HIP Graph fix:** Fixed duplicated/stuttered tokens (`only only`, `55`) on `qwen4_v4_qtip30` 2× GPU (`-sm layer`) by auto-disabling HIP graphs when `device_count > 1` under `#if defined(GGML_USE_HIP) && defined(_WIN32)` in `ggml/src/ggml-cuda/ggml-cuda.cu` (`ODCE8_FORCE_MULTIGPU_GRAPHS=1` override). Verified clean `"5"` at **`75.7 t/s`** with zero manual env vars.
+  3. **Fresh live re-benchmarks & simplified visual charts:** Recorded apples-to-apples live re-benchmarks (`audits/qwen4_v4_live_rebench_strata.json`, `audits/qwen4_v4_live_rebench_llamacpp.json`) on current binaries with zero manual `STRATA_*`/`ODCE8_*` env vars. Generated simplified 200 DPI BF16/FP8-only visual comparison charts (`bench_quality_vs_size.png`, `bench_strata_speed.png`, `bench_llamacpp_speed.png`), updated `octaquanta-launch.{ps1,sh}` to all 8 Tier 2 `v4` HF folders, and tightened `.gitignore` across all 3 repos.
+  4. **Verified live Hugging Face uploads:** Uploaded all 4 Tier 2 `.strata` models + 2 shared sidecars + simplified charts + `README.md` (`4250 B` parity OK) to `mhndayesh/Qwen4-35B-A3B-OctaQuanta-Strata` and all 8 Tier 2 GGUF folders (`16` shards covering `Q5_K blk.40` and `_mtp25`) + simplified charts + `README.md` (`4745 B` parity OK) to `mhndayesh/Qwen4-35B-A3B-OctaQuanta-GGUF`. Removed all obsolete Tier 1 `OQ*` files after exact byte verification.
+- **Docs to update:** all 3 repos' `README.md`, `AGENT_SETUP.md`, `ODCE8_STANDARD.md`, `OCTAQUANTA.md`, root `docs/`, and both HF model cards (all updated).
+
 ### T-018 — Live GPU `verification-loop` across all 3 stacks & fix `llama.cpp` `MUL_MAT_ID` MoE GPU placement regression
 - **Status:** CLOSED
 - **Opened:** 2026-12-26
