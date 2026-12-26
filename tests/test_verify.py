@@ -640,6 +640,77 @@ def test_rdna234_hiprtc_cross_compile() -> None:
     print(f"  PASS: {ok_count}/{len(archs) * len(mods)} hiprtc cross-compiles succeeded across {', '.join(archs)}")
 
 
+def test_wmma_emulation_and_hw_autodetect() -> None:
+    print("[8/8] Host-emulated RDNA3 (gfx11) / RDNA4 (gfx12) WMMA fragment math + auto-hardware detection ...")
+    from octaquanta.odc_hw_backend import apply_hardware_env, detect_hardware
+    from octaquanta.ram_guard import get_ram_usage_gb
+
+    torch.manual_seed(2026)
+    A_i8 = torch.randint(-127, 128, (16, 16), dtype=torch.int32)
+    B_i8 = torch.randint(-127, 128, (16, 16), dtype=torch.int32)  # [N=16, K=16]
+    C_ref_i32 = A_i8 @ B_i8.T
+
+    A_f16 = torch.randn((16, 16), dtype=torch.float16)
+    B_f16 = torch.randn((16, 16), dtype=torch.float16)
+    C_ref_f32 = A_f16.float() @ B_f16.float().T
+
+    # Simulate wave32 WMMA lane/fragment layout from odce8.cu
+    def _emulate_wmma(A: torch.Tensor, B: torch.Tensor, is_rdna3: bool, is_int: bool) -> torch.Tensor:
+        out_dtype = torch.int32 if is_int else torch.float32
+        C = torch.zeros((16, 16), dtype=out_dtype)
+        # Step 1: lane loads 8 elements: half_id=lane>>4, l16=lane&15 -> k = half_id*8 + [0..7]
+        a_raw = torch.zeros((32, 8), dtype=A.dtype)
+        b_raw = torch.zeros((32, 8), dtype=B.dtype)
+        for lane in range(32):
+            l16 = lane & 15
+            hid = lane >> 4
+            a_raw[lane] = A[l16, hid * 8 : hid * 8 + 8]
+            b_raw[lane] = B[l16, hid * 8 : hid * 8 + 8]
+        # Step 2: RDNA3 shfl_xor(..., 16) builds 16-elem fragment; RDNA4 keeps 8-elem fragment
+        if is_rdna3:
+            a_frag = torch.cat([a_raw, a_raw[torch.arange(32) ^ 16]], dim=1)
+            b_frag = torch.cat([b_raw, b_raw[torch.arange(32) ^ 16]], dim=1)
+            # For hid=0, frag is [0..15]; for hid=1, frag is [8..15, 0..7] -> reorder by hid
+            for lane in range(32):
+                hid = lane >> 4
+                if hid == 1:
+                    a_frag[lane] = torch.cat([a_raw[lane ^ 16], a_raw[lane]], dim=0)
+                    b_frag[lane] = torch.cat([b_raw[lane ^ 16], b_raw[lane]], dim=0)
+        else:
+            a_frag = a_raw
+            b_frag = b_raw
+        # Step 3: WMMA dot + row mapping
+        for lane in range(32):
+            col = lane & 15
+            hid = lane >> 4
+            for l in range(8):
+                row = (2 * l + hid) if is_rdna3 else (8 * hid + l)
+                if is_rdna3:
+                    acc = (a_frag[row].to(out_dtype) * b_frag[col].to(out_dtype)).sum()
+                else:
+                    # RDNA4 combines hid=0 (k=0..7) and hid=1 (k=8..15)
+                    acc = (a_frag[row].to(out_dtype) * b_frag[col].to(out_dtype)).sum() + (
+                        a_frag[row + 16].to(out_dtype) * b_frag[col + 16].to(out_dtype)
+                    ).sum()
+                C[row, col] = acc
+        return C
+
+    for arch_name, is_r3 in (("RDNA3/gfx11", True), ("RDNA4/gfx12", False)):
+        ci = _emulate_wmma(A_i8, B_i8, is_r3, is_int=True)
+        err_i = int((ci - C_ref_i32).abs().max().item())
+        assert err_i == 0, f"{arch_name} INT8 WMMA emulation mismatch: max_err={err_i}"
+        cf = _emulate_wmma(A_f16, B_f16, is_r3, is_int=False)
+        err_f = float((cf - C_ref_f32).abs().max().item())
+        assert err_f < 1e-3, f"{arch_name} FP16 WMMA emulation mismatch: max_err={err_f}"
+
+    hw = detect_hardware("auto")
+    apply_hardware_env(hw)
+    ram = get_ram_usage_gb()
+    assert hw.vendor in ("amd_rocm", "nvidia_cuda", "intel_xpu", "apple_mps", "cpu")
+    assert ram["sys_total_gb"] > 0.0, f"Expected sys_total_gb > 0, got {ram}"
+    print(f"  PASS: RDNA3/RDNA4 WMMA INT8 (err=0) & FP16 (err<1e-3) + hw={hw.vendor}/{hw.arch} ram={ram['sys_total_gb']} GiB")
+
+
 def main() -> None:
     test_imports_and_cli_help()
     test_ram_guard()
@@ -648,6 +719,7 @@ def main() -> None:
     test_cpu_unit_regressions()
     test_tier2_cpu_fallback_and_gguf()
     test_rdna234_hiprtc_cross_compile()
+    test_wmma_emulation_and_hw_autodetect()
     print("\nALL OCTAQUANTA VERIFICATION CHECKS PASSED.")
 
 

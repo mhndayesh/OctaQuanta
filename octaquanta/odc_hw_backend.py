@@ -87,6 +87,22 @@ def detect_hardware(device_preference: str = "auto") -> HardwareProfile:
                 idx = int(pref.split(":", 1)[1])
             except ValueError:
                 idx = 0
+        else:
+            # Auto-pick highest-VRAM GPU (strict '>' keeps cuda:0 when identical dual GPUs are present)
+            try:
+                n_devs = int(torch.cuda.device_count())
+            except Exception:
+                n_devs = 1
+            if n_devs > 1:
+                best_mem = -1
+                for i in range(n_devs):
+                    try:
+                        m = int(getattr(torch.cuda.get_device_properties(i), "total_memory", 0))
+                    except Exception:
+                        m = 0
+                    if m > best_mem:
+                        best_mem = m
+                        idx = i
         props = torch.cuda.get_device_properties(idx)
         vram_mib = round(getattr(props, "total_memory", 0) / (1024 ** 2), 1)
         dev_name = getattr(props, "name", f"GPU-{idx}")
@@ -185,15 +201,21 @@ def detect_hardware(device_preference: str = "auto") -> HardwareProfile:
 
 
 def apply_hardware_env(profile: HardwareProfile) -> None:
-    """Apply safe vendor-specific performance defaults and hard 40 GB host-RAM cap."""
+    """Apply safe vendor-specific performance defaults and dynamic host-RAM cap."""
     try:
-        from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap
-        enforce_ram_cap(DEFAULT_MAX_RAM_GB)
+        from .ram_guard import DEFAULT_MAX_RAM_GB, enforce_ram_cap, get_ram_usage_gb
+        cap_gb = DEFAULT_MAX_RAM_GB
+        sys_total_gb = float(get_ram_usage_gb().get("sys_total_gb", 0.0) or 0.0)
+        if sys_total_gb > 0.0:
+            cap_gb = min(DEFAULT_MAX_RAM_GB, max(8.0, round(sys_total_gb * 0.75, 1)))
+        enforce_ram_cap(cap_gb)
     except Exception:
         pass
     if profile.vendor == "amd_rocm":
         if profile.arch.startswith("gfx11") or profile.arch.startswith("gfx12"):
             os.environ.setdefault("TORCH_BLAS_PREFER_HIPBLASLT", "1")
+        if os.name == "nt":
+            os.environ.setdefault("PYTORCH_HIP_ALLOC_CONF", "garbage_collection_threshold:0.8,max_split_size_mb:128")
     elif profile.vendor == "nvidia_cuda":
         if profile.cc_major >= 8:
             try:

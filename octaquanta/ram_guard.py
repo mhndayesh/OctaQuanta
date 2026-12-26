@@ -181,6 +181,38 @@ def get_ram_usage_gb() -> Dict[str, float]:
             "sys_free_gb": round(ms.ullAvailPhys / gb, 2),
             "sys_total_gb": round(ms.ullTotalPhys / gb, 2),
         }
+    if sys.platform == "linux":
+        tot_kb = avail_kb = 0
+        try:
+            with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+                for line in fh:
+                    if line.startswith("MemTotal:"):
+                        tot_kb = int(line.split()[1])
+                    elif line.startswith("MemAvailable:"):
+                        avail_kb = int(line.split()[1])
+        except Exception:
+            pass
+        return {
+            "proc_private_gb": 0.0,
+            "proc_peak_commit_gb": 0.0,
+            "proc_rss_gb": 0.0,
+            "sys_free_gb": round(avail_kb / (1024 ** 2), 2),
+            "sys_total_gb": round(tot_kb / (1024 ** 2), 2),
+        }
+    if sys.platform == "darwin":
+        tot_b = 0
+        try:
+            out = subprocess.check_output(["sysctl", "-n", "hw.memsize"], text=True, timeout=5).strip()
+            tot_b = int(out)
+        except Exception:
+            pass
+        return {
+            "proc_private_gb": 0.0,
+            "proc_peak_commit_gb": 0.0,
+            "proc_rss_gb": 0.0,
+            "sys_free_gb": 0.0,
+            "sys_total_gb": round(tot_b / gb, 2),
+        }
     return {"proc_private_gb": 0.0, "proc_peak_commit_gb": 0.0, "proc_rss_gb": 0.0, "sys_free_gb": 0.0, "sys_total_gb": 0.0}
 
 

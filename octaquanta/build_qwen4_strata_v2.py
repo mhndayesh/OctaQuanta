@@ -629,7 +629,8 @@ def build(args: argparse.Namespace) -> None:
         w_env = os.environ.copy()
         if hw_w.vendor == "amd_rocm":
             w_env["HIP_VISIBLE_DEVICES"] = str(args.worker_gpu)
-            w_env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
+            if hw_w.arch.startswith(("gfx11", "gfx12")):
+                w_env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
             use_worker = True
         elif hw_w.vendor == "nvidia_cuda":
             w_env["CUDA_VISIBLE_DEVICES"] = str(args.worker_gpu)
