@@ -12,6 +12,7 @@ the quantized weights/scales without adding a single byte at inference time.
 from __future__ import annotations
 
 import math
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -44,9 +45,20 @@ DEFAULT_PROMPTS_FALLBACK = [
 ]
 
 
-def _is_forbidden_split(path: Path) -> bool:
-    parts_low = [part.lower() for part in path.parts]
-    return any(tok in part for part in parts_low for tok in ("test", "val", "validation", "dev"))
+def _is_forbidden_split(path: Path, base: Optional[Path] = None) -> bool:
+    if base is not None:
+        try:
+            parts = path.resolve().relative_to(base.resolve()).parts
+        except ValueError:
+            parts = (path.parent.name, path.name)
+    else:
+        parts = (path.parent.name, path.name)
+    forbidden = {"test", "val", "validation", "dev"}
+    for part in parts:
+        tokens = re.split(r"[^a-z0-9]+", part.lower())
+        if any(tok in forbidden for tok in tokens):
+            return True
+    return False
 
 
 def _discover_train_parquets(extra_parquets: Optional[Sequence[Path]] = None) -> List[Path]:
@@ -65,7 +77,7 @@ def _discover_train_parquets(extra_parquets: Optional[Sequence[Path]] = None) ->
             "datasets--Salesforce--wikitext/snapshots/*/wikitext-2-raw-v1/train-*.parquet",
         ):
             for hit in sorted(hf_hub.glob(pat)):
-                if hit not in out and not _is_forbidden_split(hit):
+                if hit not in out and not _is_forbidden_split(hit, base=hf_hub):
                     out.append(hit)
     return out
 
@@ -75,7 +87,7 @@ def _discover_gsm8k_train_parquets() -> List[Path]:
     hf_hub = Path.home() / ".cache" / "huggingface" / "hub"
     if hf_hub.exists():
         for hit in sorted(hf_hub.glob("datasets--openai--gsm8k/snapshots/*/main/train-*.parquet")):
-            if not _is_forbidden_split(hit):
+            if not _is_forbidden_split(hit, base=hf_hub):
                 out.append(hit)
     return out
 
@@ -92,13 +104,17 @@ def _sample_text_rows_to_chunks(
         return chunks
     stride = max(1, len(rows) // max(1, need_seqs * 2))
     buf: List[int] = []
-    idx = int(torch.randint(0, stride, (1,), generator=gen).item())
-    while idx < len(rows) and len(chunks) < need_seqs:
-        buf.extend(tokenizer.encode(rows[idx] + "\n\n", add_special_tokens=False))
-        while len(buf) >= seq_len and len(chunks) < need_seqs:
-            chunks.append(buf[:seq_len])
-            buf = buf[seq_len:]
-        idx += stride
+    start = int(torch.randint(0, stride, (1,), generator=gen).item())
+    for off in range(stride):
+        idx = (start + off) % stride
+        while idx < len(rows) and len(chunks) < need_seqs:
+            buf.extend(tokenizer.encode(rows[idx] + "\n\n", add_special_tokens=False))
+            while len(buf) >= seq_len and len(chunks) < need_seqs:
+                chunks.append(buf[:seq_len])
+                buf = buf[seq_len:]
+            idx += stride
+        if len(chunks) >= need_seqs:
+            break
     return chunks
 
 
@@ -115,7 +131,10 @@ def build_diverse_calib_ids(
       - ~15% GSM8K train math reasoning (question + answer)
       - ~15% code / SQL / JSON / math / multi-turn chat snippets
     """
-    import pyarrow.parquet as pq
+    try:
+        import pyarrow.parquet as pq
+    except ImportError:
+        pq = None
 
     gen = torch.Generator(device="cpu").manual_seed(int(seed))
     n_total = int(n_seqs)
@@ -123,8 +142,8 @@ def build_diverse_calib_ids(
     n_math = max(0, int(round(0.15 * n_total)))
 
     wiki_chunks: List[List[int]] = []
-    parquets = _discover_train_parquets(extra_parquets)
-    if parquets:
+    parquets = _discover_train_parquets(extra_parquets) if pq is not None else []
+    if pq is not None and parquets:
         per_shard = max(1, math.ceil(n_wiki / len(parquets)))
         for p_path in parquets:
             if len(wiki_chunks) >= n_wiki:
@@ -138,7 +157,7 @@ def build_diverse_calib_ids(
                 continue
 
     math_chunks: List[List[int]] = []
-    if n_math > 0:
+    if pq is not None and n_math > 0:
         for p_path in _discover_gsm8k_train_parquets():
             if len(math_chunks) >= n_math:
                 break

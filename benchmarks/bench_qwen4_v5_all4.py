@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import queue
 import re
 import subprocess
 import sys
@@ -94,18 +95,40 @@ def _format_chat(prompt: str) -> str:
     return f"<|im_start|>user\n{prompt}<|im_end|>\n<|im_start|>assistant\n"
 
 
-def _send_gen(proc: subprocess.Popen, ids: List[int], max_new: int, temperature: float = 0.0) -> Dict[str, Any]:
+def _readline_deadline(
+    stdout_q: "queue.Queue[Optional[str]]",
+    deadline: float,
+    label: str,
+) -> Optional[str]:
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise TimeoutError(f"Timed out waiting for {label}")
+    try:
+        return stdout_q.get(timeout=remaining)
+    except queue.Empty:
+        raise TimeoutError(f"Timed out waiting for {label}")
+
+
+def _send_gen(
+    proc: subprocess.Popen,
+    stdout_q: "queue.Queue[Optional[str]]",
+    ids: List[int],
+    max_new: int,
+    temperature: float = 0.0,
+    timeout_s: float = 180.0,
+) -> Dict[str, Any]:
     assert proc.stdin is not None and proc.stdout is not None
     id_csv = ",".join(str(x) for x in ids)
     proc.stdin.write(f"GEN {max_new} temperature={temperature:.4f} {id_csv}\n")
     proc.stdin.flush()
 
+    deadline = time.monotonic() + float(timeout_s)
     out_ids: List[int] = []
     stat_line = ""
     done_line = ""
     while True:
-        raw = proc.stdout.readline()
-        if not raw:
+        raw = _readline_deadline(stdout_q, deadline, "strata-q4-lite DONE")
+        if raw is None or not raw:
             raise RuntimeError("strata-q4-lite exited unexpectedly during GEN")
         s = raw.strip()
         if s.startswith("T "):
@@ -140,7 +163,14 @@ def _send_gen(proc: subprocess.Popen, ids: List[int], max_new: int, temperature:
     }
 
 
-def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int, vram_reserve: int = 1024) -> Dict[str, Any]:
+def _bench_strata(
+    tok: Tokenizer,
+    model_path: Path,
+    spec_k: int,
+    vram_reserve: int = 1024,
+    ready_timeout_s: float = 180.0,
+    gen_timeout_s: float = 180.0,
+) -> Dict[str, Any]:
     info_proc = subprocess.run(
         [str(STRATA_BIN), "--info", "--model", str(model_path)],
         capture_output=True, text=True, env=_rocm_env("0"), timeout=120,
@@ -170,20 +200,33 @@ def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int, vram_reserve: i
         text=True, encoding="utf-8", errors="replace", env=_rocm_env("0"),
     )
     stderr_lines: List[str] = []
+    stdout_q: "queue.Queue[Optional[str]]" = queue.Queue()
 
     def _drain() -> None:
         assert proc.stderr is not None
         for ln in proc.stderr:
             stderr_lines.append(ln.rstrip())
 
+    def _read_stdout() -> None:
+        try:
+            assert proc.stdout is not None
+            for ln in proc.stdout:
+                stdout_q.put(ln)
+        finally:
+            stdout_q.put(None)
+
     t_err = threading.Thread(target=_drain, daemon=True)
+    t_out = threading.Thread(target=_read_stdout, daemon=True)
     t_err.start()
+    t_out.start()
     info_lines: List[str] = []
+    timed_out = False
     try:
         assert proc.stdout is not None and proc.stdin is not None
+        ready_deadline = time.monotonic() + float(ready_timeout_s)
         while True:
-            ln = proc.stdout.readline()
-            if not ln:
+            ln = _readline_deadline(stdout_q, ready_deadline, "strata-q4-lite READY")
+            if ln is None or not ln:
                 t_err.join(timeout=2.0)
                 raise RuntimeError("strata-q4-lite exited before READY:\n" + "\n".join(stderr_lines[-40:]))
             s = ln.strip()
@@ -196,27 +239,27 @@ def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int, vram_reserve: i
         evram = int(m_exp.group(1)) if m_exp else -1
         ehost = int(m_exp.group(2)) if m_exp else -1
 
-        _ = _send_gen(proc, tok.encode("The capital of France is").ids, max_new=8)
+        _ = _send_gen(proc, stdout_q, tok.encode("The capital of France is").ids, max_new=8, timeout_s=gen_timeout_s)
 
         def bench_pp(n_toks: int, reps: int = 2) -> float:
             vals = []
             for r in range(reps):
                 base = tok.encode(f"[RUN-{r}-{n_toks}] " + ("The quick brown fox jumps over the lazy dog. " * 70)).ids[:n_toks]
-                res = _send_gen(proc, base, max_new=1)
+                res = _send_gen(proc, stdout_q, base, max_new=1, timeout_s=gen_timeout_s)
                 if res["reused"] == 0 and res["prompt_ms"] > 0:
                     vals.append(res["prompt_tokens"] / (res["prompt_ms"] / 1000.0))
             return round(sum(vals) / max(1, len(vals)), 2)
 
         pp128 = bench_pp(128, reps=2)
         pp512 = bench_pp(512, reps=2)
-        sp_res = _send_gen(proc, tok.encode(_format_chat(SPEED_PROMPT)).ids, max_new=128)
+        sp_res = _send_gen(proc, stdout_q, tok.encode(_format_chat(SPEED_PROMPT)).ids, max_new=128, timeout_s=gen_timeout_s)
         tg128 = round(sp_res["decode_tps"], 2)
 
         items = [p for p in PROMPT_SUITE if p["id"] in TARGET_IDS]
         clean_txts = []
         tot_toks, tot_ms = 0, 0.0
         for item in items:
-            res = _send_gen(proc, tok.encode(_format_chat(item["prompt"])).ids, max_new=512)
+            res = _send_gen(proc, stdout_q, tok.encode(_format_chat(item["prompt"])).ids, max_new=512, timeout_s=gen_timeout_s)
             clean_txts.append(_strip_think(tok.decode(res["out_ids"], skip_special_tokens=True)))
             tot_toks += res["made"]
             tot_ms += res["decode_ms"]
@@ -242,14 +285,29 @@ def _bench_strata(tok: Tokenizer, model_path: Path, spec_k: int, vram_reserve: i
             "total": ev["total"],
             "loops": ev["loops"],
         }
+    except TimeoutError:
+        timed_out = True
+        raise
     finally:
-        try:
-            if proc.stdin and proc.poll() is None:
-                proc.stdin.write("QUIT\n")
-                proc.stdin.flush()
-            proc.wait(timeout=10)
-        except Exception:
-            proc.kill()
+        if timed_out:
+            try:
+                proc.kill()
+                proc.wait(timeout=10)
+            except Exception:
+                pass
+        else:
+            try:
+                if proc.stdin and proc.poll() is None:
+                    proc.stdin.write("QUIT\n")
+                    proc.stdin.flush()
+                proc.wait(timeout=10)
+            except Exception:
+                proc.kill()
+                try:
+                    proc.wait(timeout=10)
+                except Exception:
+                    pass
+        t_out.join(timeout=2.0)
         t_err.join(timeout=2.0)
 
 
@@ -283,19 +341,43 @@ def _bench_llamacpp_ppl(shard1: Path, devices: str, multi_gpu: bool) -> Dict[str
     return res
 
 
+def _extract_llamacpp_smoke_answer(stdout: str, prompt: str) -> str:
+    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", stdout)
+    if prompt in text:
+        text = text.rsplit(prompt, 1)[-1]
+    else:
+        kept: List[str] = []
+        meta_re = re.compile(
+            r"^\s*(?:Loading model|build\s*:|model\s*:|modalities\s*:|available commands:|/(?:exit|regen|clear|read)\b)",
+            re.IGNORECASE,
+        )
+        for ln in text.splitlines():
+            if re.search(r"[▄▀█]", ln) or meta_re.match(ln):
+                continue
+            kept.append(ln)
+        text = "\n".join(kept)
+    text = re.split(r"(?m)^\s*(?:\[\s*Prompt:|Exiting\.\.\.)", text, maxsplit=1)[0]
+    text = _strip_think(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def _bench_llamacpp_smoke(shard1: Path, devices: str, multi_gpu: bool) -> str:
+    prompt = "What is 2 + 3? Answer with just the number."
     cmd = [
         str(LLAMA_BIN_DIR / "llama-cli.exe"),
         "-m", str(shard1), "-ngl", "99", "-fa", "1",
         "-n", "32", "--temp", "0", "-st",
-        "-p", "What is 2 + 3? Answer with just the number.",
+        "-p", prompt,
     ]
     if multi_gpu:
         cmd += ["-sm", "layer"]
     p = subprocess.run(cmd, capture_output=True, text=True, env=_rocm_env(devices), timeout=180)
     if p.returncode != 0:
         raise RuntimeError(f"llama-cli smoke failed (rc={p.returncode}):\n{(p.stdout + p.stderr)[-1200:]}")
-    txt = p.stdout.strip().replace("\n", " ")[:160]
+    answer = _extract_llamacpp_smoke_answer(p.stdout, prompt)
+    if not re.search(r"(?<![0-9.])5(?![0-9.])", answer):
+        raise RuntimeError(f"llama-cli smoke test did not produce expected answer '5' for {shard1.name}; got: {answer!r}")
+    txt = answer[:160]
     print(f"  [Smoke {shard1.name}] {txt}", flush=True)
     return txt
 

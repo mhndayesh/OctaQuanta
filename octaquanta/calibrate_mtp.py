@@ -118,7 +118,7 @@ def calibrate_mtp_qtip25(
     batch_size: int = 4,
     cd_sweeps: int = 2,
     alt_rounds: int = 2,
-    qep_alpha: float = 0.0,
+    qep_alpha: float = 0.75,
     up_down_balance: float = 0.0,
     route_weight_hessian: bool = True,
 ) -> Dict[str, object]:

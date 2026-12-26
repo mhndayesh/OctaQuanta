@@ -50,9 +50,7 @@ def _default_src() -> Path:
 
 def _load_val_ids(tokenizer, n_seqs: int = 32, seq_len: int = 256) -> torch.Tensor:
     hits = sorted((Path.home() / ".cache/huggingface/hub").glob("datasets--Salesforce--wikitext/snapshots/*/wikitext-2-raw-v1/validation-*.parquet"))
-    if not hits:
-        hits = sorted((Path.home() / ".cache/huggingface/hub").glob("datasets--Salesforce--wikitext/snapshots/*/wikitext-2-raw-v1/test-*.parquet"))
-    assert hits, "No wikitext-2 validation/test parquet found!"
+    assert hits, "No wikitext-2 validation-*.parquet found (refusing to fall back to test split)!"
     tbl = pq.read_table(str(hits[0]), columns=["text"])
     rows = [t for t in tbl.column("text").to_pylist() if isinstance(t, str) and len(t.strip()) > 40]
     buf: List[int] = []

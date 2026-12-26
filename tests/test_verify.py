@@ -495,6 +495,36 @@ def test_cpu_unit_regressions() -> None:
     Q_v, pk_v = _fb_viterbi_sb256(W_q, torch.ones(256, dtype=torch.float32), sc_uneq, K=5, N_total=256, j0=0)
     assert torch.isfinite(Q_v).all() and pk_v.shape == (2, 80)
 
+    # 10. calib_utils split filter tokenizes dataset-relative components only
+    from octaquanta.calib_utils import _is_forbidden_split, _sample_text_rows_to_chunks, build_diverse_calib_ids
+    assert not _is_forbidden_split(Path("/home/developer/test_workspace/wikitext/train-00000.parquet"))
+    assert _is_forbidden_split(Path("/home/user/validation/00000.parquet"))
+    assert _is_forbidden_split(Path("/home/user/dev/00000.parquet"))
+    assert _is_forbidden_split(Path("/home/user/wikitext/test-00000-of-00001.parquet"))
+    assert _is_forbidden_split(Path("/home/dev/hub/ds/val/00000.parquet"), base=Path("/home/dev/hub"))
+    assert not _is_forbidden_split(Path("/home/dev/hub/ds/train/00000.parquet"), base=Path("/home/dev/hub"))
+
+    # 11. _sample_text_rows_to_chunks revisits skipped offsets on short rows
+    class _MockTok:
+        def encode(self, text: str, add_special_tokens: bool = False):
+            return [1, 2, 3, 4, 5] if len(text) < 20 else [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] * 2
+
+    gen_c = torch.Generator(device="cpu").manual_seed(0)
+    chunks_c = _sample_text_rows_to_chunks(_MockTok(), ["short"] * 100, need_seqs=4, seq_len=64, gen=gen_c)
+    assert len(chunks_c) == 4 and all(len(c) == 64 for c in chunks_c), f"Expected 4x64 chunks, got {[len(c) for c in chunks_c]}"
+
+    # 12. build_diverse_calib_ids falls back cleanly when pyarrow.parquet is unavailable
+    prev_pq = sys.modules.get("pyarrow.parquet", ...)
+    sys.modules["pyarrow.parquet"] = None  # type: ignore[assignment]
+    try:
+        ids_fb = build_diverse_calib_ids(_MockTok(), n_seqs=4, seq_len=32, extra_parquets=[], seed=7)
+        assert ids_fb.shape == (4, 32), f"Expected (4, 32) fallback tensor, got {tuple(ids_fb.shape)}"
+    finally:
+        if prev_pq is ...:
+            sys.modules.pop("pyarrow.parquet", None)
+        else:
+            sys.modules["pyarrow.parquet"] = prev_pq
+
     print("  PASS: knapsack DP, MCKP DP, calib split filter, E8P12 shape, GGUF per-512 repack, CPU fallback math")
 
 
