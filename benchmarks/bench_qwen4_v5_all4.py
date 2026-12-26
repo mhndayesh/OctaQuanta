@@ -361,6 +361,9 @@ def _extract_llamacpp_smoke_answer(stdout: str, prompt: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+_SMOKE_FIVE_RE = re.compile(r"(?<![0-9.])5(?![0-9]|\.[0-9])")
+
+
 def _bench_llamacpp_smoke(shard1: Path, devices: str, multi_gpu: bool) -> str:
     prompt = "What is 2 + 3? Answer with just the number."
     cmd = [
@@ -375,7 +378,7 @@ def _bench_llamacpp_smoke(shard1: Path, devices: str, multi_gpu: bool) -> str:
     if p.returncode != 0:
         raise RuntimeError(f"llama-cli smoke failed (rc={p.returncode}):\n{(p.stdout + p.stderr)[-1200:]}")
     answer = _extract_llamacpp_smoke_answer(p.stdout, prompt)
-    if not re.search(r"(?<![0-9.])5(?![0-9.])", answer):
+    if not _SMOKE_FIVE_RE.search(answer):
         raise RuntimeError(f"llama-cli smoke test did not produce expected answer '5' for {shard1.name}; got: {answer!r}")
     txt = answer[:160]
     print(f"  [Smoke {shard1.name}] {txt}", flush=True)

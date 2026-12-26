@@ -46,19 +46,22 @@ DEFAULT_PROMPTS_FALLBACK = [
 
 
 def _is_forbidden_split(path: Path, base: Optional[Path] = None) -> bool:
+    forbidden = {"test", "val", "validation", "dev"}
     if base is not None:
         try:
             parts = path.resolve().relative_to(base.resolve()).parts
+            for part in parts:
+                tokens = re.split(r"[^a-z0-9]+", part.lower())
+                if any(tok in forbidden for tok in tokens):
+                    return True
+            return False
         except ValueError:
-            parts = (path.parent.name, path.name)
-    else:
-        parts = (path.parent.name, path.name)
-    forbidden = {"test", "val", "validation", "dev"}
-    for part in parts:
-        tokens = re.split(r"[^a-z0-9]+", part.lower())
-        if any(tok in forbidden for tok in tokens):
+            pass
+    for part in path.parts[:-1]:
+        if part.lower() in forbidden:
             return True
-    return False
+    tokens = re.split(r"[^a-z0-9]+", path.name.lower())
+    return any(tok in forbidden for tok in tokens)
 
 
 def _discover_train_parquets(extra_parquets: Optional[Sequence[Path]] = None) -> List[Path]:
