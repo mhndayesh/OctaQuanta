@@ -10,6 +10,7 @@ Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-gene
 - **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)
 - **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v1.1` runtime with AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU support; up to **173.0 t/s** decode / **3,723.8 t/s** prefill on 1× RX 9070 XT)
 - **Pre-quantized models (Hugging Face Collection):** [`mhndayesh/octaquanta`](https://huggingface.co/collections/mhndayesh/octaquanta) *(one repository per base model holding all its OctaQuanta variants)*
+- **AI Agent Setup Prompt & Cross-Vendor Guide:** [`AGENT_SETUP.md`](AGENT_SETUP.md) *(copy-paste prompt for Claude Code / Cursor / Codex / Antigravity to auto-setup any GPU or CPU)*
 - **Underlying research & ODC paper:** [`mhndayesh/AtomODM-on-demand-construct`](https://github.com/mhndayesh/AtomODM-on-demand-construct)
 - Keeping the Python quantization & export pipeline separate from the C/C++/HIP/CUDA `llama.cpp` fork keeps the inference runtime lean and easy to rebase onto upstream `ggml-org/llama.cpp`.
 

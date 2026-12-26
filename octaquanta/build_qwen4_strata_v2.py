@@ -357,7 +357,7 @@ def build(args: argparse.Namespace) -> None:
 
     args.work_dir.mkdir(parents=True, exist_ok=True)
     meta_path = args.work_dir / "build_meta.json"
-    req_budget_b = int(round(args.expert_budget_gib * (1024 ** 3))) if is_mix else 0
+    req_budget_b = int(args.expert_budget_gib * (1024 ** 3)) if is_mix else 0
     expected_meta = {
         "codec": args.codec,
         "code_id": spec["code_id"],
@@ -366,8 +366,9 @@ def build(args: argparse.Namespace) -> None:
         "cd_sweeps": int(args.cd_sweeps),
         "calib_seqs": int(args.calib_seqs),
         "calib_len": int(args.calib_len),
-        "expert_budget_bytes": req_budget_b,
     }
+    if is_mix:
+        expected_meta["expert_budget_bytes"] = req_budget_b
 
     def _validate_slab_file(il: int, sp: Path) -> None:
         sz = sp.stat().st_size
@@ -593,7 +594,7 @@ def build(args: argparse.Namespace) -> None:
             gc.collect()
 
             np.savez(args.work_dir / "scan_energies.npz", costs=costs_all, errs=errs_all, layer_ids=layer_ids_all, c4=np.array(c4, dtype=np.int64))
-            budget_b = int(args.expert_budget_gib * (1024 ** 3))
+            budget_b = req_budget_b
             sol = solve_projection_mckp(costs_all, errs_all, budget_b, layer_ids=layer_ids_all)
             chosen = sol["chosen_cfg"].reshape(n_layers, E)
             cfg_pair = [("e8p12", "e8p12"), ("e8p12", "qtip30"), ("qtip30", "e8p12"), ("qtip30", "qtip30")]
@@ -626,26 +627,41 @@ def build(args: argparse.Namespace) -> None:
         if mp.exists():
             layer_metrics.append(json.loads(mp.read_text(encoding="utf-8")))
 
-    # Optional isolated GPU 1 worker subprocess (zero P2P, strictly Windows WDDM-safe)
+    # Optional isolated GPU 1 worker subprocess (zero P2P, strictly Windows WDDM-safe, AMD + NVIDIA)
     worker_proc = None
     if not args.verify_layer0_only and args.worker_gpu >= 0:
+        from .odc_hw_backend import detect_hardware
+        hw_w = detect_hardware()
         w_env = os.environ.copy()
-        w_env["HIP_VISIBLE_DEVICES"] = str(args.worker_gpu)
-        w_env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
-        worker_proc = subprocess.Popen(
-            [sys.executable, "-m", "octaquanta.qtip_gpu_worker"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=sys.stderr,
-            text=True,
-            env=w_env,
-        )
-        assert worker_proc.stdout is not None
-        ready_ln = worker_proc.stdout.readline().strip()
-        if ready_ln != "READY":
-            worker_proc.kill()
-            raise RuntimeError(f"GPU {args.worker_gpu} worker failed to start: got {ready_ln!r}")
-        print(f"Dual-GPU active: parent=GPU 0 (experts 0..{E//2 - 1}), worker=GPU {args.worker_gpu} (experts {E//2}..{E-1})", flush=True)
+        if hw_w.vendor == "amd_rocm":
+            w_env["HIP_VISIBLE_DEVICES"] = str(args.worker_gpu)
+            w_env["TORCH_BLAS_PREFER_HIPBLASLT"] = "1"
+            use_worker = True
+        elif hw_w.vendor == "nvidia_cuda":
+            w_env["CUDA_VISIBLE_DEVICES"] = str(args.worker_gpu)
+            use_worker = True
+        else:
+            print(
+                f"WARN: --worker-gpu {args.worker_gpu} requires AMD ROCm or NVIDIA CUDA "
+                f"(detected {hw_w.vendor}); running single-device instead.",
+                flush=True,
+            )
+            use_worker = False
+        if use_worker:
+            worker_proc = subprocess.Popen(
+                [sys.executable, "-m", "octaquanta.qtip_gpu_worker"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=sys.stderr,
+                text=True,
+                env=w_env,
+            )
+            assert worker_proc.stdout is not None
+            ready_ln = worker_proc.stdout.readline().strip()
+            if ready_ln != "READY":
+                worker_proc.kill()
+                raise RuntimeError(f"GPU {args.worker_gpu} worker failed to start: got {ready_ln!r}")
+            print(f"Dual-GPU active ({hw_w.vendor}): parent=GPU 0 (experts 0..{E//2 - 1}), worker=GPU {args.worker_gpu} (experts {E//2}..{E-1})", flush=True)
 
     try:
       with SafetensorsShardReader(args.src) as reader:

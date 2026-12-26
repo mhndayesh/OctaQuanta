@@ -1,0 +1,143 @@
+# OctaQuanta (`ODCE8`) — AI Agent Setup Guide
+
+Want your AI coding agent (Claude Code, Cursor, Codex, Antigravity, Copilot, Gemini CLI) to set up OctaQuanta automatically on **any** machine? Paste the prompt below directly into your agent.
+
+---
+
+## 1. Copy-Paste Prompt for Your AI Agent
+
+```text
+Set up OctaQuanta (ODCE8) on this machine so I can run Qwen4-35B-A3B locally at maximum speed and quality with zero manual tweaking.
+
+Goal:
+1. Inspect my OS, CPU, system RAM, GPU vendor/model, GPU VRAM, and free disk space.
+2. Pick the best OctaQuanta runtime and model variant for my exact hardware using the rules below.
+3. Clone/build or download the prebuilt runtime and model files, keep all automatic ODCE8 optimizations enabled, and start the local server.
+4. Verify the server responds to a quick test prompt and report the exact URL, model, backend, active optimizations, and any optional override flags.
+
+Strict Rules:
+- NEVER use stock llama.cpp, stock Strata, or stock LM Studio — they cannot read ODCE8 tensor types (codes 9-13 / GGML 44-49).
+  - For `.strata v1.1`: use https://github.com/mhndayesh/octaquanta-Strata (branch `odce8-q4lite`).
+  - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
+  - For quantizing/exporting models: use https://github.com/mhndayesh/OctaQuanta (branch `main`).
+- Vendor routing:
+  - AMD ROCm (RX 7000/9000, Strix Halo, MI*): BOTH forks have native GPU kernels. Prefer `octaquanta-Strata` for peak speed (up to 173 t/s decode / 3,724 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
+  - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
+  - Intel Arc (SYCL / oneAPI): use `octaquanta-Strata` (native SYCL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on Intel Arc.
+  - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.
+  - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
+- Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
+  - Single 16 GB GPU (Strata): `Qwen4-35B-A3B-OQ2_3_Compact.strata` + `PLE-Q4_0.gguf` + `MTP.strata` (or local Tier 2 `v4` `e8p12` / `mix` / `qtip25` when available).
+  - Single 16 GB GPU (GGUF): `OQ2_3_Compact` (fastest), `OQ3_UltraSmall` (best size/GSM8K), or `OQ3_HQ` with `-ctk q8_0 -ctv q8_0` (best published Tier 1 PPL).
+  - Dual 16 GB GPUs or 24+ GB GPU: `OQ3_HQ` (Strata `--gpu2 1 --split-layer 24 --embed-host off`; `llama.cpp` `-sm layer`).
+- Verify before finishing: confirm `/health` returns OK, run one short non-empty generation prompt (no NaN/loops), and print the final launch command + stop command.
+- Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
+```
+
+---
+
+## 2. Hardware -> Stack & Variant Decision Table
+
+| Hardware | Recommended Stack | Native GPU Kernels | Recommended Published Model | Expected Role |
+|---|---|---|---|---|
+| **AMD ROCm** (`gfx1030..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `OQ2_3_Compact` (1x 16 GB) / `OQ3_HQ` (2x 16 GB) | Fastest on 1x 16 GB (`128-173 t/s` Strata, `100-112 t/s` GGUF) |
+| **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; portable `width=32` + `dp4a`) | `OQ2_3_Compact` (1x 16 GB) / `OQ3_HQ` (24 GB+) | Full native GPU speed + all tricks |
+| **Intel Arc** (SYCL / oneAPI) | **`octaquanta-Strata`** | YES (`q4_sy_moe.cpp`, codes `9..13`) | `OQ2_3_Compact` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
+| **Apple Silicon** (M1-M5 Metal) | **`octaquanta-Strata`** | YES (`q4m_moe.metal`, codes `9..13`) | `OQ2_3_Compact` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
+| **CPU-only** (x86-64 / ARM64) | Either fork | CPU (`AVX2`/`AVX-512`/scalar) | `OQ2_3_Compact` or `OQ3_UltraSmall` | Run `llama-server -ngl 0 --no-repack` |
+
+---
+
+## 3. What Runs Automatically vs Optional Overrides
+
+### Enabled Automatically (Zero Config)
+- **`OctaQuanta` (Python quantizer):**
+  - Auto-detects AMD ROCm (`hiprtc` -> `.hsaco`), NVIDIA CUDA (`nvrtc` -> `.ptx`), Intel XPU / Apple MPS / CPU (`pytorch_fallback` with exact math).
+  - Persistently caches compiled fused kernels under `~/.cache/odc_e8_kernels`.
+  - Auto-sets `TORCH_BLAS_PREFER_HIPBLASLT=1` on RDNA3/4 (`gfx11`/`gfx12`), `allow_tf32=True` on NVIDIA Ampere+, and enforces a 40 GB RAM guard.
+  - Isolated 2-GPU worker (`--worker-gpu 1`) auto-selects `HIP_VISIBLE_DEVICES` (AMD) or `CUDA_VISIBLE_DEVICES` (NVIDIA).
+- **`octaquanta-Strata` (`.strata v1.1`):**
+  - `S-003` (`E8P12` 2 KiB LDS bit-31 parity + `QTIP` 16-bit loads) — always ON.
+  - `STRATA_ODCE8_HOT_BITS=5` (bit-exact 5-bit hot-expert VRAM cache) — ON by default.
+  - `STRATA_Q4_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `-43.3%` VRAM/BW) — **auto ON for ODCE8** (`0` to disable).
+  - `STRATA_ODCE8_ACT_Q8=1` (Q8 activations on `N <= 16` routed MoE decode) — **auto ON for ODCE8** (`0` to disable).
+  - `STRATA_Q4_MTP_BITS=4` & `STRATA_Q4_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head) — **auto ON for ODCE8** (`0` to disable).
+  - `STRATA_Q4_ONE_STREAM=1` — **auto ON on HIP+ODCE8** (`0` for dual-stream).
+  - `--split-layer 24` — auto-selected when `--gpu2` is passed.
+- **`octaquanta-llama.cpp` (`.gguf`):**
+  - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
+  - `ODCE8_WMMA_I8=1` (RDNA4 INT8 WMMA prefill) — ON by default (`0` for FP16).
+  - `ODCE8_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `1.65x` faster) — **auto ON** (`0` to disable).
+  - `ODCE8_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head, `1.86x` faster) — **auto ON** (`0` to disable).
+  - Async D2D `h_nextn` MTP persistence & per-`buft` multi-GPU `-sm layer` RHT signs — always ON.
+
+### Optional Overrides (Only If Needed)
+- **Disable any auto trick:** set its env var to `0` (e.g., `STRATA_ODCE8_ACT_Q8=0`, `STRATA_Q4_TIERED_HEAD=0`, `ODCE8_TIERED_HEAD=0`, `ODCE8_MTP_HEAD_Q4=0`, `ODCE8_HOT_CACHE_MB=0`).
+- **Fit full 3-bit `OQ3_HQ` on 1x 16 GB GPU:**
+  - Strata: `STRATA_Q4_TRUNK_COMPACT=gdn_s4`
+  - `llama.cpp`: `-ctk q8_0 -ctv q8_0`
+- **Multi-GPU (2x 16 GB):**
+  - Strata: `--device 0 --gpu2 1 --split-layer 24 --embed-host off`
+  - `llama.cpp`: `-sm layer` (works cleanly across both GPUs thanks to per-`buft` RHT signs).
+
+---
+
+## 4. Quick Build & Launch Commands
+
+### `octaquanta-llama.cpp` (GGUF)
+```bash
+# Linux / macOS auto-detect (builds if needed, downloads model, launches Web UI)
+./scripts/octaquanta/octaquanta-launch.sh
+
+# Windows 1-click launcher (prebuilt zip from GitHub Releases)
+Start-OctaQuanta-Chat.bat
+
+# Manual AMD ROCm (Linux)
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_HIP=ON -DGGML_HIP_GRAPHS=ON -DAMDGPU_TARGETS=gfx1201
+cmake --build build --target llama-server llama-cli llama-bench -j
+
+# Manual NVIDIA CUDA (Linux/Windows; add -DGGML_CUDA_NO_PEER_COPY=ON on Windows WDDM)
+cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_CUDA=ON
+cmake --build build --target llama-server llama-cli llama-bench -j
+
+# Serve with MTP(2)
+./build/bin/llama-server -m <shard1.gguf> -ngl 99 -c 4096 --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 8080
+```
+
+### `octaquanta-Strata` (`.strata v1.1`)
+```bash
+# AMD ROCm / HIP (Linux)
+cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"
+cmake --build build-q4lite-hip --target strata-q4-lite q4_specmoeoff_cpu_test -j
+
+# NVIDIA CUDA
+cmake -S engine/src/q4lite -B build-q4lite-cuda -G Ninja -DQ4LITE_CUDA_ARCH="86;89;90;120" -DQ4LITE_BW_Q4=ON
+cmake --build build-q4lite-cuda --target strata-q4-lite q4_specmoeoff_cpu_test -j
+
+# Intel Arc SYCL (oneAPI)
+cmake -S engine/src/q4lite/sycl/port -B build-q4lite-sycl -G Ninja -DCMAKE_C_COMPILER=icx -DCMAKE_CXX_COMPILER=icx -DQ4LITE_SYCL=ON -DQ4LITE_SYCL_TARGETS=intel_gpu_bmg_g31
+cmake --build build-q4lite-sycl --target strata-q4-lite -j
+
+# Launch (all verified ODCE8 optimizations auto-enabled)
+./strata-q4-lite \
+  --model Qwen4-35B-A3B-OQ2_3_Compact.strata \
+  --ple-gguf Qwen4-35B-A3B-PLE-Q4_0.gguf \
+  --mtp Qwen4-35B-A3B-MTP.strata \
+  --spec 2 --pack-s8 --ple-io mmap --serve
+```
+
+### `OctaQuanta` (Quantizer & Exporter)
+```bash
+pip install -e .
+python -m tests.test_verify
+```
+
+---
+
+## 5. Troubleshooting Cheat Sheet
+
+- **Slow / host-spill warning (`experts spilled to host RAM`):** Use `--gpu2 1 --split-layer 24 --embed-host off`, `STRATA_Q4_TRUNK_COMPACT=gdn_s4`, or switch to a smaller 11.9-13.9 GB model (`OQ2_3_Compact` or Tier 2 `e8p12`/`mix`/`qtip25`).
+- **Windows ROCm DLL not found:** Prepend `<ROCM_VENV>\_rocm_sdk_core\bin` to `PATH`.
+- **Stale CMake cache after moving folders:** Delete `<build_dir>\CMakeCache.txt` and `<build_dir>\build.ninja`, then reconfigure.
+- **Intel Arc or Apple Silicon user running `octaquanta-llama.cpp`:** It intentionally falls back to CPU (`-ngl 0 --no-repack`) because Metal/SYCL ODCE8 kernels live in **`octaquanta-Strata`**.
+- **Verify zero-config `OctaQuanta` CPU math:** `HIP_VISIBLE_DEVICES=-1 python -c "from tests.test_verify import test_cpu_unit_regressions; test_cpu_unit_regressions()"`.
