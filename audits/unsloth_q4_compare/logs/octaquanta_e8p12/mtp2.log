@@ -1,0 +1,53 @@
+CMD: <LLAMA_BIN>\llama-speculative-simple.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 1024 -n 128 --temp 0 --spec-type draft-mtp --spec-draft-n-max 2 -p Explain in detail how a modern CPU branch predictor works, including branch history tables, two-level adaptive predictors, branch target buffers, and return address stacks. Be thorough and clear.
+HIP_VISIBLE_DEVICES=0
+TORCH_BLAS_PREFER_HIPBLASLT=1
+RC: 0
+ELAPSED_S: 9.6
+--- STDOUT ---
+
+
+Explain in detail how a modern CPU branch predictor works, including branch history tables, two-level adaptive predictors, branch target buffers, and return address stacks. Be thorough and clear.
+
+Modern CPU branch prediction is a sophisticated mechanism designed to guess the outcome of conditional branches (e.g., `if` statements) and the destination of unconditional jumps before the instruction is actually executed. This allows the processor to fetch and decode subsequent instructions speculatively, keeping the pipeline busy. The evolution of these predictors has moved from simple local history to complex global and multi-level adaptive systems.
+
+Here is a detailed breakdown of the core components that constitute a modern branch predictor.
+
+### 1. The Foundation: Local History and Branch History Tables
+
+Early predictors relied on **Local History**, which tracks the recent outcomes of a specific branch. However
+
+
+
+
+--- STDERR ---
+0.06.327.597 W resolve_fused_ops: layer 3 is assigned to device ROCm0 but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)
+0.06.327.604 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.06.355.462 I cmn          init: llama threadpool init, n_threads = 20
+0.06.566.816 I common_speculative_init_result: creating MTP draft context against the target model '<GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf'
+0.06.574.199 W resolve_fused_ops: layer 40 is assigned to device ROCm0 but Flash Attention over K/V rows is assigned to device CPU (usually due to missing support)
+0.06.574.202 W resolve_fused_ops: Flash Attention over K/V rows not supported, set to disabled
+0.06.605.889 W h_nextn_dev_alloc: the device has no events, extracting the h_nextn rows to host memory
+0.08.040.923 I encoded   36 tokens in    0.156 seconds, speed:  230.170 t/s
+0.08.040.924 I decoded  129 tokens in    1.280 seconds, speed:  100.760 t/s
+0.08.040.924 I 
+0.08.040.924 I n_draft   = 2
+0.08.040.924 I n_predict = 129
+0.08.040.924 I n_drafted = 129
+0.08.040.924 I n_accept  = 64
+0.08.040.925 I accept    = 49.612%
+0.08.040.925 I 
+0.08.040.925 I draft:
+
+0.08.040.947 I 
+0.08.040.948 I target:
+
+0.08.040.950 I common_perf_print:    sampling time =      34.27 ms
+0.08.040.951 I common_perf_print:    samplers time =      14.34 ms /   129 tokens
+0.08.040.951 I common_perf_print:        load time =    6340.16 ms
+0.08.040.953 I common_perf_print: prompt eval time =     918.13 ms /   229 tokens (    4.01 ms per token,   249.42 tokens per second)
+0.08.040.954 I common_perf_print:        eval time =       0.00 ms /     1 runs   (    0.00 ms per token,      inf tokens per second)
+0.08.040.954 I common_perf_print:       total time =    1474.17 ms /   230 tokens
+0.08.040.955 I common_perf_print: unaccounted time =     521.77 ms /  35.4 %      (total - sampling - prompt eval - eval) / (total)
+0.08.040.955 I common_perf_print:    graphs reused =         62
+0.08.040.956 I common_perf_print:   graph reallocs =          0    /     0        (same size) / (changed size)
+

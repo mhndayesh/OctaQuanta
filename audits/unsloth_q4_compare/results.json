@@ -1,0 +1,1741 @@
+{
+  "meta": {
+    "timestamp_utc": "2026-12-27T17:15:37+00:00",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "hardware": "2x AMD Radeon RX 9070 XT (gfx1201, 16 GB each), 64 GB RAM",
+    "long_3k_memo_tokens": 3218,
+    "wt2_chunks": 60,
+    "wt2_ctx": 512,
+    "prompt_count": 8
+  },
+  "models": {
+    "unsloth_ud_q4_k_m": {
+      "key": "unsloth_ud_q4_k_m",
+      "label": "Unsloth UD-Q4_K_M",
+      "codec": "UD-Q4_K_M",
+      "is_unsloth": true,
+      "gguf_s1_gb": 23.664,
+      "strata_gb": null,
+      "llama_gpu2": true,
+      "strata_gpu2": false,
+      "strata_spec": 0,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.1628,
+        "stderr": 0.15582,
+        "elapsed_s": 104.5
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 53.0,
+        "pp128": 1363.07,
+        "pp128_std": 16.14,
+        "pp512": 500.6,
+        "pp512_std": 13.33,
+        "pp4096": 567.2,
+        "pp4096_std": 5.56,
+        "tg128": 73.32,
+        "tg128_std": 0.18
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 24.063,
+        "decoded": 131,
+        "n_drafted": 130,
+        "n_accept": 66,
+        "elapsed_s": 19.7
+      },
+      "llama_mtp2_flavor": "Qwen4-35B-A3B-GGUF",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 72.6,
+          "gen_tps": 49.7,
+          "elapsed_s": 21.8
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 44,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 121.7,
+          "gen_tps": 46.5,
+          "elapsed_s": 21.7
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1479,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**Shared-memory (LDS) bank conflicts.** GPU shared memory (called LDS on AMD) is split into a fixed number of banks \u2014 typically 32 on both NVIDIA and AMD \u2014 each able to serve one address per cycle. When threads in the same warp (or wavefront) access different addresses that map t",
+          "rc": 0,
+          "pp_tps": 208.4,
+          "gen_tps": 49.9,
+          "elapsed_s": 29.2
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 207,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Start: 480 GPUs \\n  \\n Step 1 \u2014 Monday shipment: 35% of 480 = 0.35 \u00d7 480 = 168 shipped \\n Remaining: 480 \u2212 168 = 312 \\n  \\n Step 2 \u2014 Tuesday receipt: 312 + 112 = 424 \\n  \\n Step 3 \u2014 Split across 4 hubs: 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 236.8,
+          "gen_tps": 73.0,
+          "elapsed_s": 16.5
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 701,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Fix Dana.** \\n Rule (2) places Dana in seat 4. That leaves seats 1, 2, and 3 for Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2), (2,3). \\n  \\n - If they t",
+          "rc": 0,
+          "pp_tps": 268.2,
+          "gen_tps": 60.7,
+          "elapsed_s": 20.6
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 809,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "## Identifying the bugs \\n  \\n 1. **`left` can move backwards.** If a character was last seen *before* the current window start, `left = seen[ch] + 1` would shrink the window from the left incorrectly. It must be `left = max(left, seen[ch] + 1)`. \\n 2. **Off\u2011by\u2011one in the length.** The wi",
+          "rc": 0,
+          "pp_tps": 312.9,
+          "gen_tps": 70.4,
+          "elapsed_s": 23.0
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 133,
+          "strict_raw_json": true,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "rc": 0,
+          "pp_tps": 268.2,
+          "gen_tps": 70.6,
+          "elapsed_s": 20.7
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1693,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. The Five Values \\n  \\n | Parameter | Value | Location in memo | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | Section 4 (\"Important Program Note\") | \\n | Thermal cap | **83.5 \u00b0C** (continuous sustained junction, full multi-card load) | Section 10 (\"Hardware Safety Constraint\")",
+          "rc": 0,
+          "pp_tps": 2914.5,
+          "gen_tps": 70.4,
+          "elapsed_s": 22.2
+        }
+      }
+    },
+    "octaquanta_ultra": {
+      "key": "octaquanta_ultra",
+      "label": "OctaQuanta v5 Ultra",
+      "codec": "S4_K (4.0 bpw)",
+      "is_unsloth": false,
+      "gguf_s1_gb": 20.264,
+      "strata_gb": 19.916,
+      "llama_gpu2": true,
+      "strata_gpu2": true,
+      "strata_spec": 3,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.1645,
+        "stderr": 0.15537,
+        "elapsed_s": 35.8
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 24.5,
+        "pp128": 1148.0,
+        "pp128_std": 34.79,
+        "pp512": 1861.89,
+        "pp512_std": 12.65,
+        "pp4096": 2497.93,
+        "pp4096_std": 16.43,
+        "tg128": 81.64,
+        "tg128_std": 0.36
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 75.074,
+        "decoded": 131,
+        "n_drafted": 131,
+        "n_accept": 65,
+        "elapsed_s": 13.4
+      },
+      "llama_mtp2_flavor": "qwen4_v5_ultra",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 142.0,
+          "gen_tps": 71.7,
+          "elapsed_s": 11.9
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 44,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 206.0,
+          "gen_tps": 77.2,
+          "elapsed_s": 12.1
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1360,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**Shared-memory bank conflicts.** GPU shared memory (called LDS on AMD) is split into a fixed number of banks \u2014 typically 32 on NVIDIA \u2014 and consecutive 32-bit words map to consecutive banks. When threads in the same warp access the same bank but different addresses, those access",
+          "rc": 0,
+          "pp_tps": 375.5,
+          "gen_tps": 79.5,
+          "elapsed_s": 16.2
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 275,
+          "extracted": "106",
+          "pass": true,
+          "preview": "**Step 1 \u2014 Monday shipment:** \\n 35% of 480 = 0.35 \u00d7 480 = **168 GPUs shipped** \\n  \\n **Step 2 \u2014 Remaining after shipment:** \\n 480 \u2212 168 = **312 GPUs** \\n  \\n **Step 3 \u2014 Tuesday receipt:** \\n 312 + 112 = **424 GPUs** \\n  \\n **Step 4 \u2014 Split across 4 hubs:** \\n 424 \u00f7 4 = **106 GPUs per hub** \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 312.1,
+          "gen_tps": 80.9,
+          "elapsed_s": 13.3
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 775,
+          "extracted": null,
+          "pass": false,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Fix Dana.** \\n Rule (2) puts Dana in seat 4. That leaves seats 1, 2, and 3 for Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3). \\n  \\n - If they t",
+          "rc": 0,
+          "pp_tps": 404.9,
+          "gen_tps": 81.1,
+          "elapsed_s": 14.9
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 1191,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "## Identifying the bugs \\n  \\n 1. **Off\u2011by\u2011one in the length calculation.** The window `[left, right]` contains `right - left + 1` characters, so `right - left` undercounts by one. \\n 2. **`left` can move backwards.** If a character was last seen *before* the current window start, `seen[c",
+          "rc": 0,
+          "pp_tps": 465.4,
+          "gen_tps": 80.4,
+          "elapsed_s": 16.1
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 136,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "rc": 0,
+          "pp_tps": 422.7,
+          "gen_tps": 79.8,
+          "elapsed_s": 12.9
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1737,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "**1. The five values** \\n  \\n | Item | Value | Location in memo | \\n |---|---|---| \\n | Project codename | **HELIOS-742** (next-generation thermal-control revision) | After Section 4 | \\n | Thermal cap | **83.5 \u00b0C** \u2014 continuous sustained junction thermal cap, must never be exceeded under full ",
+          "rc": 0,
+          "pp_tps": 2435.3,
+          "gen_tps": 77.0,
+          "elapsed_s": 18.0
+        }
+      },
+      "strata_plain": {
+        "pp128": 1082.6,
+        "pp512": 2558.1,
+        "tg128": 89.82
+      },
+      "strata_mtp": {
+        "pp128": 1186.3,
+        "pp512": 2357.6,
+        "tg128": 186.8
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 305.6,
+          "gen_tps": 40.11
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 27,
+          "pass": true,
+          "preview": "90 km \u00f7 1.5 h = **60 km/h**",
+          "ptoks": 45,
+          "pp_tps": 404.1,
+          "gen_tps": 149.59
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1174,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (known as LDS on AMD hardware) is a fast, low-latency memory space accessible by threads within the same workgroup, but it is physically organized into distinct banks that can service only one memory access per cycle. A bank conflict occurs when multiple threads",
+          "ptoks": 105,
+          "pp_tps": 741.8,
+          "gen_tps": 120.91
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 239,
+          "extracted": "106",
+          "pass": true,
+          "preview": "## Step-by-step \\n  \\n **1. Start:** 480 GPUs \\n  \\n **2. Ship 35% on Monday:** \\n - Shipped: 0.35 \u00d7 480 = 168 \\n - Remaining: 480 \u2212 168 = 312 \\n  \\n **3. Receive 112 on Tuesday:** \\n - 312 + 112 = 424 \\n  \\n **4. Split equally across 4 hubs:** \\n - 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 656.7,
+          "gen_tps": 151.15
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 672,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Anchor Dana.** \\n Rule (2) puts Dana in seat 4, so seats 1, 2, and 3 hold Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3). \\n  \\n - **Case A:** Am",
+          "ptoks": 117,
+          "pp_tps": 890.3,
+          "gen_tps": 133.31
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 959,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "ptoks": 147,
+          "pp_tps": 1016.3,
+          "gen_tps": 158.39
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 136,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "ptoks": 138,
+          "pp_tps": 1118.5,
+          "gen_tps": 171.8
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 884,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "Based on the internal architecture memo provided, here are the answers to your questions: \\n  \\n **1. Exact Values from the Memo** \\n  \\n *   **Project Codename:** HELIOS-742 \\n *   **Thermal Cap:** 83.5 C \\n *   **Ring Buffer Size:** 4096 KB \\n *   **Fail-safe Timeout:** 17.5 ms \\n *   **Checksum Salt:",
+          "ptoks": 3230,
+          "pp_tps": 1934.7,
+          "gen_tps": 126.3
+        }
+      }
+    },
+    "octaquanta_ultra_lite": {
+      "key": "octaquanta_ultra_lite",
+      "label": "OctaQuanta v5 Ultra-Lite",
+      "codec": "S4_K + E8P12",
+      "is_unsloth": false,
+      "gguf_s1_gb": 17.828,
+      "strata_gb": 17.467,
+      "llama_gpu2": true,
+      "strata_gpu2": true,
+      "strata_spec": 3,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.2461,
+        "stderr": 0.15712,
+        "elapsed_s": 34.1
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 24.6,
+        "pp128": 1114.78,
+        "pp128_std": 49.86,
+        "pp512": 1791.8,
+        "pp512_std": 23.51,
+        "pp4096": 2440.04,
+        "pp4096_std": 18.47,
+        "tg128": 81.67,
+        "tg128_std": 0.93
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 74.43,
+        "decoded": 131,
+        "n_drafted": 130,
+        "n_accept": 66,
+        "elapsed_s": 13.3
+      },
+      "llama_mtp2_flavor": "qwen4_v5_ultra_lite",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 129.7,
+          "gen_tps": 72.3,
+          "elapsed_s": 12.3
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 44,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 209.7,
+          "gen_tps": 81.6,
+          "elapsed_s": 11.7
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1288,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**Shared-memory bank conflicts.** GPU shared memory (called LDS on AMD) is split into banks \u2014 typically 32 on NVIDIA, 64 on AMD \u2014 and consecutive 4-byte words map to consecutive banks. When threads in a warp access different words that land in the same bank, those accesses serial",
+          "rc": 0,
+          "pp_tps": 349.5,
+          "gen_tps": 65.9,
+          "elapsed_s": 16.6
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 275,
+          "extracted": "106",
+          "pass": true,
+          "preview": "**Step 1 \u2014 Monday shipment:** \\n 35% of 480 = 0.35 \u00d7 480 = **168 GPUs shipped** \\n  \\n **Step 2 \u2014 Remaining after shipment:** \\n 480 \u2212 168 = **312 GPUs** \\n  \\n **Step 3 \u2014 Tuesday receipt:** \\n 312 + 112 = **424 GPUs** \\n  \\n **Step 4 \u2014 Split across 4 hubs:** \\n 424 \u00f7 4 = **106 GPUs per hub** \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 302.3,
+          "gen_tps": 69.6,
+          "elapsed_s": 13.3
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 788,
+          "extracted": null,
+          "pass": false,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Fix Dana.** \\n Rule (2) puts Dana in seat 4. That leaves seats 1, 2, 3 for Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3). \\n  \\n - If they take ",
+          "rc": 0,
+          "pp_tps": 402.9,
+          "gen_tps": 77.3,
+          "elapsed_s": 14.9
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 1067,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "Looking at the code, I can spot two bugs: \\n  \\n 1. **Off-by-one in length calculation**: `right - left` gives the count of characters *between* the indices, not including `right`. The correct window length is `right - left + 1`. \\n 2. **Missing guard on `left` update**: When `ch` is in `",
+          "rc": 0,
+          "pp_tps": 355.2,
+          "gen_tps": 77.7,
+          "elapsed_s": 18.8
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 124,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{\"model\": \"Qwen4-35B-A3B v5\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "rc": 0,
+          "pp_tps": 367.2,
+          "gen_tps": 78.7,
+          "elapsed_s": 15.7
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1507,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. The Five Values \\n  \\n | Item | Value | Location in memo | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | Section 4 (\"Important Program Note\") | \\n | Thermal cap | **83.5 C** (continuous sustained junction, full multi-card load) | Section 10 (\"Hardware Safety Constraint\") | \\n | R",
+          "rc": 0,
+          "pp_tps": 2310.1,
+          "gen_tps": 74.0,
+          "elapsed_s": 21.1
+        }
+      },
+      "strata_plain": {
+        "pp128": 1189.1,
+        "pp512": 2585.8,
+        "tg128": 79.27
+      },
+      "strata_mtp": {
+        "pp128": 1004.3,
+        "pp512": 2374.8,
+        "tg128": 100.04
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 289.2,
+          "gen_tps": 36.13
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 18,
+          "pass": true,
+          "preview": "90 \u00f7 1.5 = 60 km/h",
+          "ptoks": 45,
+          "pp_tps": 387.7,
+          "gen_tps": 121.24
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1237,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (known as LDS on AMD architectures) is organized into banks that allow simultaneous access by multiple threads, but performance degrades significantly when threads in the same warp attempt to access different memory addresses within the same bank. This contentio",
+          "ptoks": 105,
+          "pp_tps": 663.7,
+          "gen_tps": 117.45
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 233,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Starting: 480 GPUs. \\n  \\n Monday: ships 35% of 480 = 0.35 \u00d7 480 = 168 GPUs shipped. \\n Remaining: 480 \u2212 168 = 312 GPUs. \\n  \\n Tuesday: receives 112 GPUs \u2192 312 + 112 = 424 GPUs. \\n  \\n Split equally across 4 hubs: 424 \u00f7 4 = 106 GPUs per hub. \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 612.0,
+          "gen_tps": 121.97
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 803,
+          "extracted": null,
+          "pass": false,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Fix Dana.** \\n Rule (2) puts Dana in seat 4, so seats 1, 2, and 3 are left for Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3). Pair (3,4) i",
+          "ptoks": 117,
+          "pp_tps": 717.3,
+          "gen_tps": 115.23
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 639,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "ptoks": 147,
+          "pp_tps": 1050.9,
+          "gen_tps": 148.02
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 121,
+          "strict_raw_json": true,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "ptoks": 138,
+          "pp_tps": 1141.6,
+          "gen_tps": 163.31
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 885,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "Based on the internal architecture memo provided, here are the answers to your questions: \\n  \\n **1. Exact Values** \\n  \\n *   **Project Codename:** HELIOS-742 \\n *   **Thermal Cap:** 83.5 C \\n *   **Ring Buffer Size:** 4096 KB \\n *   **Fail-safe Timeout:** 17.5 ms \\n *   **Checksum Salt:** NOVA-9183 \\n  \\n ",
+          "ptoks": 3230,
+          "pp_tps": 1980.2,
+          "gen_tps": 115.82
+        }
+      }
+    },
+    "octaquanta_qtip30": {
+      "key": "octaquanta_qtip30",
+      "label": "OctaQuanta v5 QTIP-3.0",
+      "codec": "QTIP-3.0 (3.0 bpw)",
+      "is_unsloth": false,
+      "gguf_s1_gb": 16.521,
+      "strata_gb": 15.89,
+      "llama_gpu2": true,
+      "strata_gpu2": false,
+      "strata_spec": 2,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.1873,
+        "stderr": 0.15585,
+        "elapsed_s": 32.3
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 24.7,
+        "pp128": 1117.36,
+        "pp128_std": 25.54,
+        "pp512": 1802.99,
+        "pp512_std": 8.21,
+        "pp4096": 2448.48,
+        "pp4096_std": 24.86,
+        "tg128": 72.85,
+        "tg128_std": 0.69
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 61.478,
+        "decoded": 130,
+        "n_drafted": 131,
+        "n_accept": 64,
+        "elapsed_s": 19.5
+      },
+      "llama_mtp2_flavor": "qwen4_v5_qtip30_mtp25",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 125.2,
+          "gen_tps": 55.1,
+          "elapsed_s": 10.9
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 44,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 193.9,
+          "gen_tps": 65.5,
+          "elapsed_s": 11.3
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1454,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**Shared-memory (LDS) bank conflicts** \\n  \\n GPU shared memory (called LDS on AMD) is split into banks \u2014 typically 32 on NVIDIA and 32 on AMD \u2014 where each bank serves one 4-byte word per cycle. A bank conflict occurs when two or more threads in the same warp access *different* address",
+          "rc": 0,
+          "pp_tps": 353.3,
+          "gen_tps": 71.3,
+          "elapsed_s": 16.3
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 179,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Start: 480 GPUs. \\n  \\n Monday: ships 35% \u2192 480 \u00d7 0.35 = 168 shipped, leaving 480 \u2212 168 = 312. \\n  \\n Tuesday: receives 112 \u2192 312 + 112 = 424. \\n  \\n Split across 4 hubs: 424 \u00f7 4 = 106. \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 284.7,
+          "gen_tps": 72.2,
+          "elapsed_s": 12.4
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 372,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4, so Amina and Bilal must occupy seats 1\u20133 as an adjacent pair. That leaves only two options: (Amina, Bilal) in seats 1\u20132 with Chen in seat 3, or (Amina, Bilal) in seats 2\u20133 with Chen in seat 1. Rule 3 rules out Chen in seat 1, so the first arrangement holds. \\n  \\n - ",
+          "rc": 0,
+          "pp_tps": 400.1,
+          "gen_tps": 72.7,
+          "elapsed_s": 12.7
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 922,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "rc": 0,
+          "pp_tps": 444.4,
+          "gen_tps": 72.8,
+          "elapsed_s": 14.5
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 136,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "rc": 0,
+          "pp_tps": 419.4,
+          "gen_tps": 72.1,
+          "elapsed_s": 11.8
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1647,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. The Five Values \\n  \\n | Item | Value | Location in memo | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | \"Important Program Note,\" after Section 4 | \\n | Thermal cap (sustained junction, full multi-card load) | **83.5 \u00b0C** | \"Hardware Safety Constraint,\" after Section 10 | \\n | R",
+          "rc": 0,
+          "pp_tps": 2363.5,
+          "gen_tps": 70.2,
+          "elapsed_s": 17.3
+        }
+      },
+      "strata_plain": {
+        "pp128": 1294.4,
+        "pp512": 2707.9,
+        "tg128": 93.71
+      },
+      "strata_mtp": {
+        "pp128": 356.4,
+        "pp512": 790.2,
+        "tg128": 107.6
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 266.2,
+          "gen_tps": 36.17
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 27,
+          "pass": true,
+          "preview": "90 km \u00f7 1.5 h = **60 km/h**",
+          "ptoks": 45,
+          "pp_tps": 352.0,
+          "gen_tps": 108.48
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1080,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (LDS) is divided into banks, and a bank conflict occurs when multiple threads in the same warp attempt to access different addresses within the same bank simultaneously, forcing the hardware to serialize the requests and significantly reducing memory throughput.",
+          "ptoks": 105,
+          "pp_tps": 252.3,
+          "gen_tps": 115.72
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 235,
+          "extracted": "106",
+          "pass": true,
+          "preview": "**Step 1 \u2014 Monday shipment:** \\n 35% of 480 = 0.35 \u00d7 480 = 168 GPUs shipped \\n 480 \u2212 168 = 312 GPUs remaining \\n  \\n **Step 2 \u2014 Tuesday receipt:** \\n 312 + 112 = 424 GPUs total \\n  \\n **Step 3 \u2014 Split across 4 hubs:** \\n 424 \u00f7 4 = 106 GPUs per hub \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 233.2,
+          "gen_tps": 121.34
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 293,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4. Amina and Bilal must sit together with Amina immediately left of Bilal, so they occupy seats 1-2 or 2-3. If they took seats 2-3, Chen would be forced into seat 1, which is forbidden. So Amina and Bilal take seats 1-2, leaving Chen in seat 3. \\n  \\n ORDER: Amina, Bila",
+          "ptoks": 117,
+          "pp_tps": 284.7,
+          "gen_tps": 108.38
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 745,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "ptoks": 147,
+          "pp_tps": 312.7,
+          "gen_tps": 121.68
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 121,
+          "strict_raw_json": true,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "ptoks": 138,
+          "pp_tps": 306.4,
+          "gen_tps": 123.31
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 884,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "Based on the internal architecture memo provided, here are the answers to your questions: \\n  \\n **1. Exact Values from the Memo** \\n  \\n *   **Project Codename:** HELIOS-742 \\n *   **Thermal Cap:** 83.5 C \\n *   **Ring Buffer Size:** 4096 KB \\n *   **Fail-safe Timeout:** 17.5 ms \\n *   **Checksum Salt:",
+          "ptoks": 3230,
+          "pp_tps": 596.6,
+          "gen_tps": 102.73
+        }
+      }
+    },
+    "octaquanta_qtip25": {
+      "key": "octaquanta_qtip25",
+      "label": "OctaQuanta v5 QTIP-2.5",
+      "codec": "QTIP-2.5 (2.5 bpw)",
+      "is_unsloth": false,
+      "gguf_s1_gb": 14.507,
+      "strata_gb": 13.877,
+      "llama_gpu2": false,
+      "strata_gpu2": false,
+      "strata_spec": 2,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.2621,
+        "stderr": 0.15737,
+        "elapsed_s": 33.3
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 21.6,
+        "pp128": 1305.9,
+        "pp128_std": 6.66,
+        "pp512": 1919.0,
+        "pp512_std": 7.51,
+        "pp4096": 2326.06,
+        "pp4096_std": 8.54,
+        "tg128": 94.55,
+        "tg128_std": 0.92
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 95.115,
+        "decoded": 129,
+        "n_drafted": 128,
+        "n_accept": 65,
+        "elapsed_s": 16.4
+      },
+      "llama_mtp2_flavor": "qwen4_v5_qtip25_mtp25",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 157.5,
+          "gen_tps": 76.9,
+          "elapsed_s": 9.2
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 18,
+          "pass": true,
+          "preview": "90 \u00f7 1.5 = 60 km/h",
+          "rc": 0,
+          "pp_tps": 251.2,
+          "gen_tps": 87.8,
+          "elapsed_s": 9.2
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1530,
+          "mentions_bank": true,
+          "tests_passed": "0/6",
+          "test_detail": "no_python_block",
+          "pass": false,
+          "preview": "## GPU Shared-Memory (LDS) Bank Conflicts \\n  \\n Shared memory (called LDS on AMD GPUs) is split into a fixed number of banks \u2014 typically 32 \u2014 each serving one request per cycle, so a single access can only be serviced in parallel if the threads in a wavefront/warp hit *different* bank",
+          "rc": 0,
+          "pp_tps": 427.6,
+          "gen_tps": 91.7,
+          "elapsed_s": 13.2
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 212,
+          "extracted": "106",
+          "pass": true,
+          "preview": "**Step 1 \u2014 Ship 35% on Monday:** \\n 480 \u00d7 0.35 = 168 shipped \\n 480 \u2212 168 = 312 remaining \\n  \\n **Step 2 \u2014 Receive 112 on Tuesday:** \\n 312 + 112 = 424 total \\n  \\n **Step 3 \u2014 Split equally across 4 hubs:** \\n 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 338.4,
+          "gen_tps": 92.4,
+          "elapsed_s": 10.3
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 385,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana takes seat 4, so Amina and Bilal must occupy an adjacent pair among seats 1\u20133: either (1,2) or (2,3). \\n  \\n - If Amina\u2013Bilal were in seats 2\u20133, then Chen would be forced into seat 1, violating rule 3. \\n - So Amina\u2013Bilal sit in seats 1\u20132, leaving seat 3 for Chen (valid, since Chen i",
+          "rc": 0,
+          "pp_tps": 469.3,
+          "gen_tps": 90.3,
+          "elapsed_s": 10.6
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 742,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "rc": 0,
+          "pp_tps": 555.5,
+          "gen_tps": 92.1,
+          "elapsed_s": 11.2
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 121,
+          "strict_raw_json": true,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "rc": 0,
+          "pp_tps": 502.9,
+          "gen_tps": 90.8,
+          "elapsed_s": 9.8
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1646,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "**1. The five values** \\n  \\n | Item | Value | Location | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | Section 4 (\"Important Program Note\") | \\n | Thermal cap | **83.5 C** (continuous sustained junction, full multi-card load) | Section 10 (\"Hardware Safety Constraint\") | \\n | Ring buf",
+          "rc": 0,
+          "pp_tps": 2048.8,
+          "gen_tps": 90.6,
+          "elapsed_s": 14.7
+        }
+      },
+      "strata_plain": {
+        "pp128": 1242.3,
+        "pp512": 2738.9,
+        "tg128": 100.34
+      },
+      "strata_mtp": {
+        "pp128": 1299.0,
+        "pp512": 2490.6,
+        "tg128": 133.17
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 315.2,
+          "gen_tps": 52.82
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 18,
+          "pass": true,
+          "preview": "90 \u00f7 1.5 = 60 km/h",
+          "ptoks": 45,
+          "pp_tps": 385.4,
+          "gen_tps": 149.86
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1085,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (known as LDS on AMD hardware) is organized into banks that can be accessed in parallel, but conflicts occur when multiple threads in the same wavefront or warp attempt to access the same bank simultaneously, forcing serialization and reducing throughput. This h",
+          "ptoks": 105,
+          "pp_tps": 823.3,
+          "gen_tps": 147.85
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 134,
+          "extracted": "106",
+          "pass": true,
+          "preview": "480 \u00d7 0.35 = 168 shipped, leaving 480 \u2212 168 = 312. \\n Add the new batch: 312 + 112 = 424. \\n Split across 4 hubs: 424 \u00f7 4 = 106. \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 732.4,
+          "gen_tps": 157.93
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 861,
+          "extracted": null,
+          "pass": false,
+          "preview": "Based on the rules provided, we can determine the seating arrangement through logical deduction: \\n  \\n 1.  **Place Dana**: Rule (2) explicitly states that **Dana is in seat 4**. \\n 2.  **Place Amina and Bilal**: Rule (1) states that Amina is immediately to the left of Bilal. This creates",
+          "ptoks": 117,
+          "pp_tps": 966.4,
+          "gen_tps": 156.38
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 971,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "ptoks": 147,
+          "pp_tps": 1240.4,
+          "gen_tps": 165.22
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 121,
+          "strict_raw_json": true,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "ptoks": 138,
+          "pp_tps": 1231.1,
+          "gen_tps": 174.27
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1039,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "**1. The five values:** \\n  \\n | Item | Value | \\n |---|---| \\n | Project codename | HELIOS-742 | \\n | Thermal cap | 83.5 C | \\n | Ring buffer size | 4096 KB | \\n | Fail-safe timeout | 17.5 ms | \\n | Checksum salt | NOVA-9183 | \\n  \\n **2. Executive summary:** \\n  \\n The memo consists of 34 sections of identical bo",
+          "ptoks": 3230,
+          "pp_tps": 1992.1,
+          "gen_tps": 151.95
+        }
+      }
+    },
+    "octaquanta_mix": {
+      "key": "octaquanta_mix",
+      "label": "OctaQuanta v5 Mix",
+      "codec": "E8P12 + QTIP-3.0",
+      "is_unsloth": false,
+      "gguf_s1_gb": 14.344,
+      "strata_gb": 13.709,
+      "llama_gpu2": false,
+      "strata_gpu2": false,
+      "strata_spec": 2,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.3205,
+        "stderr": 0.1594,
+        "elapsed_s": 33.4
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 22.0,
+        "pp128": 1245.35,
+        "pp128_std": 40.15,
+        "pp512": 1909.23,
+        "pp512_std": 55.13,
+        "pp4096": 2327.09,
+        "pp4096_std": 9.65,
+        "tg128": 94.32,
+        "tg128_std": 0.66
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 107.453,
+        "decoded": 129,
+        "n_drafted": 116,
+        "n_accept": 71,
+        "elapsed_s": 10.5
+      },
+      "llama_mtp2_flavor": "qwen4_v5_mix_e8p12_qtip30",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 149.2,
+          "gen_tps": 73.5,
+          "elapsed_s": 9.2
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 63,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = 60 \\n  \\n **Average speed: 60 km/h**",
+          "rc": 0,
+          "pp_tps": 259.5,
+          "gen_tps": 91.5,
+          "elapsed_s": 9.6
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1364,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**Shared-memory bank conflicts.** GPU shared memory (called LDS on AMD) is split into banks \u2014 typically 32 \u2014 each holding consecutive 4-byte words, so a warp's accesses are conflict-free when threads hit distinct banks. When two or more threads in the same warp address the same b",
+          "rc": 0,
+          "pp_tps": 433.0,
+          "gen_tps": 91.3,
+          "elapsed_s": 13.1
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 182,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Step 1: Ships 35% of 480 \u2192 480 \u00d7 0.35 = 168 shipped \\n Step 2: Remaining \u2192 480 \u2212 168 = 312 \\n Step 3: Receives 112 \u2192 312 + 112 = 424 \\n Step 4: Split across 4 hubs \u2192 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 360.7,
+          "gen_tps": 90.9,
+          "elapsed_s": 10.4
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 233,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4, so Amina and Bilal must occupy seats 1\u20133 as an adjacent pair. That leaves seat 3 for Chen, and Amina\u2013Bilal take seats 1 and 2. \\n  \\n Seat 1: Amina \\n Seat 2: Bilal \\n Seat 3: Chen \\n Seat 4: Dana \\n  \\n ORDER: Amina, Bilal, Chen, Dana",
+          "rc": 0,
+          "pp_tps": 475.4,
+          "gen_tps": 91.8,
+          "elapsed_s": 10.2
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 706,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "rc": 0,
+          "pp_tps": 489.7,
+          "gen_tps": 92.3,
+          "elapsed_s": 11.4
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 136,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "rc": 0,
+          "pp_tps": 496.6,
+          "gen_tps": 91.8,
+          "elapsed_s": 10.2
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1632,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. The Five Values \\n  \\n | Item | Value | Location in memo | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | \"Important Program Note\" (Section 4) | \\n | Thermal cap | **83.5 C** (continuous sustained junction thermal cap, full multi-card load) | \"Hardware Safety Constraint\" (Secti",
+          "rc": 0,
+          "pp_tps": 2034.2,
+          "gen_tps": 91.7,
+          "elapsed_s": 14.7
+        }
+      },
+      "strata_plain": {
+        "pp128": 1239.5,
+        "pp512": 2871.2,
+        "tg128": 103.08
+      },
+      "strata_mtp": {
+        "pp128": 1314.1,
+        "pp512": 2572.5,
+        "tg128": 136.64
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 323.0,
+          "gen_tps": 54.19
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 22,
+          "pass": true,
+          "preview": "**90 \u00f7 1.5 = 60 km/h**",
+          "ptoks": 45,
+          "pp_tps": 427.5,
+          "gen_tps": 164.33
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1073,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (LDS) is organized into fixed-width banks (typically 32 on AMD), where simultaneous access to different banks executes in parallel but multiple threads accessing the same bank serialize, causing performance stalls. A classic conflict occurs when threads in a war",
+          "ptoks": 105,
+          "pp_tps": 810.2,
+          "gen_tps": 147.77
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 241,
+          "extracted": "106",
+          "pass": true,
+          "preview": "**Step 1 \u2014 Monday shipment:** \\n 35% of 480 = 0.35 \u00d7 480 = 168 GPUs shipped \\n 480 \u2212 168 = **312 GPUs remaining** \\n  \\n **Step 2 \u2014 Tuesday receipt:** \\n 312 + 112 = **424 GPUs** \\n  \\n **Step 3 \u2014 Split across 4 hubs:** \\n 424 \u00f7 4 = **106 GPUs per hub** \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 725.8,
+          "gen_tps": 161.75
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 739,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Place Dana.** Rule (2) fixes Dana in seat 4. \\n  \\n **Step 2 \u2014 Locate the Amina\u2013Bilal pair.** Rule (1) requires them adjacent, so the possible blocks are (1,2), (2,3), or (3,4). Seat 4 is taken by Dana, so the pair must occupy seats 1\u20132 or seats 2\u20133. \\n  \\n **Step 3 ",
+          "ptoks": 117,
+          "pp_tps": 972.0,
+          "gen_tps": 150.72
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 572,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re",
+          "ptoks": 147,
+          "pp_tps": 1239.4,
+          "gen_tps": 179.59
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 136,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }",
+          "ptoks": 138,
+          "pp_tps": 1099.6,
+          "gen_tps": 177.87
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 814,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "### 1. Exact Values from the Memo \\n  \\n | Parameter | Value | \\n | :--- | :--- | \\n | **Project Codename** | HELIOS-742 | \\n | **Thermal Cap** | 83.5 C | \\n | **Ring Buffer Size** | 4096 KB | \\n | **Fail-safe Timeout** | 17.5 ms | \\n | **Checksum Salt** | NOVA-9183 | \\n  \\n *** \\n  \\n ### 2. Executive Summary \\n  \\n Rou",
+          "ptoks": 3230,
+          "pp_tps": 2070.6,
+          "gen_tps": 150.15
+        }
+      }
+    },
+    "octaquanta_fast_mix": {
+      "key": "octaquanta_fast_mix",
+      "label": "OctaQuanta v5 Fast-Mix",
+      "codec": "E8P12 + S4_K",
+      "is_unsloth": false,
+      "gguf_s1_gb": 14.06,
+      "strata_gb": 13.709,
+      "llama_gpu2": false,
+      "strata_gpu2": false,
+      "strata_spec": 2,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.3712,
+        "stderr": 0.1599,
+        "elapsed_s": 33.0
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 21.4,
+        "pp128": 1327.72,
+        "pp128_std": 8.58,
+        "pp512": 1886.28,
+        "pp512_std": 4.51,
+        "pp4096": 2385.68,
+        "pp4096_std": 13.34,
+        "tg128": 99.48,
+        "tg128_std": 1.06
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 105.291,
+        "decoded": 129,
+        "n_drafted": 125,
+        "n_accept": 66,
+        "elapsed_s": 10.3
+      },
+      "llama_mtp2_flavor": "qwen4_v5_fast_mix",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 154.8,
+          "gen_tps": 80.1,
+          "elapsed_s": 9.1
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 27,
+          "pass": true,
+          "preview": "90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 244.1,
+          "gen_tps": 95.1,
+          "elapsed_s": 9.4
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1516,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "## GPU Shared-Memory (LDS) Bank Conflicts \\n  \\n Shared memory is split into banks (typically 32 on AMD/CDNA and NVIDIA GPUs), each of which can service one request per cycle. If multiple threads in a warp issue loads or stores to the same bank but different addresses, the accesses are",
+          "rc": 0,
+          "pp_tps": 449.5,
+          "gen_tps": 96.7,
+          "elapsed_s": 13.1
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 228,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Start: 480 GPUs \\n  \\n Step 1 \u2014 Ships 35% on Monday: \\n 35% of 480 = 0.35 \u00d7 480 = 168 shipped \\n Remaining: 480 \u2212 168 = 312 \\n  \\n Step 2 \u2014 Receives 112 on Tuesday: \\n 312 + 112 = 424 \\n  \\n Step 3 \u2014 Splits equally across 4 hubs: \\n 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 351.7,
+          "gen_tps": 98.0,
+          "elapsed_s": 10.4
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 289,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4, so Amina and Bilal must occupy seats 1 and 2 together (since Amina is immediately left of Bilal), leaving Chen in seat 3 \u2014 which satisfies the rule that Chen isn't in seat 1. \\n  \\n - Seat 1: Amina \\n - Seat 2: Bilal \\n - Seat 3: Chen \\n - Seat 4: Dana \\n  \\n ORDER: Amina, Bilal, C",
+          "rc": 0,
+          "pp_tps": 477.8,
+          "gen_tps": 96.3,
+          "elapsed_s": 10.2
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 610,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "Two bugs: \\n  \\n 1. **`left` is not advanced correctly.** When `ch` is seen again, `left` should move to `seen[ch] + 1` only if that position is *after* the current `left`. Otherwise `left` would move backwards, which is wrong. \\n 2. **The length is off by one.** The window length is `rig",
+          "rc": 0,
+          "pp_tps": 534.9,
+          "gen_tps": 97.5,
+          "elapsed_s": 11.0
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 124,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{\"model\": \"Qwen4-35B-A3B v5\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "rc": 0,
+          "pp_tps": 520.6,
+          "gen_tps": 96.2,
+          "elapsed_s": 10.0
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1628,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. Extracted Values \\n  \\n | Parameter | Value | Source Location | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | \"Important Program Note\" (Section 4) | \\n | Thermal cap | **83.5 C** (continuous sustained junction, under full multi-card load) | \"Hardware Safety Constraint\" (Sectio",
+          "rc": 0,
+          "pp_tps": 2070.6,
+          "gen_tps": 94.8,
+          "elapsed_s": 14.5
+        }
+      },
+      "strata_plain": {
+        "pp128": 1308.9,
+        "pp512": 3028.1,
+        "tg128": 103.96
+      },
+      "strata_mtp": {
+        "pp128": 1386.1,
+        "pp512": 2701.3,
+        "tg128": 176.93
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 332.6,
+          "gen_tps": 56.74
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 43,
+          "pass": true,
+          "preview": "Average speed = 90 km \u00f7 1.5 h = **60 km/h**",
+          "ptoks": 45,
+          "pp_tps": 445.8,
+          "gen_tps": 200.27
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 908,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "**GPU Shared-Memory Bank Conflicts** \\n  \\n GPU shared memory (called LDS on AMD hardware) is divided into banks that can serve multiple addresses simultaneously, one per bank. When threads in the same warp access different addresses within the same bank, a bank conflict occurs and the",
+          "ptoks": 105,
+          "pp_tps": 824.8,
+          "gen_tps": 155.38
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 141,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Monday: 480 \u00d7 35% = 168 shipped, leaving 480 \u2212 168 = 312 GPUs. \\n Tuesday: 312 + 112 = 424 GPUs. \\n Split across 4 hubs: 424 \u00f7 4 = 106. \\n  \\n FINAL: 106",
+          "ptoks": 78,
+          "pp_tps": 720.0,
+          "gen_tps": 167.02
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 401,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4. Amina must be immediately left of Bilal, so the pair (Amina, Bilal) occupies adjacent seats among 1, 2, 3. Chen can't be in seat 1, so seat 1 must be Amina (since Bilal can't be alone in seat 1 without Amina to his left). That puts Bilal in seat 2 and Chen in s",
+          "ptoks": 117,
+          "pp_tps": 974.6,
+          "gen_tps": 156.75
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 614,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "The two bugs are: \\n  \\n 1. **`left` update is wrong** \u2014 it should only move `left` forward when the repeated character is *inside* the current window (`seen[ch] >= left`), otherwise `left` would incorrectly jump backward. \\n 2. **`best` calculation is off by one** \u2014 the window length is ",
+          "ptoks": 147,
+          "pp_tps": 1271.8,
+          "gen_tps": 184.75
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 124,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{\"model\": \"Qwen4-35B-A3B v5\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "ptoks": 138,
+          "pp_tps": 1231.3,
+          "gen_tps": 184.89
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1070,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "## 1. The Five Values \\n  \\n | Parameter | Value | Source Section | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | Section 4 | \\n | Thermal cap | **83.5 C** | Section 10 | \\n | Ring buffer size | **4096 KB** | Section 17 | \\n | Fail-safe timeout | **17.5 ms** | Section 24 | \\n | Checksum salt",
+          "ptoks": 3230,
+          "pp_tps": 2164.1,
+          "gen_tps": 168.52
+        }
+      }
+    },
+    "octaquanta_e8p12": {
+      "key": "octaquanta_e8p12",
+      "label": "OctaQuanta v5 E8P12",
+      "codec": "E8P12 (2.0 bpw)",
+      "is_unsloth": false,
+      "gguf_s1_gb": 12.494,
+      "strata_gb": 11.863,
+      "llama_gpu2": false,
+      "strata_gpu2": false,
+      "strata_spec": 2,
+      "ppl_60x512": {
+        "rc": 0,
+        "ppl": 7.5095,
+        "stderr": 0.16325,
+        "elapsed_s": 31.1
+      },
+      "llama_bench": {
+        "rc": 0,
+        "elapsed_s": 20.2,
+        "pp128": 1406.22,
+        "pp128_std": 15.8,
+        "pp512": 1919.14,
+        "pp512_std": 27.23,
+        "pp4096": 2424.85,
+        "pp4096_std": 8.04,
+        "tg128": 99.51,
+        "tg128_std": 0.45
+      },
+      "llama_mtp2": {
+        "rc": 0,
+        "mtp2_tps": 100.76,
+        "decoded": 129,
+        "n_drafted": 129,
+        "n_accept": 64,
+        "elapsed_s": 9.6
+      },
+      "llama_mtp2_flavor": "qwen4_v5_e8p12",
+      "llama_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "rc": 0,
+          "pp_tps": 160.9,
+          "gen_tps": 78.4,
+          "elapsed_s": 8.1
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 44,
+          "pass": true,
+          "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**",
+          "rc": 0,
+          "pp_tps": 241.4,
+          "gen_tps": 93.8,
+          "elapsed_s": 8.4
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1334,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (called LDS on AMD hardware) is split into banks, and when multiple threads in a warp hit different addresses that map to the same bank, those accesses serialize instead of running in parallel \u2014 a classic cause of hidden latency in kernels that tile data or redu",
+          "rc": 0,
+          "pp_tps": 455.4,
+          "gen_tps": 96.5,
+          "elapsed_s": 11.5
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 207,
+          "extracted": "106",
+          "pass": true,
+          "preview": "Step 1: Ships 35% of 480 on Monday \\n - 480 \u00d7 0.35 = 168 shipped \\n - Remaining: 480 \u2212 168 = 312 \\n  \\n Step 2: Receives 112 on Tuesday \\n - 312 + 112 = 424 \\n  \\n Step 3: Splits equally across 4 hubs \\n - 424 \u00f7 4 = 106 \\n  \\n FINAL: 106",
+          "rc": 0,
+          "pp_tps": 361.7,
+          "gen_tps": 96.4,
+          "elapsed_s": 9.5
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 681,
+          "extracted": "Amina, Bilal, Chen, Dana",
+          "pass": true,
+          "preview": "Dana is in seat 4, so the remaining seats 1\u20133 hold Amina, Bilal, and Chen. Amina must be immediately left of Bilal, giving only two possible placements: Amina\u2013Bilal in seats 1\u20132, or Amina\u2013Bilal in seats 2\u20133. \\n  \\n If Amina\u2013Bilal occupy seats 1\u20132, Chen would be forced into seat 3, whic",
+          "rc": 0,
+          "pp_tps": 501.7,
+          "gen_tps": 96.1,
+          "elapsed_s": 10.6
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 629,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen: \\n             left = max(left, seen[ch] + 1) \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     return best \\n ",
+          "rc": 0,
+          "pp_tps": 534.7,
+          "gen_tps": 97.2,
+          "elapsed_s": 10.3
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 124,
+          "strict_raw_json": true,
+          "parsed_values_exact": true,
+          "pass": true,
+          "preview": "{\"model\": \"Qwen4-35B-A3B v5\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}",
+          "rc": 0,
+          "pp_tps": 531.0,
+          "gen_tps": 94.2,
+          "elapsed_s": 8.9
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1687,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "**1. The five values** \\n  \\n | Item | Value | Source | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | \"Important Program Note\" | \\n | Thermal cap | **83.5 C** (continuous sustained junction thermal cap under full multi-card load) | \"Hardware Safety Constraint\" | \\n | Ring buffer size |",
+          "rc": 0,
+          "pp_tps": 2109.7,
+          "gen_tps": 93.7,
+          "elapsed_s": 13.5
+        }
+      },
+      "strata_plain": {
+        "pp128": 1385.6,
+        "pp512": 3031.1,
+        "tg128": 102.99
+      },
+      "strata_mtp": {
+        "pp128": 1418.8,
+        "pp512": 2743.3,
+        "tg128": 189.76
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "preview": "5",
+          "ptoks": 25,
+          "pp_tps": 342.4,
+          "gen_tps": 56.5
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 43,
+          "pass": true,
+          "preview": "Average speed = 90 km \u00f7 1.5 h = **60 km/h**",
+          "ptoks": 45,
+          "pp_tps": 451.3,
+          "gen_tps": 202.53
+        },
+        "medium_lds_code": {
+          "loop": false,
+          "chars": 1245,
+          "mentions_bank": true,
+          "tests_passed": "6/6",
+          "test_detail": "",
+          "pass": true,
+          "preview": "GPU shared memory (known as LDS on AMD hardware) is organized into banks that allow parallel access; however, if multiple threads in a warp simultaneously request data from the same memory bank, a \"bank conflict\" occurs, forcing the requests to be serialized and significantly red",
+          "ptoks": 105,
+          "pp_tps": 850.2,
+          "gen_tps": 156.77
+        },
+        "math_multi": {
+          "loop": false,
+          "chars": 429,
+          "extracted": "106",
+          "pass": true,
+          "preview": "We are given: \\n  \\n - Initial GPUs = 480 \\n - Ships 35% on Monday \\n - Receives 112 on Tuesday \\n - Then splits total equally across 4 hubs \\n  \\n Step 1: Calculate how many GPUs are shipped on Monday. \\n  \\n 35% of 480 = 0.35 * 480 = 168 \\n  \\n So, GPUs remaining after Monday = 480 - 168 = 312 \\n  \\n Step 2: Add the",
+          "ptoks": 78,
+          "pp_tps": 749.2,
+          "gen_tps": 180.95
+        },
+        "logic_constraint": {
+          "loop": false,
+          "chars": 856,
+          "extracted": "Amina,",
+          "pass": false,
+          "preview": "Based on the rules provided, we can deduce the seating arrangement through the following logical steps: \\n  \\n 1.  **Place Dana:** Rule (2) explicitly states that Dana is in seat 4. \\n 2.  **Place Amina and Bilal:** Rule (1) states that Amina is immediately to the left of Bilal. This mean",
+          "ptoks": 117,
+          "pp_tps": 1011.5,
+          "gen_tps": 167.54
+        },
+        "bug_fix_exec": {
+          "loop": false,
+          "chars": 656,
+          "tests_passed": "7/7",
+          "test_detail": "",
+          "pass": true,
+          "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen: \\n             left = max(left, seen[ch] + 1) \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     return best \\n ",
+          "ptoks": 147,
+          "pp_tps": 1339.6,
+          "gen_tps": 183.61
+        },
+        "json_strict": {
+          "loop": false,
+          "chars": 338,
+          "strict_raw_json": false,
+          "parsed_values_exact": false,
+          "pass": false,
+          "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]} \\n  \\n Note: the release note says \"Qwen4-35B-A3B v5\" \u2014 I kept the model name as given, without the version suffix, since the key is `model`. If you'd rather preser",
+          "ptoks": 138,
+          "pp_tps": 1273.5,
+          "gen_tps": 172.51
+        },
+        "long_3k_needles": {
+          "loop": false,
+          "chars": 1327,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "preview": "1. The five values: \\n  \\n - Project codename: HELIOS-742 \\n - Thermal cap: 83.5 C (continuous sustained junction thermal cap under full multi-card load) \\n - Ring buffer size: 4096 KB (lock-free ring buffer in pinned host memory per telemetry producer) \\n - Fail-safe timeout: 17.5 ms (hardware",
+          "ptoks": 3230,
+          "pp_tps": 2187.4,
+          "gen_tps": 164.51
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,49 @@
+CMD: <LLAMA_BIN>\llama-perplexity.exe -m <GGUF_DIR>\qwen4_v5_qtip30\qwen4_v5_qtip30-00001-of-00002.gguf -f <DATA_DIR>\wikitext2_test.raw -c 512 --chunks 60 -fa 1 -ngl 99 -sm layer
+HIP_VISIBLE_DEVICES=0,1
+TORCH_BLAS_PREFER_HIPBLASLT=1
+RC: 0
+ELAPSED_S: 32.3
+--- STDOUT ---
+0.32 minutes
+[1]3.9203,[2]5.0677,[3]5.7893,[4]5.8693,[5]5.9538,[6]6.5074,[7]6.8502,[8]7.4169,[9]7.9779,[10]8.2627,[11]8.1882,[12]8.2883,[13]8.6097,[14]8.1390,[15]8.0722,[16]8.0774,[17]7.6399,[18]7.7379,[19]7.6365,[20]7.6224,[21]7.3933,[22]7.2825,[23]7.0219,[24]6.6956,[25]6.5501,[26]6.3777,[27]6.2690,[28]6.1872,[29]6.2129,[30]6.1775,[31]6.1475,[32]6.1932,[33]6.1614,[34]6.2741,[35]6.3739,[36]6.5126,[37]6.6026,[38]6.5863,[39]6.6099,[40]6.6747,[41]6.7163,[42]6.7788,[43]6.7744,[44]6.7342,[45]6.8065,[46]6.7282,[47]6.8370,[48]6.8858,[49]6.8383,[50]6.8661,[51]6.8718,[52]6.9246,[53]6.9653,[54]7.0093,[55]7.0300,[56]7.0784,[57]7.1285,[58]7.1565,[59]7.1648,[60]7.1873,
+
+
+--- STDERR ---
+0.00.612.738 W model has unused tensor blk.40.hc_attn_norm.weight (size = 32768 bytes) -- ignoring
+0.00.612.748 W model has unused tensor blk.40.hc_attn_up.weight (size = 1441792 bytes) -- ignoring
+0.00.612.768 W model has unused tensor blk.40.hc_attn_down_inject.weight (size = 1464320 bytes) -- ignoring
+0.00.612.827 W model has unused tensor blk.40.hc_ffn_norm.weight (size = 32768 bytes) -- ignoring
+0.00.612.835 W model has unused tensor blk.40.hc_ffn_up.weight (size = 1441792 bytes) -- ignoring
+0.00.612.855 W model has unused tensor blk.40.hc_ffn_down_inject.weight (size = 1464320 bytes) -- ignoring
+0.00.612.937 W model has unused tensor blk.40.attn_q.weight (size = 11534336 bytes) -- ignoring
+0.00.612.957 W model has unused tensor blk.40.attn_k.weight (size = 720896 bytes) -- ignoring
+0.00.612.977 W model has unused tensor blk.40.attn_v.weight (size = 720896 bytes) -- ignoring
+0.00.613.012 W model has unused tensor blk.40.attn_output.weight (size = 5767168 bytes) -- ignoring
+0.00.613.033 W model has unused tensor blk.40.attn_q_norm.weight (size = 1024 bytes) -- ignoring
+0.00.613.040 W model has unused tensor blk.40.attn_k_norm.weight (size = 1024 bytes) -- ignoring
+0.00.613.047 W model has unused tensor blk.40.indexer.q_proj.weight (size = 2097152 bytes) -- ignoring
+0.00.613.069 W model has unused tensor blk.40.indexer.k_proj.weight (size = 524288 bytes) -- ignoring
+0.00.613.092 W model has unused tensor blk.40.indexer.q_norm.weight (size = 512 bytes) -- ignoring
+0.00.613.099 W model has unused tensor blk.40.indexer.k_norm.weight (size = 512 bytes) -- ignoring
+0.00.613.105 W model has unused tensor blk.40.ffn_gate_inp.weight (size = 2097152 bytes) -- ignoring
+0.00.613.127 W model has unused tensor blk.40.ffn_down_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.613.167 W model has unused tensor blk.40.ffn_gate_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.613.188 W model has unused tensor blk.40.ffn_up_exps.weight (size = 184549376 bytes) -- ignoring
+0.00.613.209 W model has unused tensor blk.40.ffn_gate_inp_shexp.weight (size = 8192 bytes) -- ignoring
+0.00.613.231 W model has unused tensor blk.40.ffn_gate_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.613.252 W model has unused tensor blk.40.ffn_up_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.613.274 W model has unused tensor blk.40.ffn_down_shexp.weight (size = 720896 bytes) -- ignoring
+0.00.613.295 W model has unused tensor blk.40.nextn.eh_proj.weight (size = 5767168 bytes) -- ignoring
+0.00.613.317 W model has unused tensor blk.40.nextn.enorm.weight (size = 8192 bytes) -- ignoring
+0.00.613.326 W model has unused tensor blk.40.nextn.hnorm.weight (size = 32768 bytes) -- ignoring
+0.00.613.333 W model has unused tensor blk.40.nextn.hc_head_norm.weight (size = 32768 bytes) -- ignoring
+0.00.613.340 W model has unused tensor blk.40.nextn.hc_head_down.weight (size = 1441792 bytes) -- ignoring
+0.00.613.362 W model has unused tensor blk.40.nextn.hc_head_up.weight (size = 1441792 bytes) -- ignoring
+0.14.671.964 I cmn          init: llama threadpool init, n_threads = 20
+0.15.068.035 I 
+0.15.068.069 I system_info: n_threads = 20 (n_threads_batch = 20) / 28 | ROCm : NO_VMM = 1 | NO_PEER_COPY = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 | 
+0.15.068.075 I perplexity: tokenizing the input ..
+0.15.150.196 I perplexity: tokenization took 82.115 ms
+0.15.150.720 I perplexity: calculating perplexity over 60 chunks, n_ctx=512, batch_size=2048, n_seq=4
+0.16.468.201 I perplexity: 1.32 seconds per pass - ETA 0.30.182.921 I Final estimate: PPL = 7.1873 +/- 0.15585
+

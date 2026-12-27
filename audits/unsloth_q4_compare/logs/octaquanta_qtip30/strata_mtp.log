@@ -1,0 +1,134 @@
+CMD: <STRATA_BIN>\strata-q4-lite.exe --serve --model <STRATA_DIR>\qwen4_v5_qtip30.strata --ple-gguf <SIDECAR_DIR>\Qwen4-35B-A3B-PLE-Q4_0.gguf --ple-io mmap --device 0 --elastic off --vram-reserve 1024 --embed-host on --max-tokens 512 --max-ctx 4096 --mtp <SIDECAR_DIR>\Qwen4-35B-A3B-MTP.strata --spec 2
+HIP_VISIBLE_DEVICES=0
+TORCH_BLAS_PREFER_HIPBLASLT=1
+
+READY: READY 4096 stop
+
+SPEED_BENCH:
+  pp128: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=39.51 prefill_tps=356.4
+  pp512: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=63.44 prefill_tps=790.2
+  tg128: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=107.60 prefill_tps=221.6
+
+==================== short_1 (25pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=36.17 prefill_tps=266.2
+SCORE: {"loop": false, "chars": 1, "pass": true, "preview": "5", "ptoks": 25, "pp_tps": 266.2, "gen_tps": 36.17}
+--- OUTPUT ---
+5
+
+==================== short_2 (45pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=108.48 prefill_tps=352.0
+SCORE: {"loop": false, "chars": 27, "pass": true, "preview": "90 km \u00f7 1.5 h = **60 km/h**", "ptoks": 45, "pp_tps": 352.0, "gen_tps": 108.48}
+--- OUTPUT ---
+90 km ÷ 1.5 h = **60 km/h**
+
+==================== medium_lds_code (105pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=115.72 prefill_tps=252.3
+SCORE: {"loop": false, "chars": 1080, "mentions_bank": true, "tests_passed": "6/6", "test_detail": "", "pass": true, "preview": "GPU shared memory (LDS) is divided into banks, and a bank conflict occurs when multiple threads in the same warp attempt to access different addresses within the same bank simultaneously, forcing the hardware to serialize the requests and significantly reducing memory throughput.", "ptoks": 105, "pp_tps": 252.3, "gen_tps": 115.72}
+--- OUTPUT ---
+GPU shared memory (LDS) is divided into banks, and a bank conflict occurs when multiple threads in the same warp attempt to access different addresses within the same bank simultaneously, forcing the hardware to serialize the requests and significantly reducing memory throughput. To avoid this bottleneck, developers should structure data access patterns so that consecutive threads access consecutive memory addresses, or apply padding to array dimensions to ensure that stride-based accesses map to distinct banks. This alignment allows the hardware to service memory requests in parallel, maximizing bandwidth utilization.
+
+```python
+def binary_search(nums: list[int], target: int) -> int:
+    """
+    Returns the index of target in the sorted list nums, or -1 if not found.
+    """
+    low = 0
+    high = len(nums) - 1
+
+    while low <= high:
+        mid = low + (high - low) // 2
+        
+        if nums[mid] == target:
+            return mid
+        elif nums[mid] < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+            
+    return -1
+```
+
+==================== math_multi (78pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=121.34 prefill_tps=233.2
+SCORE: {"loop": false, "chars": 235, "extracted": "106", "pass": true, "preview": "**Step 1 \u2014 Monday shipment:** \\n 35% of 480 = 0.35 \u00d7 480 = 168 GPUs shipped \\n 480 \u2212 168 = 312 GPUs remaining \\n  \\n **Step 2 \u2014 Tuesday receipt:** \\n 312 + 112 = 424 GPUs total \\n  \\n **Step 3 \u2014 Split across 4 hubs:** \\n 424 \u00f7 4 = 106 GPUs per hub \\n  \\n FINAL: 106", "ptoks": 78, "pp_tps": 233.2, "gen_tps": 121.34}
+--- OUTPUT ---
+**Step 1 — Monday shipment:**
+35% of 480 = 0.35 × 480 = 168 GPUs shipped
+480 − 168 = 312 GPUs remaining
+
+**Step 2 — Tuesday receipt:**
+312 + 112 = 424 GPUs total
+
+**Step 3 — Split across 4 hubs:**
+424 ÷ 4 = 106 GPUs per hub
+
+FINAL: 106
+
+==================== logic_constraint (117pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=108.38 prefill_tps=284.7
+SCORE: {"loop": false, "chars": 293, "extracted": "Amina, Bilal, Chen, Dana", "pass": true, "preview": "Dana is in seat 4. Amina and Bilal must sit together with Amina immediately left of Bilal, so they occupy seats 1-2 or 2-3. If they took seats 2-3, Chen would be forced into seat 1, which is forbidden. So Amina and Bilal take seats 1-2, leaving Chen in seat 3. \\n  \\n ORDER: Amina, Bila", "ptoks": 117, "pp_tps": 284.7, "gen_tps": 108.38}
+--- OUTPUT ---
+Dana is in seat 4. Amina and Bilal must sit together with Amina immediately left of Bilal, so they occupy seats 1-2 or 2-3. If they took seats 2-3, Chen would be forced into seat 1, which is forbidden. So Amina and Bilal take seats 1-2, leaving Chen in seat 3.
+
+ORDER: Amina, Bilal, Chen, Dana
+
+==================== bug_fix_exec (147pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=121.68 prefill_tps=312.7
+SCORE: {"loop": false, "chars": 745, "tests_passed": "7/7", "test_detail": "", "pass": true, "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re", "ptoks": 147, "pp_tps": 312.7, "gen_tps": 121.68}
+--- OUTPUT ---
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen and seen[ch] >= left:
+            left = seen[ch] + 1
+        seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
+
+Two fixes:
+
+1. **Window start regression** — `left` was moved backwards whenever a repeated character was found anywhere in the string, even if that earlier occurrence was already outside the current window. The `seen[ch] >= left` guard ensures we only shrink the window when the duplicate is actually inside it.
+2. **Off-by-one in length** — the window `[left, right]` contains `right - left + 1` characters, so the length calculation was one short.
+
+==================== json_strict (138pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=123.31 prefill_tps=306.4
+SCORE: {"loop": false, "chars": 121, "strict_raw_json": true, "parsed_values_exact": false, "pass": false, "preview": "{\"model\": \"Qwen4-35B-A3B\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}", "ptoks": 138, "pp_tps": 306.4, "gen_tps": 123.31}
+--- OUTPUT ---
+{"model": "Qwen4-35B-A3B", "vram_gb": 16, "quant_bits": 2.5, "supports_mtp": true, "gpus": ["RX 9070 XT", "RX 7900 XTX"]}
+
+==================== long_3k_needles (3230pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=5.19 ssd_mb_per_tok=0 decode_tps=102.73 prefill_tps=596.6
+SCORE: {"loop": false, "chars": 884, "echo_free": true, "needle_hits": "5/5", "missing": [], "pass": true, "preview": "Based on the internal architecture memo provided, here are the answers to your questions: \\n  \\n **1. Exact Values from the Memo** \\n  \\n *   **Project Codename:** HELIOS-742 \\n *   **Thermal Cap:** 83.5 C \\n *   **Ring Buffer Size:** 4096 KB \\n *   **Fail-safe Timeout:** 17.5 ms \\n *   **Checksum Salt:", "ptoks": 3230, "pp_tps": 596.6, "gen_tps": 102.73}
+--- OUTPUT ---
+Based on the internal architecture memo provided, here are the answers to your questions:
+
+**1. Exact Values from the Memo**
+
+*   **Project Codename:** HELIOS-742
+*   **Thermal Cap:** 83.5 C
+*   **Ring Buffer Size:** 4096 KB
+*   **Fail-safe Timeout:** 17.5 ms
+*   **Checksum Salt:** NOVA-9183
+
+**2. Executive Summary**
+
+Routine subsystem telemetry across all active compute partitions indicates nominal operating margins, characterized by steady memory utilization, healthy DMA watermark levels, and zero unexpected firmware resets. Configuration audits have successfully verified identical compiler flags and deterministic seeds across staging nodes, ensuring consistency prior to archive promotion. Specific engineering parameters for the HELIOS-742 revision are defined by a thermal cap of 83.5 C, a fail-safe timeout of 17.5 ms, and mandatory checksum salts for release integrity.
+
+--- STDERR ---
+model Qwen4-35B-A3B-ODCE8-v4-QTIP30 tier odce8-v4-qtip30 format strata-v1.1 geometry q4_lite, 893 trunk tensors
+strata-q4-lite: note: VRAM reserve 1024 -> 1213 MiB for the MTP drafter (prefill chunk 512, context 4096, 1 slot)
+q4lite: tiered lm_head active: hot=32768 S8, cold=215040 Q4_G64, tail=512 S8 (305.3 MiB vs 515.3 MiB full S8)
+PLE table Q4_0: 160003584 rows
+q4lite: mixers state arena 318.4 MiB for 1 slot(s)
+experts: 10102 in VRAM (11.87 GiB), 138 in pinned host memory (0.16 GiB), ranked by expert id order (no usable profile); card free before 13.05 GiB
+q4lite: trunk 2.10 GiB, experts 12.03 GiB, 40 layers, load 6.0 s, packed S8 copies 0.00 GiB, embed_tokens on the host
+[OctaQuanta ODCE8] dev=0 'AMD Radeon RX 9070 XT' (gfx1201, 15.9 GiB) | path=RDNA4 WMMA | chunk=512 | tiered_head=on, hot_cache=off (bits=8), act_q8=on, mtp_q4_default=on (override any with =0). Guide: AGENT_SETUP.md
+[OctaQuanta Tip] 138 experts spilled to host RAM. For full-VRAM speed, use --gpu2 <dev>, STRATA_Q4_TRUNK_COMPACT=gdn_s4, or a 11.9-13.9 GB Tier 2 v5 variant.
+PLE table: mapped in RAM (10.7 GiB; RAM budget 61.8 GiB, experts pinned 0.2 GiB)
+q4lite mtp: Q4_G64 draft head active (65536 / 248320 rows, 72.0 MiB)
+MTP: weights 28.7 MiB (Q4-MALL), experts 402 MiB, scratch + KV 249 MiB, load 1.0 s
+strata: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); STRATA_HIP_WMMA=1 turns it on (gfx1201)

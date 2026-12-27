@@ -1,0 +1,512 @@
+==================== short_1 ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 32 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p What is 2+3? Answer with just the number.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 8.1
+SCORE: {"loop": false, "chars": 1, "pass": true, "preview": "5", "rc": 0, "pp_tps": 160.9, "gen_tps": 78.4, "elapsed_s": 8.1}
+--- EXTRACTED ANSWER ---
+5
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> What is 2+3? Answer with just the number.
+5
+
+[ Prompt: 160.9 t/s | Generation: 78.4 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== short_2 ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 96 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p A train travels 90 km in 1.5 hours. What is its average speed in km/h? Show the 1-line calculation and final number.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 8.4
+SCORE: {"loop": false, "chars": 44, "pass": true, "preview": "**Calculation:** 90 km \u00f7 1.5 h = **60 km/h**", "rc": 0, "pp_tps": 241.4, "gen_tps": 93.8, "elapsed_s": 8.4}
+--- EXTRACTED ANSWER ---
+**Calculation:** 90 km ÷ 1.5 h = **60 km/h**
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> A train travels 90 km in 1.5 hours. What is its average speed in km/h? Show the 1-line calculation and final number.
+**Calculation:** 90 km ÷ 1.5 h = **60 km/h**
+
+[ Prompt: 241.4 t/s | Generation: 93.8 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== medium_lds_code ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 384 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p You are writing a concise engineering note for GPU kernel developers. First, in 3-4 clear sentences, explain what GPU shared-memory (LDS) bank conflicts are and one practical way to avoid them. Second, write a clean Python function `binary_search(nums: list[int], target: int) -> int` in a ```python code block that returns the index of `target` or -1 if missing, handling empty lists and single-element lists properly.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 11.5
+SCORE: {"loop": false, "chars": 1334, "mentions_bank": true, "tests_passed": "6/6", "test_detail": "", "pass": true, "preview": "GPU shared memory (called LDS on AMD hardware) is split into banks, and when multiple threads in a warp hit different addresses that map to the same bank, those accesses serialize instead of running in parallel \u2014 a classic cause of hidden latency in kernels that tile data or redu", "rc": 0, "pp_tps": 455.4, "gen_tps": 96.5, "elapsed_s": 11.5}
+--- EXTRACTED ANSWER ---
+GPU shared memory (called LDS on AMD hardware) is split into banks, and when multiple threads in a warp hit different addresses that map to the same bank, those accesses serialize instead of running in parallel — a classic cause of hidden latency in kernels that tile data or reduce across threads. The most practical fix is to pad or shift the access pattern so each thread lands on a distinct bank, for example by adding a one-element stride to row indices in a tile, or by having threads read consecutive rather than strided addresses. You can also restructure the layout (e.g., transpose a matrix before reading) so that the column-major access pattern spreads across banks instead of colliding.
+
+```python
+def binary_search(nums: list[int], target: int) -> int:
+    """Return the index of target in a sorted list, or -1 if not found."""
+    lo, hi = 0, len(nums) - 1
+    while lo <= hi:
+        mid = lo + (hi - lo) // 2  # avoids overflow on large indices
+        if nums[mid] == target:
+            return mid
+        elif nums[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+```
+
+The loop condition `lo <= hi` naturally handles empty lists (the loop never runs, returning -1) and single-element lists (one iteration checks the sole element), so no special-case branches are needed.
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> You are writing a concise engineering note for GPU kernel developers. First, in 3-4 clear sentences, explain what GPU shared-memory (LDS) bank conflicts are and one practical way to avoid them. Second, write a clean Python function `binary_search(nums: list[int], target: int) -> int` in a ```python code block that returns the index of `target` or -1 if missing, handling empty lists and single-element lists properly.
+GPU shared memory (called LDS on AMD hardware) is split into banks, and when multiple threads in a warp hit different addresses that map to the same bank, those accesses serialize instead of running in parallel — a classic cause of hidden latency in kernels that tile data or reduce across threads. The most practical fix is to pad or shift the access pattern so each thread lands on a distinct bank, for example by adding a one-element stride to row indices in a tile, or by having threads read consecutive rather than strided addresses. You can also restructure the layout (e.g., transpose a matrix before reading) so that the column-major access pattern spreads across banks instead of colliding.
+
+```python
+def binary_search(nums: list[int], target: int) -> int:
+    """Return the index of target in a sorted list, or -1 if not found."""
+    lo, hi = 0, len(nums) - 1
+    while lo <= hi:
+        mid = lo + (hi - lo) // 2  # avoids overflow on large indices
+        if nums[mid] == target:
+            return mid
+        elif nums[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return -1
+```
+
+The loop condition `lo <= hi` naturally handles empty lists (the loop never runs, returning -1) and single-element lists (one iteration checks the sole element), so no special-case branches are needed.
+
+[ Prompt: 455.4 t/s | Generation: 96.5 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== math_multi ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 256 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p A warehouse starts with 480 GPUs. It ships 35% of them on Monday, receives a new batch of 112 GPUs on Tuesday, and then splits the total equally across 4 regional hubs. How many GPUs does each hub receive? Show each step briefly and end with FINAL: <number>.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 9.5
+SCORE: {"loop": false, "chars": 207, "extracted": "106", "pass": true, "preview": "Step 1: Ships 35% of 480 on Monday \\n - 480 \u00d7 0.35 = 168 shipped \\n - Remaining: 480 \u2212 168 = 312 \\n  \\n Step 2: Receives 112 on Tuesday \\n - 312 + 112 = 424 \\n  \\n Step 3: Splits equally across 4 hubs \\n - 424 \u00f7 4 = 106 \\n  \\n FINAL: 106", "rc": 0, "pp_tps": 361.7, "gen_tps": 96.4, "elapsed_s": 9.5}
+--- EXTRACTED ANSWER ---
+Step 1: Ships 35% of 480 on Monday
+- 480 × 0.35 = 168 shipped
+- Remaining: 480 − 168 = 312
+
+Step 2: Receives 112 on Tuesday
+- 312 + 112 = 424
+
+Step 3: Splits equally across 4 hubs
+- 424 ÷ 4 = 106
+
+FINAL: 106
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> A warehouse starts with 480 GPUs. It ships 35% of them on Monday, receives a new batch of 112 GPUs on Tuesday, and then splits the total equally across 4 regional hubs. How many GPUs does each hub receive? Show each step briefly and end with FINAL: <number>.
+Step 1: Ships 35% of 480 on Monday
+- 480 × 0.35 = 168 shipped
+- Remaining: 480 − 168 = 312
+
+Step 2: Receives 112 on Tuesday
+- 312 + 112 = 424
+
+Step 3: Splits equally across 4 hubs
+- 424 ÷ 4 = 106
+
+FINAL: 106
+
+[ Prompt: 361.7 t/s | Generation: 96.4 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== logic_constraint ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 256 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p Four engineers (Amina, Bilal, Chen, Dana) sit in a row of 4 seats numbered 1 to 4 from left to right. Rules: (1) Amina is immediately to the left of Bilal. (2) Dana is in seat 4. (3) Chen is not in seat 1. Who is in seat 1, 2, 3, and 4? Answer clearly and end with ORDER: Seat1, Seat2, Seat3, Seat4.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 10.6
+SCORE: {"loop": false, "chars": 681, "extracted": "Amina, Bilal, Chen, Dana", "pass": true, "preview": "Dana is in seat 4, so the remaining seats 1\u20133 hold Amina, Bilal, and Chen. Amina must be immediately left of Bilal, giving only two possible placements: Amina\u2013Bilal in seats 1\u20132, or Amina\u2013Bilal in seats 2\u20133. \\n  \\n If Amina\u2013Bilal occupy seats 1\u20132, Chen would be forced into seat 3, whic", "rc": 0, "pp_tps": 501.7, "gen_tps": 96.1, "elapsed_s": 10.6}
+--- EXTRACTED ANSWER ---
+Dana is in seat 4, so the remaining seats 1–3 hold Amina, Bilal, and Chen. Amina must be immediately left of Bilal, giving only two possible placements: Amina–Bilal in seats 1–2, or Amina–Bilal in seats 2–3.
+
+If Amina–Bilal occupy seats 1–2, Chen would be forced into seat 3, which is fine — but wait, check the other option: if Amina–Bilal occupy seats 2–3, Chen takes seat 1, which violates rule 3 (Chen is not in seat 1). So the only valid arrangement is Amina in seat 1, Bilal in seat 2, Chen in seat 3, Dana in seat 4.
+
+Verification: Amina (seat 1) is immediately left of Bilal (seat 2) ✓; Dana is in seat 4 ✓; Chen is in seat 3, not seat 1 ✓.
+
+ORDER: Amina, Bilal, Chen, Dana
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Four engineers (Amina, Bilal, Chen, Dana) sit in a row of 4 seats numbered 1 to 4 from left to right. Rules: (1) Amina is immediately to the left of Bilal. (2) Dana is in seat 4. (3) Chen is not in seat 1. Who is in seat 1, 2, 3, and 4? Answer clearly and end with ORDER: Seat1, Seat2, Seat3, Seat4.
+Dana is in seat 4, so the remaining seats 1–3 hold Amina, Bilal, and Chen. Amina must be immediately left of Bilal, giving only two possible placements: Amina–Bilal in seats 1–2, or Amina–Bilal in seats 2–3.
+
+If Amina–Bilal occupy seats 1–2, Chen would be forced into seat 3, which is fine — but wait, check the other option: if Amina–Bilal occupy seats 2–3, Chen takes seat 1, which violates rule 3 (Chen is not in seat 1). So the only valid arrangement is Amina in seat 1, Bilal in seat 2, Chen in seat 3, Dana in seat 4.
+
+Verification: Amina (seat 1) is immediately left of Bilal (seat 2) ✓; Dana is in seat 4 ✓; Chen is in seat 3, not seat 1 ✓.
+
+ORDER: Amina, Bilal, Chen, Dana
+
+[ Prompt: 501.7 t/s | Generation: 96.1 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== bug_fix_exec ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 384 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p The Python function below is supposed to return the length of the longest substring without repeating characters, but it has two bugs. Fix it and return the corrected `longest_unique_substring(s: str) -> int` inside a single ```python code block.
+
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen:
+            left = seen[ch] + 1
+        seen[ch] = right
+        best = max(best, right - left)
+    return best
+```
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 10.3
+SCORE: {"loop": false, "chars": 629, "tests_passed": "7/7", "test_detail": "", "pass": true, "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen: \\n             left = max(left, seen[ch] + 1) \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     return best \\n ", "rc": 0, "pp_tps": 534.7, "gen_tps": 97.2, "elapsed_s": 10.3}
+--- EXTRACTED ANSWER ---
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen:
+            left = max(left, seen[ch] + 1)
+        seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
+
+The two bugs were:
+
+1. `left = seen[ch] + 1` — when the repeated character's last index is *before* the current window start, this moves `left` backwards. Using `max(left, seen[ch] + 1)` keeps the window start from regressing.
+2. `right - left` — the window `[left, right]` inclusive has length `right - left + 1`, so the length was off by one.
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> The Python function below is supposed to return the length of the longest substring without repeating characters, but it has two bugs. Fix it and return the corrected `longest_unique_substring(s: str) -> int` inside a single ```python code block.
+
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen:
+            left = seen[ch] + 1
+        seen[ch] = right
+        best = max(best, right - left)
+    ... (truncated)
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen:
+            left = max(left, seen[ch] + 1)
+        seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
+
+The two bugs were:
+
+1. `left = seen[ch] + 1` — when the repeated character's last index is *before* the current window start, this moves `left` backwards. Using `max(left, seen[ch] + 1)` keeps the window start from regressing.
+2. `right - left` — the window `[left, right]` inclusive has length `right - left + 1`, so the length was off by one.
+
+[ Prompt: 534.7 t/s | Generation: 97.2 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== json_strict ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 256 --reasoning-budget 0 --temp 0 --no-display-prompt -st -p Extract the following fields from the release note below and output ONLY a raw valid JSON object (no markdown fences, no extra text) with exact keys `model` (string), `vram_gb` (integer), `quant_bits` (float), `supports_mtp` (boolean), and `gpus` (array of strings).
+
+Release note: Qwen4-35B-A3B v5 runs comfortably on 16 GB VRAM at 2.5 bits per weight with multi-token prediction enabled. Tested on RX 9070 XT and RX 7900 XTX.
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 8.9
+SCORE: {"loop": false, "chars": 124, "strict_raw_json": true, "parsed_values_exact": true, "pass": true, "preview": "{\"model\": \"Qwen4-35B-A3B v5\", \"vram_gb\": 16, \"quant_bits\": 2.5, \"supports_mtp\": true, \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"]}", "rc": 0, "pp_tps": 531.0, "gen_tps": 94.2, "elapsed_s": 8.9}
+--- EXTRACTED ANSWER ---
+{"model": "Qwen4-35B-A3B v5", "vram_gb": 16, "quant_bits": 2.5, "supports_mtp": true, "gpus": ["RX 9070 XT", "RX 7900 XTX"]}
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Extract the following fields from the release note below and output ONLY a raw valid JSON object (no markdown fences, no extra text) with exact keys `model` (string), `vram_gb` (integer), `quant_bits` (float), `supports_mtp` (boolean), and `gpus` (array of strings).
+
+Release note: Qwen4-35B-A3B v5 runs comfortably on 16 GB VRAM at 2.5 bits per weight with multi-token prediction enabled. Tested on RX 9070 XT and RX 7900 XTX.
+{"model": "Qwen4-35B-A3B v5", "vram_gb": 16, "quant_bits": 2.5, "supports_mtp": true, "gpus": ["RX 9070 XT", "RX 7900 XTX"]}
+
+[ Prompt: 531.0 t/s | Generation: 94.2 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+
+
+==================== long_3k_needles ====================
+CMD: <LLAMA_BIN>\llama-cli.exe -m <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf -ngl 99 -fa 1 -c 4096 -n 384 --reasoning-budget 0 --temp 0 --no-display-prompt -st -f <OUT_DIR>\_prompt_3k_memo.txt
+HIP_VISIBLE_DEVICES=0
+RC: 0  ELAPSED_S: 13.5
+SCORE: {"loop": false, "chars": 1687, "echo_free": true, "needle_hits": "5/5", "missing": [], "pass": true, "preview": "**1. The five values** \\n  \\n | Item | Value | Source | \\n |---|---|---| \\n | Project codename | **HELIOS-742** | \"Important Program Note\" | \\n | Thermal cap | **83.5 C** (continuous sustained junction thermal cap under full multi-card load) | \"Hardware Safety Constraint\" | \\n | Ring buffer size |", "rc": 0, "pp_tps": 2109.7, "gen_tps": 93.7, "elapsed_s": 13.5}
+--- EXTRACTED ANSWER ---
+**1. The five values**
+
+| Item | Value | Source |
+|---|---|---|
+| Project codename | **HELIOS-742** | "Important Program Note" |
+| Thermal cap | **83.5 C** (continuous sustained junction thermal cap under full multi-card load) | "Hardware Safety Constraint" |
+| Ring buffer size | **4096 KB** (lock-free ring buffer per telemetry producer, pinned host memory) | "Streaming Design Parameter" |
+| Fail-safe timeout | **17.5 ms** (hardware watchdog timeout before graceful queue drain) | "Fault Recovery Requirement" |
+| Checksum salt | **NOVA-9183** (mandatory salt embedded in signed release bundle header manifest) | "Archive Integrity Token" |
+
+**2. Executive summary (3 sentences)**
+
+Across all 34 sections, routine subsystem telemetry reported nominal operating margins on the primary dispatch queue, with steady memory controller utilization, balanced channel interleaving, and predictable latency across every active compute partition during sustained synthetic sweeps. Firmware watchdogs logged zero unexpected resets and host-device DMA completion rings held healthy watermark levels throughout the validation window, while configuration audits confirmed identical compiler flags, deterministic random seeds, and verified checksum manifests across staging nodes before archive promotion. The memo also records four governing design constraints for the HELIOS-742 thermal-control revision: an 83.5 C sustained junction thermal cap under full multi-card load, a 4096 KB lock-free pinned ring buffer per telemetry producer, a 17.5 ms watchdog fail-safe timeout triggering graceful queue drain, and the mandatory NOVA-9183 checksum salt in every signed release bundle header manifest.
+--- STDOUT ---
+
+
+Loading model... 
+
+▄▄ ▄▄
+██ ██
+██ ██  ▀▀█▄ ███▄███▄  ▀▀█▄    ▄████ ████▄ ████▄
+██ ██ ▄█▀██ ██ ██ ██ ▄█▀██    ██    ██ ██ ██ ██
+██ ██ ▀█▄██ ██ ██ ██ ▀█▄██ ██ ▀████ ████▀ ████▀
+                                    ██    ██
+                                    ▀▀    ▀▀
+
+build      : b46-30f4cde
+model      : <GGUF_DIR>\qwen4_v5_e8p12\qwen4_v5_e8p12-00001-of-00002.gguf
+ftype      : Q4_K - Medium
+modalities : text
+
+available commands:
+  /exit or Ctrl+C     stop or exit
+  /regen              regenerate the last response
+  /clear              clear the chat history
+  /read <file>        add a text file
+  /glob <pattern>     add text files using globbing pattern
+
+
+
+> Read the following internal architecture memo carefully and answer the questions at the end.
+
+Section 1: Routine subsystem telemetry indicates nominal operating margins across the primary dispatch queue. Memory controller utilization remained steady during sustained synthetic sweeps with balanced channel interleaving and predictable latency distributions across all active compute partitions. Firmware watchdogs logged zero unexpected resets, and host-device DMA completion rings maintained healthy ... (truncated)
+**1. The five values**
+
+| Item | Value | Source |
+|---|---|---|
+| Project codename | **HELIOS-742** | "Important Program Note" |
+| Thermal cap | **83.5 C** (continuous sustained junction thermal cap under full multi-card load) | "Hardware Safety Constraint" |
+| Ring buffer size | **4096 KB** (lock-free ring buffer per telemetry producer, pinned host memory) | "Streaming Design Parameter" |
+| Fail-safe timeout | **17.5 ms** (hardware watchdog timeout before graceful queue drain) | "Fault Recovery Requirement" |
+| Checksum salt | **NOVA-9183** (mandatory salt embedded in signed release bundle header manifest) | "Archive Integrity Token" |
+
+**2. Executive summary (3 sentences)**
+
+Across all 34 sections, routine subsystem telemetry reported nominal operating margins on the primary dispatch queue, with steady memory controller utilization, balanced channel interleaving, and predictable latency across every active compute partition during sustained synthetic sweeps. Firmware watchdogs logged zero unexpected resets and host-device DMA completion rings held healthy watermark levels throughout the validation window, while configuration audits confirmed identical compiler flags, deterministic random seeds, and verified checksum manifests across staging nodes before archive promotion. The memo also records four governing design constraints for the HELIOS-742 thermal-control revision: an 83.5 C sustained junction thermal cap under full multi-card load, a 4096 KB lock-free pinned ring buffer per telemetry producer, a 17.5 ms watchdog fail-safe timeout triggering graceful queue drain, and the mandatory NOVA-9183 checksum salt in every signed release bundle header manifest.
+
+[ Prompt: 2109.7 t/s | Generation: 93.7 t/s ]
+
+
+Exiting...
+
+--- STDERR ---
+

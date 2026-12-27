@@ -1,0 +1,179 @@
+CMD: <STRATA_BIN>\strata-q4-lite.exe --serve --model <STRATA_DIR>\qwen4_v5_ultra.strata --ple-gguf <SIDECAR_DIR>\Qwen4-35B-A3B-PLE-Q4_0.gguf --ple-io mmap --device 0 --elastic off --vram-reserve 1024 --embed-host on --max-tokens 512 --max-ctx 4096 --gpu2 1 --mtp <SIDECAR_DIR>\Qwen4-35B-A3B-MTP.strata --spec 3
+HIP_VISIBLE_DEVICES=0,1
+TORCH_BLAS_PREFER_HIPBLASLT=1
+
+READY: READY 4096 stop
+
+SPEED_BENCH:
+  pp128: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=59.68 prefill_tps=1186.3
+  pp512: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=76.04 prefill_tps=2357.6
+  tg128: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=186.80 prefill_tps=352.2
+
+==================== short_1 (25pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=40.11 prefill_tps=305.6
+SCORE: {"loop": false, "chars": 1, "pass": true, "preview": "5", "ptoks": 25, "pp_tps": 305.6, "gen_tps": 40.11}
+--- OUTPUT ---
+5
+
+==================== short_2 (45pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=149.59 prefill_tps=404.1
+SCORE: {"loop": false, "chars": 27, "pass": true, "preview": "90 km \u00f7 1.5 h = **60 km/h**", "ptoks": 45, "pp_tps": 404.1, "gen_tps": 149.59}
+--- OUTPUT ---
+90 km ÷ 1.5 h = **60 km/h**
+
+==================== medium_lds_code (105pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=120.91 prefill_tps=741.8
+SCORE: {"loop": false, "chars": 1174, "mentions_bank": true, "tests_passed": "6/6", "test_detail": "", "pass": true, "preview": "GPU shared memory (known as LDS on AMD hardware) is a fast, low-latency memory space accessible by threads within the same workgroup, but it is physically organized into distinct banks that can service only one memory access per cycle. A bank conflict occurs when multiple threads", "ptoks": 105, "pp_tps": 741.8, "gen_tps": 120.91}
+--- OUTPUT ---
+GPU shared memory (known as LDS on AMD hardware) is a fast, low-latency memory space accessible by threads within the same workgroup, but it is physically organized into distinct banks that can service only one memory access per cycle. A bank conflict occurs when multiple threads in a warp or wavefront attempt to access different memory addresses that map to the same bank simultaneously; this forces the hardware to serialize the requests, significantly reducing memory throughput. To avoid this, developers should structure data access patterns so that consecutive threads access consecutive memory addresses (coalescing), or apply memory padding to shift data offsets and distribute accesses across different banks.
+
+```python
+def binary_search(nums: list[int], target: int) -> int:
+    """
+    Returns the index of target in the sorted list nums, or -1 if not found.
+    """
+    low = 0
+    high = len(nums) - 1
+
+    while low <= high:
+        mid = low + (high - low) // 2
+        
+        if nums[mid] == target:
+            return mid
+        elif nums[mid] < target:
+            low = mid + 1
+        else:
+            high = mid - 1
+            
+    return -1
+```
+
+==================== math_multi (78pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=151.15 prefill_tps=656.7
+SCORE: {"loop": false, "chars": 239, "extracted": "106", "pass": true, "preview": "## Step-by-step \\n  \\n **1. Start:** 480 GPUs \\n  \\n **2. Ship 35% on Monday:** \\n - Shipped: 0.35 \u00d7 480 = 168 \\n - Remaining: 480 \u2212 168 = 312 \\n  \\n **3. Receive 112 on Tuesday:** \\n - 312 + 112 = 424 \\n  \\n **4. Split equally across 4 hubs:** \\n - 424 \u00f7 4 = 106 \\n  \\n FINAL: 106", "ptoks": 78, "pp_tps": 656.7, "gen_tps": 151.15}
+--- OUTPUT ---
+## Step-by-step
+
+**1. Start:** 480 GPUs
+
+**2. Ship 35% on Monday:**
+- Shipped: 0.35 × 480 = 168
+- Remaining: 480 − 168 = 312
+
+**3. Receive 112 on Tuesday:**
+- 312 + 112 = 424
+
+**4. Split equally across 4 hubs:**
+- 424 ÷ 4 = 106
+
+FINAL: 106
+
+==================== logic_constraint (117pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=133.31 prefill_tps=890.3
+SCORE: {"loop": false, "chars": 672, "extracted": "Amina, Bilal, Chen, Dana", "pass": true, "preview": "## Reasoning \\n  \\n **Step 1 \u2014 Anchor Dana.** \\n Rule (2) puts Dana in seat 4, so seats 1, 2, and 3 hold Amina, Bilal, and Chen. \\n  \\n **Step 2 \u2014 Place the Amina\u2013Bilal block.** \\n Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3). \\n  \\n - **Case A:** Am", "ptoks": 117, "pp_tps": 890.3, "gen_tps": 133.31}
+--- OUTPUT ---
+## Reasoning
+
+**Step 1 — Anchor Dana.**
+Rule (2) puts Dana in seat 4, so seats 1, 2, and 3 hold Amina, Bilal, and Chen.
+
+**Step 2 — Place the Amina–Bilal block.**
+Rule (1) requires Amina immediately left of Bilal, so they occupy an adjacent pair: (1,2) or (2,3).
+
+- **Case A:** Amina = 1, Bilal = 2 → Chen = 3. This satisfies rule (3), since Chen is not in seat 1. ✔️
+- **Case B:** Amina = 2, Bilal = 3 → Chen = 1. This violates rule (3), since Chen would be in seat 1. ❌
+
+**Step 3 — Conclusion.**
+Only Case A survives, so the arrangement is unique.
+
+## Answer
+
+- Seat 1: **Amina**
+- Seat 2: **Bilal**
+- Seat 3: **Chen**
+- Seat 4: **Dana**
+
+ORDER: Amina, Bilal, Chen, Dana
+
+==================== bug_fix_exec (147pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=158.39 prefill_tps=1016.3
+SCORE: {"loop": false, "chars": 959, "tests_passed": "7/7", "test_detail": "", "pass": true, "preview": "```python \\n def longest_unique_substring(s: str) -> int: \\n     seen = {} \\n     left = 0 \\n     best = 0 \\n     for right, ch in enumerate(s): \\n         if ch in seen and seen[ch] >= left: \\n             left = seen[ch] + 1 \\n         seen[ch] = right \\n         best = max(best, right - left + 1) \\n     re", "ptoks": 147, "pp_tps": 1016.3, "gen_tps": 158.39}
+--- OUTPUT ---
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen and seen[ch] >= left:
+            left = seen[ch] + 1
+        seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
+
+The two fixes: the window length must be `right - left + 1` (not `right - left`), and the stored index only moves `left` forward when it's actually inside the current window (`seen[ch] >= left`), otherwise a duplicate seen earlier in the string would incorrectly push `left` backwards.
+
+```python
+def longest_unique_substring(s: str) -> int:
+    seen = {}
+    left = 0
+    best = 0
+    for right, ch in enumerate(s):
+        if ch in seen and seen[ch] >= left:
+            left = seen[ch] + 1
+        seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
+
+Quick check: `longest_unique_substring("abcabcbb")` → 3, `"pwwkew"` → 3, `""` → 0.
+
+==================== json_strict (138pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=171.80 prefill_tps=1118.5
+SCORE: {"loop": false, "chars": 136, "strict_raw_json": true, "parsed_values_exact": true, "pass": true, "preview": "{ \\n   \"model\": \"Qwen4-35B-A3B v5\", \\n   \"vram_gb\": 16, \\n   \"quant_bits\": 2.5, \\n   \"supports_mtp\": true, \\n   \"gpus\": [\"RX 9070 XT\", \"RX 7900 XTX\"] \\n }", "ptoks": 138, "pp_tps": 1118.5, "gen_tps": 171.8}
+--- OUTPUT ---
+{
+  "model": "Qwen4-35B-A3B v5",
+  "vram_gb": 16,
+  "quant_bits": 2.5,
+  "supports_mtp": true,
+  "gpus": ["RX 9070 XT", "RX 7900 XTX"]
+}
+
+==================== long_3k_needles (3230pt) ====================
+STAT: STAT prefetch_hit=0 h2d_mb_per_tok=0.00 ssd_mb_per_tok=0 decode_tps=126.30 prefill_tps=1934.7
+SCORE: {"loop": false, "chars": 884, "echo_free": true, "needle_hits": "5/5", "missing": [], "pass": true, "preview": "Based on the internal architecture memo provided, here are the answers to your questions: \\n  \\n **1. Exact Values from the Memo** \\n  \\n *   **Project Codename:** HELIOS-742 \\n *   **Thermal Cap:** 83.5 C \\n *   **Ring Buffer Size:** 4096 KB \\n *   **Fail-safe Timeout:** 17.5 ms \\n *   **Checksum Salt:", "ptoks": 3230, "pp_tps": 1934.7, "gen_tps": 126.3}
+--- OUTPUT ---
+Based on the internal architecture memo provided, here are the answers to your questions:
+
+**1. Exact Values from the Memo**
+
+*   **Project Codename:** HELIOS-742
+*   **Thermal Cap:** 83.5 C
+*   **Ring Buffer Size:** 4096 KB
+*   **Fail-safe Timeout:** 17.5 ms
+*   **Checksum Salt:** NOVA-9183
+
+**2. Executive Summary**
+
+Routine subsystem telemetry across all active compute partitions indicates nominal operating margins, characterized by steady memory utilization, healthy DMA watermark levels, and zero unexpected firmware resets. Configuration audits have verified identical compiler flags and deterministic seeds across staging nodes, ensuring consistency prior to archive promotion. Specific engineering constraints for the HELIOS-742 revision mandate a thermal cap of 83.5 C, a 17.5 ms fail-safe timeout, and the integration of the NOVA-9183 checksum salt for release integrity.
+
+--- STDERR ---
+model Qwen4-35B-A3B-ODCE8-v5-Ultra tier odce8-v5-ultra format strata-v1.1 geometry q4_lite, 893 trunk tensors
+strata-q4-lite: note: VRAM reserve 1024 -> 1213 MiB for the MTP drafter (prefill chunk 512, context 4096, 1 slot)
+q4lite 2-GPU pipeline: GPU 0 layers [0, 24), GPU 1 layers [24, 40) (CPU-staged, zero P2P)
+PLE table Q4_0: 160003584 rows
+q4lite: mixers state arena 243.6 MiB for 1 slot(s)
+experts: 6144 in VRAM (9.47 GiB), 0 in pinned host memory (0.00 GiB), ranked by expert id order (no usable profile); card free before 14.14 GiB
+q4lite: trunk 1.08 GiB, experts 9.47 GiB, 40 layers, load 4.7 s, packed S8 in-place 0.57 GiB, embed_tokens on the host
+[OctaQuanta ODCE8] dev=0 'AMD Radeon RX 9070 XT' (gfx1201, 15.9 GiB) | path=RDNA4 WMMA | chunk=512 | tiered_head=off, hot_cache=off (bits=8), act_q8=on, mtp_q4_default=on (override any with =0). Guide: AGENT_SETUP.md
+PLE table: mapped in RAM (10.7 GiB; RAM budget 61.8 GiB, experts pinned 0.0 GiB)
+q4lite: tiered lm_head active: hot=32768 S8, cold=215040 Q4_G64, tail=512 S8 (305.3 MiB vs 515.3 MiB full S8)
+q4lite: graph-capturable attention decode unavailable (attn_decode_dev: native_qsa_rms_norm_rope: invalid arguments [q=0000004355980000 qg=0000000000000000 out=00000043594E0100 pos=000000435BCCF200 stream=000002123EFD8820 nh=16 nkv=2 hd=256 ixd=128 rot=64 scaling.type=0 base=1e+07]): attention layers stay eager
+q4lite: graph-capturable verify windows unavailable (attn_window_dev: native_qsa_rms_norm_rope: invalid arguments)
+experts(gpu1): 4096 in VRAM (6.31 GiB), 0 in pinned host memory (0.00 GiB), card free before 14.34 GiB
+q4lite 2-GPU total: 10240/10240 experts in VRAM (0 host)
+q4lite mtp: Q4_G64 draft head active (65536 / 248320 rows, 72.0 MiB)
+MTP: weights 28.7 MiB (Q4-MALL), experts 402 MiB, scratch + KV 249 MiB, load 1.0 s
+strata: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); STRATA_HIP_WMMA=1 turns it on (gfx1201)

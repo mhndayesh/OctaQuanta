@@ -13,6 +13,7 @@ audits/*
 !audits/t020_qwen4_v5_l0_ablation.json
 !audits/t020_qwen4_v5_all4_bench.json
 !audits/qwen4_v4_all4_master_bench.json
+!audits/unsloth_q4_compare/
 *.gguf
 *.strata
 *.safetensors
@@ -22,6 +23,7 @@ audits/*
 *.hsaco
 *.ptx
 *.log
+!audits/unsloth_q4_compare/**/*.log
 *.tmp
 *.bak
 .hip_cache/

@@ -1,0 +1,20 @@
+CMD: <LLAMA_BIN>\llama-bench.exe -m <GGUF_DIR>\qwen4_v5_ultra\qwen4_v5_ultra-00001-of-00002.gguf -p 128,512,4096 -n 128 -fa 1 -r 3 -sm layer
+HIP_VISIBLE_DEVICES=0,1
+TORCH_BLAS_PREFER_HIPBLASLT=1
+RC: 0
+ELAPSED_S: 24.5
+--- STDOUT ---
+| model                          |       size |     params | backend    | ngl |  fa |            test |                  t/s |
+| ------------------------------ | ---------: | ---------: | ---------- | --: | --: | --------------: | -------------------: |
+| qwen4exp 35B.A3B Q4_K - Medium |  29.59 GiB |    56.38 B | ROCm       |  -1 |   1 |           pp128 |      1148.00 ± 34.79 |
+| qwen4exp 35B.A3B Q4_K - Medium |  29.59 GiB |    56.38 B | ROCm       |  -1 |   1 |           pp512 |      1861.89 ± 12.65 |
+| qwen4exp 35B.A3B Q4_K - Medium |  29.59 GiB |    56.38 B | ROCm       |  -1 |   1 |          pp4096 |      2497.93 ± 16.43 |
+| qwen4exp 35B.A3B Q4_K - Medium |  29.59 GiB |    56.38 B | ROCm       |  -1 |   1 |           tg128 |         81.64 ± 0.36 |
+
+build: 30f4cde (46)
+
+--- STDERR ---
+ggml_cuda_init: found 2 ROCm devices (Total VRAM: 32608 MiB):
+  Device 0: AMD Radeon RX 9070 XT, gfx1201 (0x1201), VMM: no, Wave Size: 32, VRAM: 16304 MiB
+  Device 1: AMD Radeon RX 9070 XT, gfx1201 (0x1201), VMM: no, Wave Size: 32, VRAM: 16304 MiB
+
