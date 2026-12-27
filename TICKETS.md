@@ -12,6 +12,19 @@ _none_
 
 ## Closed
 
+### T-025 — Master Verification Suite: All Models PPL + 3,000-Token Prompts + Regular Tests + Benchmarks + Charts + Local Merge
+- **Status:** CLOSED
+- **Opened:** 2026-12-27
+- **Closed:** 2026-12-27
+- **Area:** `OctaQuanta` (`audits/t025_all_models_master_verify.json`, `assets/benchmarks/*.png`, `CHANGES.md`), `Strata-odce8` (`assets/benchmarks/*.png`), `octaquanta-llama.cpp` (`docs/assets/*.png`)
+- **Resolution:** Verified all **7 models** (`e8p12`, `mix`, `qtip25`, `qtip30`, `ultra`, `fast_mix`, `ultra_lite`) end-to-end on the **9-arch fat binaries (`gfx1030..gfx1201`)** with zero manual `STRATA_*`/`ODCE8_*` env vars:
+  - **Regular tests:** `OctaQuanta` `tests.test_verify` **`8/8 PASS` (`65/65 hiprtc`, `gfx906..gfx1201`)**; `Strata-odce8` `q4_odce8_gpu_test.exe` **Tests A–N `ALL PASS`** (`E8P12 242 GB/s`, `QTIP-2.5 238 GB/s`, `QTIP-3.0 218 GB/s`, `Test K cpu_vs_gpu=0.000000e+00`, `Test M cos=1.000000`, `Test N ep_split_merge`), `q4_specmoeoff_cpu_test: ALL PASS`, `q4_mtp_q4math_test: ok`; `octaquanta-llama.cpp` `scratch_ops=0` on `gfx1030`/`gfx1100`/`gfx1201`, **3/3 portable non-WMMA (`ODCE8_USE_WMMA_I8=0`) smokes `ok=True` (`5`)**.
+  - **Exact `60×512` WT2 PPL (vs Official FP8 `7.2061`):** **`ultra` `7.1656`** (`-0.56%` beats FP8!), **`ultra_lite` `7.1985`** (`-0.11%` beats FP8!), `qtip30` `7.2144`, `qtip25` `7.2844`, `mix` `7.3302`, `fast_mix` `7.3737`, `e8p12` `7.4767`.
+  - **Short / Medium / 3,230-token Long (5 buried needles):** **`Strata-odce8` `28/28 PASS`** (`0` loops, `7/7` `echo_free=True`, `7/7` **`5/5` needles**, `7/7` valid Python `binary_search`); **`octaquanta-llama.cpp`** Short/Medium **`21/21 PASS`** (`0` loops, `7/7` valid Python) + **`7/7` `5/5` needles** (`2,027–2,429 t/s` prefill at `3,230 pt`).
+  - **Live 9-arch fat highlights:** `Strata-odce8`: **`e8p12` `spec=2` `191.9 t/s`**, **`ultra` `--gpu2 1 --spec 3` `190.7 t/s`**, **`fast_mix` `pp512=3,021 / tg128=106.1 / spec=2=177.7 t/s`**. `octaquanta-llama.cpp`: **`fast_mix` `109.9 t/s` MTP2**, **`qtip25` `105.5` MTP2**, **`mix` `102.4` MTP2**, **`ultra_lite` `87.0` MTP2**, **`ultra` `81.2` MTP2**.
+  - Regenerated all 3 200 DPI PNG charts across all 3 repos and merged locally (`--ff-only`, no push).
+- **Docs to update:** `CHANGES.md`
+
 ### T-024 — Ultra MTP Draft-Length Sweep + `S4_K` SWAR/Templated WMMA Prefill + `Fast-Mix` & `Ultra-Lite`
 - **Status:** CLOSED
 - **Opened:** 2026-12-27

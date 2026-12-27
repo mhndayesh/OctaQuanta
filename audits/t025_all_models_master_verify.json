@@ -1,0 +1,700 @@
+{
+  "ticket": "T-025",
+  "date": "2026-12-27",
+  "hardware": "2x AMD Radeon RX 9070 XT (gfx1201, 16 GB each), Windows 11, 64 GB RAM",
+  "binaries": "9-arch fat builds (gfx1030..gfx1201), zero manual STRATA_*/ODCE8_* env vars",
+  "regular_tests": {
+    "octaquanta_test_verify": "8/8 PASS (65/65 hiprtc cross-compiles across gfx906..gfx1201)",
+    "strata_gpu_tests": "Tests A-N ALL PASS (Test K cpu_vs_gpu=0.000000e+00 all 5 codecs, Test M rdna2_q8_tiled cos=1.000000, Test N ep_split_merge max_abs_diff=8.94e-08)",
+    "strata_cpu_tests": "q4_specmoeoff_cpu_test ALL PASS, q4_mtp_q4math_test ok",
+    "llamacpp_scratch_audit": {
+      "gfx1030": 0,
+      "gfx1100": 0,
+      "gfx1201": 0
+    },
+    "llamacpp_nowmma_portable_smokes": {
+      "e8p12": "PASS (5)",
+      "qtip25": "PASS (5)",
+      "ultra": "PASS (5)"
+    }
+  },
+  "strata_microbench_rx9070xt": {
+    "E8P12": {
+      "dec1_q8_us": 28.4,
+      "bw_gbs": 242,
+      "pf32_ms": 1.235,
+      "pf128_ms": 1.516
+    },
+    "QTIP-2.5": {
+      "dec1_q8_us": 35.6,
+      "bw_gbs": 238,
+      "pf32_ms": 1.282,
+      "pf128_ms": 1.562
+    },
+    "QTIP-3.0": {
+      "dec1_q8_us": 46.0,
+      "bw_gbs": 218,
+      "pf32_ms": 1.341,
+      "pf128_ms": 1.637
+    }
+  },
+  "baselines": {
+    "official_bf16_gb": 112.8,
+    "official_fp8_gb": 60.2,
+    "official_fp8_wt2_ppl": 7.2061
+  },
+  "long_3k_tokens": 3218,
+  "needles": [
+    "HELIOS-742",
+    "83.5",
+    "4096 KB",
+    "17.5 ms",
+    "NOVA-9183"
+  ],
+  "models": {
+    "e8p12": {
+      "strata_gb": 11.863,
+      "gguf_s1_gb": 12.494,
+      "gpu2": false,
+      "best_spec": 2,
+      "wt2_ppl_60x512": 7.4767,
+      "wt2_ppl_stderr": 0.16226,
+      "strata_plain": {
+        "pp128": 1252.5,
+        "pp512": 2970.0,
+        "tg128": 103.69
+      },
+      "strata_mtp": {
+        "pp128": 1432.6,
+        "pp512": 2747.0,
+        "tg128": 191.87
+      },
+      "llamacpp_bench": {
+        "pp128": 1268.95,
+        "pp512": 1832.57,
+        "tg128": 72.42,
+        "mtp2_tps": 88.355,
+        "mtp2_flavor": "qwen4_v5_e8p12"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 344.6,
+          "gen_tps": 55.16
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 43,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 437.8,
+          "gen_tps": 204.58
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1245,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 853.3,
+          "gen_tps": 157.86
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 1327,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 2200.5,
+          "gen_tps": 166.11
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 158.3,
+          "gen_tps": 79.5
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 270.0,
+          "gen_tps": 96.1
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 450.1,
+          "gen_tps": 98.2,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2131.3,
+          "gen_tps": 97.8,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "mix": {
+      "strata_gb": 13.709,
+      "gguf_s1_gb": 14.344,
+      "gpu2": false,
+      "best_spec": 2,
+      "wt2_ppl_60x512": 7.3302,
+      "wt2_ppl_stderr": 0.15977,
+      "strata_plain": {
+        "pp128": 1251.0,
+        "pp512": 2881.6,
+        "tg128": 104.14
+      },
+      "strata_mtp": {
+        "pp128": 1318.2,
+        "pp512": 2576.2,
+        "tg128": 137.77
+      },
+      "llamacpp_bench": {
+        "pp128": 1299.42,
+        "pp512": 1946.85,
+        "tg128": 94.86,
+        "mtp2_tps": 102.387,
+        "mtp2_flavor": "qwen4_v5_mix_e8p12_qtip30"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 321.4,
+          "gen_tps": 53.88
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 22,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 423.7,
+          "gen_tps": 155.9
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1073,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 818.1,
+          "gen_tps": 149.04
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 814,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 2069.4,
+          "gen_tps": 152.25
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 157.2,
+          "gen_tps": 77.4
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 256.7,
+          "gen_tps": 91.0
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 432.5,
+          "gen_tps": 92.7,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2054.4,
+          "gen_tps": 92.4,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "qtip25": {
+      "strata_gb": 13.877,
+      "gguf_s1_gb": 14.507,
+      "gpu2": false,
+      "best_spec": 2,
+      "wt2_ppl_60x512": 7.2844,
+      "wt2_ppl_stderr": 0.15799,
+      "strata_plain": {
+        "pp128": 1295.4,
+        "pp512": 2780.4,
+        "tg128": 101.54
+      },
+      "strata_mtp": {
+        "pp128": 1303.3,
+        "pp512": 2420.0,
+        "tg128": 134.77
+      },
+      "llamacpp_bench": {
+        "pp128": 1331.9,
+        "pp512": 1953.33,
+        "tg128": 95.54,
+        "mtp2_tps": 105.499,
+        "mtp2_flavor": "qwen4_v5_qtip25_mtp25"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 320.5,
+          "gen_tps": 53.24
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 18,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 421.3,
+          "gen_tps": 161.43
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1085,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 832.9,
+          "gen_tps": 149.19
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 1039,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 1989.1,
+          "gen_tps": 153.79
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 155.3,
+          "gen_tps": 81.0
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 249.6,
+          "gen_tps": 90.8
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 446.5,
+          "gen_tps": 92.3,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2027.2,
+          "gen_tps": 91.3,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "qtip30": {
+      "strata_gb": 15.89,
+      "gguf_s1_gb": 16.521,
+      "gpu2": true,
+      "best_spec": 2,
+      "wt2_ppl_60x512": 7.2144,
+      "wt2_ppl_stderr": 0.15653,
+      "strata_plain": {
+        "pp128": 1114.1,
+        "pp512": 2458.7,
+        "tg128": 86.02
+      },
+      "strata_mtp": {
+        "pp128": 1037.8,
+        "pp512": 2237.9,
+        "tg128": 93.4
+      },
+      "llamacpp_bench": {
+        "pp128": 1099.96,
+        "pp512": 1873.19,
+        "tg128": 74.38,
+        "mtp2_tps": 62.331,
+        "mtp2_flavor": "qwen4_v5_qtip30_mtp25"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 287.9,
+          "gen_tps": 42.58
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 27,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 390.4,
+          "gen_tps": 117.13
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1211,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 749.2,
+          "gen_tps": 113.48
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 891,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 1874.5,
+          "gen_tps": 110.73
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 129.5,
+          "gen_tps": 58.0
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 208.4,
+          "gen_tps": 73.1
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 371.9,
+          "gen_tps": 73.5,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2382.1,
+          "gen_tps": 72.0,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "ultra": {
+      "strata_gb": 19.916,
+      "gguf_s1_gb": 20.264,
+      "gpu2": true,
+      "best_spec": 3,
+      "wt2_ppl_60x512": 7.1656,
+      "wt2_ppl_stderr": 0.1557,
+      "strata_plain": {
+        "pp128": 1208.2,
+        "pp512": 2662.9,
+        "tg128": 92.44
+      },
+      "strata_mtp": {
+        "pp128": 1198.7,
+        "pp512": 2484.4,
+        "tg128": 190.74
+      },
+      "llamacpp_bench": {
+        "pp128": 1162.59,
+        "pp512": 1897.86,
+        "tg128": 83.6,
+        "mtp2_tps": 81.175,
+        "mtp2_flavor": "qwen4_v5_ultra"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 310.5,
+          "gen_tps": 40.21
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 27,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 427.4,
+          "gen_tps": 155.67
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1174,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 751.6,
+          "gen_tps": 124.52
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 884,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 1977.9,
+          "gen_tps": 128.78
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 115.6,
+          "gen_tps": 72.5
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 204.9,
+          "gen_tps": 80.8
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 380.2,
+          "gen_tps": 81.9,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2428.8,
+          "gen_tps": 79.5,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "fast_mix": {
+      "strata_gb": 13.709,
+      "gguf_s1_gb": 14.06,
+      "gpu2": false,
+      "best_spec": 2,
+      "wt2_ppl_60x512": 7.3737,
+      "wt2_ppl_stderr": 0.16009,
+      "strata_plain": {
+        "pp128": 1326.4,
+        "pp512": 3020.9,
+        "tg128": 106.07
+      },
+      "strata_mtp": {
+        "pp128": 1394.6,
+        "pp512": 2713.6,
+        "tg128": 177.71
+      },
+      "llamacpp_bench": {
+        "pp128": 1340.04,
+        "pp512": 1982.4,
+        "tg128": 100.22,
+        "mtp2_tps": 109.909,
+        "mtp2_flavor": "qwen4_v5_fast_mix"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 340.7,
+          "gen_tps": 58.08
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 43,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 448.2,
+          "gen_tps": 202.76
+        },
+        "medium": {
+          "loop": false,
+          "chars": 908,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 829.7,
+          "gen_tps": 159.22
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 1070,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 2164.7,
+          "gen_tps": 169.7
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 152.1,
+          "gen_tps": 80.7
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 262.7,
+          "gen_tps": 96.5
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 412.0,
+          "gen_tps": 98.7,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2071.3,
+          "gen_tps": 97.5,
+          "needle_hits": "5/5"
+        }
+      }
+    },
+    "ultra_lite": {
+      "strata_gb": 17.467,
+      "gguf_s1_gb": 17.828,
+      "gpu2": true,
+      "best_spec": 3,
+      "wt2_ppl_60x512": 7.1985,
+      "wt2_ppl_stderr": 0.15539,
+      "strata_plain": {
+        "pp128": 1207.5,
+        "pp512": 2665.9,
+        "tg128": 91.91
+      },
+      "strata_mtp": {
+        "pp128": 1203.1,
+        "pp512": 2366.7,
+        "tg128": 116.85
+      },
+      "llamacpp_bench": {
+        "pp128": 1169.87,
+        "pp512": 1872.43,
+        "tg128": 83.6,
+        "mtp2_tps": 87.002,
+        "mtp2_flavor": "qwen4_v5_ultra_lite"
+      },
+      "strata_prompts": {
+        "short_1": {
+          "loop": false,
+          "chars": 1,
+          "pass": true,
+          "ptoks": 25,
+          "pp_tps": 306.3,
+          "gen_tps": 41.71
+        },
+        "short_2": {
+          "loop": false,
+          "chars": 18,
+          "pass": true,
+          "ptoks": 45,
+          "pp_tps": 417.0,
+          "gen_tps": 152.75
+        },
+        "medium": {
+          "loop": false,
+          "chars": 1237,
+          "valid_python": true,
+          "mentions_bank": true,
+          "pass": true,
+          "ptoks": 105,
+          "pp_tps": 709.0,
+          "gen_tps": 123.66
+        },
+        "long_3k": {
+          "loop": false,
+          "chars": 885,
+          "echo_free": true,
+          "needle_hits": "5/5",
+          "missing": [],
+          "pass": true,
+          "ptoks": 3230,
+          "pp_tps": 1979.6,
+          "gen_tps": 119.6
+        }
+      },
+      "llamacpp_prompts": {
+        "short_1": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 127.2,
+          "gen_tps": 76.2
+        },
+        "short_2": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 203.1,
+          "gen_tps": 80.0
+        },
+        "medium": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 351.5,
+          "gen_tps": 81.4,
+          "valid_python": true
+        },
+        "long_3k": {
+          "pass": true,
+          "loop": false,
+          "pp_tps": 2407.2,
+          "gen_tps": 78.7,
+          "needle_hits": "5/5"
+        }
+      }
+    }
+  }
+}
