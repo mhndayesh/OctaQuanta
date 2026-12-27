@@ -196,6 +196,10 @@ def assemble_mix(
             cfg = int(chosen[i])
             ce = c_dir[i]
             he = h_dir[i]
+            if int(ce.expert_id) != int(he.expert_id):
+                raise ValueError(
+                    f"Expert ID mismatch at directory index {i}: cold={ce.expert_id} != hot={he.expert_id}"
+                )
             gu_hot = cfg in (2, 3)
             dn_hot = cfg in (1, 3)
             if not gu_hot and not dn_hot:
