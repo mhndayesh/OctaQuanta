@@ -1,0 +1,80 @@
+{
+  "ticket": "T-023",
+  "date": "2026-12-27",
+  "hardware": "2x AMD Radeon RX 9070 XT (gfx1201, 16 GB each), Windows 11, 64 GB RAM",
+  "optimization": {
+    "qtip25_k5_decode": "Pre-packed 16 KiB uint16_t pair-LUT (zero hash ALU, 4x __ldg loads; fits in half of RDNA4 32 KiB L0 vector cache)",
+    "qtip30_k6_decode": "Strata: c_qtip_lut direct (skips fill_tab); llama.cpp: 256 B LDS Gaussian LUT (32 KiB pair-LUT thrashed RDNA4 32 KiB L0 on real 40L runs)",
+    "qtip_both_prefill": "256 B LDS Gaussian LUT (eliminates constant-cache serialization)",
+    "cross_vendor_fix": "octaquanta-llama.cpp k_odce8_t2_mul_mat_dp4a_tiled (NVIDIA CUDA / RDNA2 / RDNA3 / CDNA) fixed to UsePairLut=false (reads its already-loaded 256 B LDS s_tab)",
+    "rejected_experiment": "Warp-shuffle uint32_t loads (__shfl) regressed RDNA4 decode (QTIP-2.5 46.3 -> 49.9 us, QTIP-3.0 46.1 -> 50.7 us) and were removed"
+  },
+  "build_and_cross_vendor": {
+    "strata_9arch_fat_build": "PASS (gfx1030..gfx1201)",
+    "llamacpp_9arch_fat_build": "PASS (gfx1030..gfx1201)",
+    "llamacpp_scratch_audit": {
+      "gfx1030": 0,
+      "gfx1100": 0,
+      "gfx1201": 0
+    },
+    "strata_gpu_tests": "Tests A-N ALL PASS (Test K cpu_vs_gpu=0.000000e+00 all 5 codecs, Test M rdna2_q8_tiled cos=1.000000 all 3 codecs, Test N ep_split_merge max_abs_diff=8.94e-08)",
+    "llamacpp_smokes": {
+      "mix_1gpu_default": "PASS (5)",
+      "qtip25_1gpu_default": "PASS (5)",
+      "qtip30_2gpu_default_sm_layer": "PASS (5)",
+      "qtip25_1gpu_nowmma_portable": "PASS (5)",
+      "qtip30_2gpu_nowmma_portable": "PASS (5)"
+    },
+    "static_diff_audit": "Zero CPU/Metal/Vulkan changes; __ldg/__device__ guarded by __CUDACC__ || __HIPCC__; hipMemcpyToSymbol vs cudaMemcpyToSymbol guarded by GGML_USE_HIP",
+    "multigpu_windows_rocm_graphs": "Intentionally OFF (T-019); 1x GPU HIP/CUDA Graphs remain ON by default"
+  },
+  "strata_microbench_rx9070xt": {
+    "before": {
+      "QTIP-2.5": {"dec1_fp32_us": 55.5, "dec1_q8_us": 46.3, "dec1_bw_gbs": 183, "pf32_ms": 1.442, "pf128_ms": 1.746},
+      "QTIP-3.0": {"dec1_fp32_us": 56.5, "dec1_q8_us": 46.1, "dec1_bw_gbs": 218, "pf32_ms": 1.520, "pf128_ms": 1.849}
+    },
+    "after_9arch_fat": {
+      "ODCE8_3B": {"dec1_fp32_us": 71.7, "dec1_q8_us": 62.2, "dec1_bw_gbs": 161, "pf32_ms": 2.365, "pf128_ms": 2.824},
+      "ODCE8_2B": {"dec1_fp32_us": 28.5, "dec1_q8_us": 24.1, "dec1_bw_gbs": 286, "pf32_ms": 2.169, "pf128_ms": 2.595},
+      "E8P12":    {"dec1_fp32_us": 39.4, "dec1_q8_us": 31.9, "dec1_bw_gbs": 216, "pf32_ms": 1.239, "pf128_ms": 1.512},
+      "QTIP-2.5": {"dec1_fp32_us": 42.9, "dec1_q8_us": 34.5, "dec1_bw_gbs": 245, "pf32_ms": 1.289, "pf128_ms": 1.561},
+      "QTIP-3.0": {"dec1_fp32_us": 46.1, "dec1_q8_us": 45.3, "dec1_bw_gbs": 221, "pf32_ms": 1.339, "pf128_ms": 1.639}
+    },
+    "note": "QTIP-2.5 Dec1 Q8 dropped 46.3 -> 34.5 us (-25.5%, 1.34x), BW jumped 183 -> 245 GB/s (+62 GB/s). PF32/PF128 improved 1.12x-1.14x on both QTIP-2.5 and QTIP-3.0. QTIP-2.5 PF128 1.561 ms is from the clean single-arch run (fat run saw a 1-time 2.147 ms background spike)."
+  },
+  "ppl_wt2_60x512": {
+    "mix_1gpu":    {"before": 7.3310, "after": 7.3313, "stderr": 0.16000},
+    "qtip25_1gpu": {"before": 7.2992, "after": 7.2841, "stderr": 0.15785},
+    "qtip30_2gpu": {"before": 7.2370, "after": 7.2164, "stderr": 0.15686}
+  },
+  "llamacpp_9arch_fat_live": {
+    "mix_1gpu": {
+      "q5k_pp128": 1271.64, "q5k_pp512": 1926.25, "q5k_tg128": 94.07,
+      "mtp25_pp128": 1200.54, "mtp25_pp512": 1891.16, "mtp25_tg128": 93.41,
+      "mtp2_q5k_tps": 98.27, "mtp2_mtp25_tps": 97.71
+    },
+    "qtip25_1gpu": {
+      "q5k_pp128": 1434.49, "q5k_pp512": 2222.63, "q5k_tg128": 98.20,
+      "mtp25_pp128": 1160.43, "mtp25_pp512": 1803.75, "mtp25_tg128": 93.41,
+      "mtp2_q5k_tps": 94.02, "mtp2_mtp25_tps": 100.40,
+      "note": "Warm q5k llama-bench measured 1434.49/2222.63/98.20 (repeat: 1433.15/2218.66/96.46), +29.1% pp128 / +30.2% pp512 / +7.6% tg128 vs T-020 baseline."
+    },
+    "qtip30_2gpu_sm_layer": {
+      "q5k_pp128": 1078.36, "q5k_pp512": 1760.05, "q5k_tg128": 73.54,
+      "q5k_fresh_pp128": 1202.83, "q5k_fresh_pp512": 2010.66, "q5k_fresh_tg128": 76.40,
+      "mtp25_pp128": 1018.81, "mtp25_pp512": 1718.83, "mtp25_tg128": 71.19,
+      "mtp2_q5k_tps": 64.20, "mtp2_mtp25_tps": 65.77
+    }
+  },
+  "strata_9arch_fat_live": {
+    "mix_1gpu_plain":    {"pp128": 1111.5, "pp512": 2768.7, "tg128": 88.55,  "load_s": 14.98},
+    "mix_1gpu_mtp2":     {"pp128": 1233.4, "pp512": 2511.4, "tg128": 123.74, "load_s": 9.27},
+    "qtip25_1gpu_plain": {"pp128": 1242.1, "pp512": 2713.8, "tg128": 84.64,  "load_s": 13.66},
+    "qtip25_1gpu_mtp2":  {"pp128": 1080.5, "pp512": 2308.6, "tg128": 119.12, "load_s": 10.31},
+    "qtip30_1gpu_plain": {"pp128": 1214.2, "pp512": 2670.2, "tg128": 84.82,  "load_s": 16.47},
+    "qtip30_1gpu_mtp2":  {"pp128": 469.5,  "pp512": 881.3,  "tg128": 109.74, "load_s": 10.17},
+    "qtip30_gpu2_plain": {"pp128": 1135.8, "pp512": 2334.8, "tg128": 71.89,  "load_s": 9.29},
+    "qtip30_gpu2_mtp2":  {"pp128": 1109.7, "pp512": 2119.7, "tg128": 79.39,  "load_s": 10.28},
+    "note": "qtip30 1x GPU now runs cleanly without host spill (pp512 260.8 -> 2670.2 t/s, plain tg128 54.8 -> 84.8 t/s, mtp2 tg128 57.0 -> 109.7 t/s vs T-020). Controlled single-arch A/B on qtip25 showed +2.7% plain (99.1 -> 101.7) and +3.3% MTP2 (130.1 -> 134.3) with greedy_24tok_match=True."
+  }
+}

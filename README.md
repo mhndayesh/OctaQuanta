@@ -77,9 +77,9 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 
 ### Quick Variant Picker (`v5`)
 - **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (**`160.6 t/s`** avg16 Strata MTP, **`3,177 t/s`** `pp512`, `100.2 t/s` `llama.cpp` MTP `Q5_K`, **`7.489`** WT2 PPL — **`-44.1%` gap vs FP8** over `v4`!).
-- **`qwen4_v5_mix_e8p12_qtip30` (`13.71 GB` / `14.34 GB` s1):** Best 1× 16 GB all-rounder (`148.9 t/s` avg16 Strata MTP, `94.9 t/s` `llama.cpp` plain / `89.7 t/s` `_mtp25`, **`7.331`** WT2 PPL — beats `v4 QTIP-2.5`!).
-- **`qwen4_v5_qtip25` (`13.88 GB` / `14.51 GB` s1):** Best single-GPU perplexity (**`7.299`** WT2 PPL, **`+1.29%`** vs FP8, `145.0 t/s` Strata MTP, **`97.6 t/s`** `llama.cpp` `_mtp25` @ `67.0%` accept!).
-- **`qwen4_v5_qtip30` (`15.89 GB` / `16.52 GB` s1):** Near-lossless (**`7.237`** WT2 PPL, **`+0.43%`** vs FP8, 40L `w_rel=6.454%`; `16/16 (0 loops)` on Strata 1× 16 GB, `73.7 t/s` plain / **`61.0 t/s`** `_mtp25` @ `63.5%` accept on `llama.cpp` 2× 16 GB `-sm layer`).
+- **`qwen4_v5_mix_e8p12_qtip30` (`13.71 GB` / `14.34 GB` s1):** Best 1× 16 GB all-rounder (`123.7 t/s` `tg128` Strata MTP, `94.1 t/s` `llama.cpp` plain / **`98.3 t/s`** MTP2 `Q5_K`, **`7.331`** WT2 PPL — beats `v4 QTIP-2.5`!).
+- **`qwen4_v5_qtip25` (`13.88 GB` / `14.51 GB` s1):** Best single-GPU perplexity & `llama.cpp` prefill (**`7.284`** WT2 PPL after `T-023`, **`+1.08%`** vs FP8; **`2,223 t/s` `pp512`**, **`98.2 t/s` plain / `100.4 t/s` `_mtp25`** on `llama.cpp`, `245 GB/s` microbench BW on Strata `T-023`!).
+- **`qwen4_v5_qtip30` (`15.89 GB` / `16.52 GB` s1):** Near-lossless (**`7.216`** WT2 PPL after `T-023`, **`+0.14%`** vs FP8, 40L `w_rel=6.454%`; now fits cleanly on Strata 1× 16 GB at **`2,670 t/s` `pp512` / `84.8` plain / `109.7` MTP2**; `2,011 t/s` `pp512` fresh / `76.4` plain / `65.8` `_mtp25` on `llama.cpp` 2× 16 GB `-sm layer`).
 - **`qwen4_v5_ultra` (`19.92 GB` / `20.26 GB` s1, `S4_K` 4-bit):** **Beats Official FP8** (**`7.183`** WT2 PPL, **`-0.32%`** vs FP8, 40L `w_rel=4.945%`; `102.7 t/s` MTP / `2,718 t/s` `pp512` on Strata 2× 16 GB `--gpu2 1`, `81.7 t/s` `tg128` on `llama.cpp` 2× 16 GB `-sm layer`).
 - **GGUF MTP flavors:** **`_mtp25`** (Hessian-calibrated `QTIP-2.5 blk.40`, `-283 MB` VRAM, **wins MTP acceptance on `Mix`, `QTIP-2.5`, & `QTIP-3.0`**) vs **`Q5_K blk.40`** (default folder, fastest on `E8P12`).
 

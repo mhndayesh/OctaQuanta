@@ -12,6 +12,20 @@ _none_
 
 ## Closed
 
+### T-023 — Vectorize `QTIP-2.5` & `QTIP-3.0` GPU Unpack Kernels (16 KiB Pair-LUT + 256 B LDS LUT)
+- **Status:** CLOSED
+- **Opened:** 2026-12-27
+- **Closed:** 2026-12-27
+- **Area:** `Strata-odce8` (`engine/src/q4lite/{q4_codec.hpp,q4_moe.cu}`), `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`), `OctaQuanta` (`audits/t023_qtip_unpack_opt.json`, `assets/benchmarks/bench_{strata,llamacpp}_speed.png`)
+- **Resolution:** Replaced serialized `__constant__` QTIP LUT reads with silicon-tuned lookup paths across both engines (**exact same model files, zero retraining, `0.000000e+00` parity, `scratch_ops=0`**):
+  - **`QTIP-2.5` (`K=5`) decode:** Pre-packed **16 KiB `uint16_t` pair-LUT** (`__ldg`, zero hash ALU; fits in half of RDNA4's 32 KiB L0 vector cache).
+  - **`QTIP-3.0` (`K=6`) decode:** `c_qtip_lut` direct in `Strata-odce8` (skips `fill_tab`) and 256 B LDS LUT in `octaquanta-llama.cpp` (a 32 KiB pair-LUT filled 100% of RDNA4's L0 cache and regressed 40L decode).
+  - **Prefill (both `QTIP-2.5` & `QTIP-3.0`):** 256 B LDS Gaussian LUT (`1.12–1.14×` microbench `PF32/PF128`; `+22–30%` `llama.cpp` prefill).
+  - **Cross-vendor bugfix:** Fixed `k_odce8_t2_mul_mat_dp4a_tiled` in `octaquanta-llama.cpp` (NVIDIA CUDA / RDNA2 / RDNA3 / CDNA dense prefill) to pass `UsePairLut=false` so it reads its already-loaded 256 B LDS `s_tab`.
+  - **Verification (9-arch fat builds `gfx1030..gfx1201`):** `LLAMA_SCRATCH_AUDIT` `scratch_ops=0` on `gfx1030`/`gfx1100`/`gfx1201`; `Strata-odce8` `q4_odce8_gpu_test.exe` **Tests A–N ALL PASS** (`Test K cpu_vs_gpu=0.000000e+00`, **`QTIP-2.5 Dec1 Q8`: `46.3 → 34.5 µs` / `183 → 245 GB/s`**, **`QTIP-3.0`: `45.3 µs` / `221 GB/s`**); `llama-cli` **5/5 PASS** (incl. portable non-WMMA `ODCE8_USE_WMMA_I8=0` -> `"5"`); WT2 `60×512` PPL: `mix=7.3313`, `qtip25=7.2841`, `qtip30=7.2164`.
+  - **Live speeds:** `octaquanta-llama.cpp` `qtip25` (`1× GPU`): `pp128` **1,434.5**, `pp512` **2,222.6** (`+18.8%` vs `v5` / `+29.8%` vs pre-LDS), `tg128` **98.2**, MTP2(`_mtp25`) **100.4 t/s**; `qtip30` (`2× -sm layer`): `pp512` **2,010.7** fresh / **1,760.1**, `tg128` **76.4** fresh / **73.5**, MTP2 **65.8 t/s**. `Strata-odce8` `qtip30` (`1× GPU`) now fits cleanly (`pp512` **2,670.2**, `tg128` **84.8** plain / **109.7** MTP2).
+- **Docs to update:** `CHANGES.md`
+
 ### T-022 — Dual-GPU Expert-Parallel MoE (`--ep-gpu2`) + `qwen4_v5_ultra` 4-bit `S4_K` (~20 GB) + All-Vendors/All-Generations Support
 - **Status:** CLOSED
 - **Opened:** 2026-12-26
