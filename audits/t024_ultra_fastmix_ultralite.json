@@ -1,0 +1,75 @@
+{
+  "ticket": "T-024",
+  "date": "2026-12-27",
+  "hardware": "2x AMD Radeon RX 9070 XT (gfx1201, 16 GB each), Windows 11, 64 GB RAM",
+  "part1_mtp_draft_length_sweep": {
+    "strata_ultra_gpu2": {
+      "spec0": {"pp128": 1207.9, "pp512": 2625.9, "tg128": 91.57, "greedy_32tok_match_spec0": true},
+      "spec2": {"pp128": 1185.4, "pp512": 2380.7, "tg128": 121.76, "greedy_32tok_match_spec0": true},
+      "spec3": {"pp128": 1065.0, "pp512": 2354.8, "tg128": 184.74, "greedy_32tok_match_spec0": true},
+      "spec4": {"pp128": 1177.7, "pp512": 2398.9, "tg128": 157.02, "greedy_32tok_match_spec0": true}
+    },
+    "strata_qtip30_1gpu": {
+      "spec0": {"pp128": 1312.3, "pp512": 2727.7, "tg128": 93.50, "greedy_32tok_match_spec0": true},
+      "spec2": {"pp128": 464.3,  "pp512": 883.2,  "tg128": 114.06, "greedy_32tok_match_spec0": false},
+      "spec3": {"pp128": 492.9,  "pp512": 931.3,  "tg128": 107.41, "greedy_32tok_match_spec0": false},
+      "spec4": {"pp128": 485.2,  "pp512": 908.8,  "tg128": 101.84, "greedy_32tok_match_spec0": false}
+    },
+    "strata_qtip30_gpu2": {
+      "spec0": {"pp128": 1103.9, "pp512": 2433.0, "tg128": 84.88, "greedy_32tok_match_spec0": true},
+      "spec2": {"pp128": 1150.5, "pp512": 2223.2, "tg128": 94.92, "greedy_32tok_match_spec0": true},
+      "spec3": {"pp128": 1160.8, "pp512": 2247.8, "tg128": 88.96, "greedy_32tok_match_spec0": true},
+      "spec4": {"pp128": 1122.1, "pp512": 2230.8, "tg128": 98.87, "greedy_32tok_match_spec0": false}
+    },
+    "llamacpp_ultra_2gpu_sm_layer": {"n2_tps": 79.91, "n3_tps": 75.97, "n4_tps": 60.64},
+    "llamacpp_qtip30_mtp25_2gpu_sm_layer": {"n2_tps": 67.84, "n3_tps": 60.67, "n4_tps": 52.87}
+  },
+  "part2_s4k_swar_and_templated_wmma_llamacpp": {
+    "build": "9-arch fat gfx1030..gfx1201 (scratch_ops=0 on gfx1030/gfx1100/gfx1201; smokes PASS incl. ODCE8_USE_WMMA_I8=0)",
+    "before": {
+      "e8p12_1gpu":  {"pp128": 1242.18, "pp512": 1897.74, "tg128": 98.75},
+      "qtip25_1gpu": {"pp128": 1161.35, "pp512": 1851.27, "tg128": 93.13},
+      "ultra_2gpu":  {"pp128": 1024.54, "pp512": 1767.85, "tg128": 79.32}
+    },
+    "after": {
+      "e8p12_1gpu":  {"pp128": 1594.65, "pp512": 2387.78, "tg128": 103.30},
+      "qtip25_1gpu": {"pp128": 1497.09, "pp512": 2291.20, "tg128": 97.65},
+      "ultra_2gpu":  {"pp128": 1320.25, "pp512": 2183.78, "tg128": 85.05, "wt2_ppl_60x512": 7.1778, "stderr": 0.15594}
+    },
+    "fat_9arch_scratch_audit": {"gfx1030": 0, "gfx1100": 0, "gfx1201": 0},
+    "fat_9arch_cold_verify": {
+      "e8p12_1gpu":  {"pp128": 1268.64, "pp512": 1900.74, "tg128": 97.67},
+      "qtip25_1gpu": {"pp128": 1185.10, "pp512": 1795.05, "tg128": 91.56},
+      "qtip30_2gpu": {"pp128": 1034.32, "pp512": 1738.35, "tg128": 71.43},
+      "ultra_2gpu":  {"pp128": 1092.91, "pp512": 1745.75, "tg128": 80.83, "mtp2_tps": 77.99}
+    }
+  },
+  "part3_fast_mix_e8p12_s4k": {
+    "ab_expert": {"strata_gb": 13.708, "wt2_ppl_60x512": 7.4061, "stderr": 0.16105, "pp128": 1268.92, "pp512": 1827.18, "tg128": 81.07, "smoke": "PASS (5)"},
+    "winner_proj": {
+      "strata_gb": 13.709,
+      "gguf_s1_gb": 14.06,
+      "gguf_s2_gb": 11.52,
+      "expert_counts": {"cc_e8p12": 7576, "ch_e8_s4k": 470, "hc_upgraded_to_s4k": 12, "hh_s4k": 2182},
+      "wt2_ppl_60x512": 7.3915,
+      "stderr": 0.16066,
+      "llamacpp_1gpu": {"pp128": 1255.43, "pp512": 1902.47, "tg128": 98.16, "mtp2_tps": 81.62, "smoke": "PASS (5)"},
+      "strata_1gpu_spec2_sanity": {"short_2_gen_tps": 179.91, "medium_gen_tps": 155.98, "long_2132pt_pp_tps": 2155.0, "long_2132pt_gen_tps": 174.06}
+    }
+  },
+  "part4_ultra_lite_s4k_e8p12_cold": {
+    "mode": "proj",
+    "strata_gb": 17.467,
+    "gguf_s1_gb": 17.83,
+    "gguf_s2_gb": 11.52,
+    "expert_counts": {"cc_e8p12": 3010, "ch_e8_s4k": 109, "hc_e8_s4k_split": 96, "hh_s4k": 7025},
+    "wt2_ppl_60x512": 7.2315,
+    "stderr": 0.15646,
+    "llamacpp_2gpu_sm_layer": {"pp128": 1113.46, "pp512": 1931.13, "tg128": 72.53, "mtp2_tps": 78.12, "smoke": "PASS (5)"},
+    "strata_2gpu_spec3_sanity": {"short_2_gen_tps": 156.99, "medium_gen_tps": 119.80, "long_2132pt_pp_tps": 1908.6, "long_2132pt_gen_tps": 129.28}
+  },
+  "prompt_sanity_suite_24_of_24": {
+    "summary": "24/24 PASS, 0 repetition loops, 6/6 valid Python binary_search functions with LDS bank-conflict explanations, 6/6 4/4 exact needle retrieval at 2,132 prompt tokens",
+    "needles": ["HELIOS-742", "83.5", "4096 KB", "17.5 ms"]
+  }
+}

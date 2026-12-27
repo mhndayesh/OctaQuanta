@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-024 — Ultra MTP Draft-Length Sweep + `S4_K` SWAR/Templated WMMA Prefill + `Fast-Mix` & `Ultra-Lite`
+- **Status:** CLOSED
+- **Opened:** 2026-12-27
+- **Closed:** 2026-12-27
+- **Area:** `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`), `OctaQuanta` (`octaquanta/export_odce8_qwen4_gguf.py`, `octaquanta/assemble_mix_strata.py`, `audits/t024_ultra_fastmix_ultralite.json`, `assets/benchmarks/bench_{strata,llamacpp}_speed.png`), `Strata-odce8` (`assets/benchmarks/bench_strata_speed.png`, `README.md`)
+- **Resolution:**
+  - **Part 1 (MTP sweep, zero code change):** `Strata-odce8` `qwen4_v5_ultra.strata` (`--gpu2 1 --spec 3`): **`184.74 t/s`** (`+51.7%` vs `spec=2` `121.76`, `2.02×` vs plain `91.57`, **32/32 exact greedy match!**). `octaquanta-llama.cpp` `Ultra` (2× `-sm layer`): **`n=2` = `79.91 t/s`** (beats `n=3` `75.97` / `n=4` `60.64`).
+  - **Part 2 (`odce8.cu`):** Replaced byte-by-byte `odce8_s4k_decode_lane_i8` with `2× odce8_ld16_dev` + pure SWAR nibble unpack, templated `k_odce8_t2_moe_*_wmma_i8<WT_FIXED>` (`47/48/49/50` + `<0>` mixed fallback), and added `5047`/`4750` Q8 decode fast paths. **9-arch fat build (`gfx1030..gfx1201`) PASS**, `scratch_ops=0` on `gfx1030`/`gfx1100`/`gfx1201`, smokes PASS (incl. portable `ODCE8_USE_WMMA_I8=0`), `Ultra` 60-chunk WT2 PPL **`7.1778 ± 0.15594`** (`-0.0283` vs Official FP8 `7.2061`). Warmed A/B: **`E8P12`** `pp512` `1,897.7 →` **`2,387.8` (+25.8%)** / `tg128` `98.8 →` **`103.3`**; **`QTIP-2.5`** `pp512` `1,851.3 →` **`2,291.2` (+23.8%)** / `tg128` `93.1 →` **`97.7`**; **`Ultra`** `pp512` `1,767.9 →` **`2,183.8` (+23.5%)** / `tg128` `79.3 →` **`85.1` (+7.2%)**.
+  - **Parts 3 & 4 (experimental spliced variants, recorded in audit only):** `qwen4_v5_fast_mix` (`proj`, `13.71 GB`, 1× 16 GB): WT2 PPL `7.3915`, `llama.cpp` `98.2` plain / `81.6` MTP2, `Strata` `2,155 pp` / `174.1 gen` at `2,132 pt`. `qwen4_v5_ultra_lite` (`proj`, `17.47 GB`, 2×): WT2 PPL `7.2315`, `llama.cpp` `72.5` plain / `78.1` MTP2, `Strata` `1,909 pp` / `129.3 gen` at `2,132 pt`.
+  - **Prompt sanity suite:** **24/24 PASS** (`0` loops, `6/6` valid Python `binary_search` + LDS note, `6/6` `4/4` exact needle hits at `2,132` prompt tokens). `OctaQuanta` `tests.test_verify` **`8/8 PASS` (`65/65 hiprtc`)**.
+- **Docs to update:** `CHANGES.md`
+
 ### T-023 — Vectorize `QTIP-2.5` & `QTIP-3.0` GPU Unpack Kernels (16 KiB Pair-LUT + 256 B LDS LUT)
 - **Status:** CLOSED
 - **Opened:** 2026-12-27

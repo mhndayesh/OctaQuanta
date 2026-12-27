@@ -1363,8 +1363,8 @@ def export_from_strata(
                         raise RuntimeError(
                             f"Layer {il} has unsupported mixed expert codes gu={sorted(gu_codes)} dn={sorted(dn_codes)}"
                         )
-                    hot_code = max(all_codes)
-                    cold_code = min(all_codes)
+                    hot_code = max(all_codes, key=lambda c: STRATA_SB_BYTES[c])
+                    cold_code = min(all_codes, key=lambda c: STRATA_SB_BYTES[c])
                     g_blobs: Dict[int, bytes] = {}
                     u_blobs: Dict[int, bytes] = {}
                     d_blobs: Dict[int, bytes] = {}
@@ -1393,30 +1393,36 @@ def export_from_strata(
                     keep_ch = len(b_ch) >= len(b_hc)
                     upgraded = 0
                     up_dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+                    def _upgrade_e8p12_to_hot(raw_b: bytes, rows: int, cols: int) -> bytes:
+                        from .s4k_hip import pack_s4k_opt_hip, quantize_s4k_strata_subscales_f32
+                        t = torch.from_numpy(_decode_e8p12_sb_to_f32(raw_b, rows, cols)).to(up_dev)
+                        if hot_code == 4:
+                            _, pk_u8, eff_q = pack_s4k_opt_hip(t, None, None, alt_rounds=0, use_gptq=False)
+                            _, d_f16, u8 = quantize_s4k_strata_subscales_f32(eff_q)
+                            hdr_d = d_f16.contiguous().cpu().numpy().view(np.uint8).reshape(rows, cols // 256, 2)
+                            hdr_u = u8.contiguous().cpu().numpy().reshape(rows, cols // 256, 4)
+                            pl = pk_u8.contiguous().cpu().numpy().reshape(rows, cols // 256, 128)
+                            return np.concatenate([hdr_d, hdr_u, pl], axis=-1).tobytes()
+                        k_bits = 5 if hot_code == 12 else 6
+                        pk, _ = pack_odce8_qtip_gguf(t, k_bits=k_bits, cd_sweeps=0)
+                        return pk.tobytes()
+
                     if keep_ch and b_hc:
                         # Minority (hot, cold) experts: upgrade down_proj cold -> hot
-                        if cold_code != 11 or hot_code not in (12, 13):
+                        if cold_code != 11 or hot_code not in (4, 12, 13):
                             raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il}")
-                        k_bits = 5 if hot_code == 12 else 6
                         for eid in b_hc:
-                            d_t = torch.from_numpy(_decode_e8p12_sb_to_f32(d_blobs[eid], 2048, 512)).to(up_dev)
-                            d_pk, _ = pack_odce8_qtip_gguf(d_t, k_bits=k_bits, cd_sweeps=0)
-                            d_blobs[eid] = d_pk.tobytes()
+                            d_blobs[eid] = _upgrade_e8p12_to_hot(d_blobs[eid], 2048, 512)
                             b_hh.append(eid)
                             upgraded += 1
                         b_hc.clear()
                     elif (not keep_ch) and b_ch:
                         # Minority (cold, hot) experts: upgrade gate/up cold -> hot
-                        if cold_code != 11 or hot_code not in (12, 13):
+                        if cold_code != 11 or hot_code not in (4, 12, 13):
                             raise RuntimeError(f"Unsupported rare upgrade ({cold_code} -> {hot_code}) at L{il}")
-                        k_bits = 5 if hot_code == 12 else 6
                         for eid in b_ch:
-                            g_t = torch.from_numpy(_decode_e8p12_sb_to_f32(g_blobs[eid], 512, 2048)).to(up_dev)
-                            u_t = torch.from_numpy(_decode_e8p12_sb_to_f32(u_blobs[eid], 512, 2048)).to(up_dev)
-                            g_pk, _ = pack_odce8_qtip_gguf(g_t, k_bits=k_bits, cd_sweeps=0)
-                            u_pk, _ = pack_odce8_qtip_gguf(u_t, k_bits=k_bits, cd_sweeps=0)
-                            g_blobs[eid] = g_pk.tobytes()
-                            u_blobs[eid] = u_pk.tobytes()
+                            g_blobs[eid] = _upgrade_e8p12_to_hot(g_blobs[eid], 512, 2048)
+                            u_blobs[eid] = _upgrade_e8p12_to_hot(u_blobs[eid], 512, 2048)
                             b_hh.append(eid)
                             upgraded += 1
                         b_ch.clear()
