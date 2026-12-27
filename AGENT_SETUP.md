@@ -16,12 +16,12 @@ Goal:
 4. Verify the server responds to a quick test prompt and report the exact URL, model, backend, active optimizations, and any optional override flags.
 
 Strict Rules:
-- NEVER use stock llama.cpp, stock Strata, or stock LM Studio — they cannot read ODCE8 tensor types (codes 9-13 / GGML 44-49).
+- NEVER use stock llama.cpp, stock Strata, or stock LM Studio — they cannot read ODCE8 tensor types (codes 4, 9-13 / GGML 44-50).
   - For `.strata v1.1`: use https://github.com/mhndayesh/octaquanta-Strata (branch `odce8-q4lite`).
   - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
   - For quantizing/exporting models: use https://github.com/mhndayesh/OctaQuanta (branch `main`).
 - Vendor routing:
-  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / MI*): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** RDNA2/RDNA3/3.5 have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 160.6 t/s avg16 decode / 3,177 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 160.6 t/s avg16 decode / 3,177 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
   - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
   - Intel Arc (SYCL / oneAPI): use `octaquanta-Strata` (native SYCL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on Intel Arc.
   - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.
@@ -29,7 +29,7 @@ Strict Rules:
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
   - Single 16 GB GPU (Strata): `qwen4_v5_mix_e8p12_qtip30.strata` (all-rounder), `qwen4_v5_e8p12.strata` (fastest/smallest), or `qwen4_v5_qtip25.strata` (best 1-card PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
   - Single 16 GB GPU (GGUF): `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12` (fastest `Q5_K blk.40`), or `qwen4_v5_qtip25` (best 1-card PPL); add `_mtp25` suffix for Hessian-calibrated `QTIP-2.5 blk.40` (`-283 MB` VRAM, higher MTP acceptance on `Mix`/`QTIP-2.5`/`QTIP-3.0`).
-  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_qtip30` (near-FP8 `7.237` WT2 PPL; Strata fits 1x 16 GB with `--vram-reserve 1024`, `llama.cpp` uses `-sm layer`).
+  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_ultra` (4-bit `S4_K`, **beats Official FP8: `7.183` vs `7.206` WT2 PPL**; Strata `--gpu2 1` `102.7 t/s` MTP, `llama.cpp` `-sm layer` `81.7 t/s` plain) or `qwen4_v5_qtip30` (near-FP8 `7.237` PPL). Note: on Windows ROCm WDDM (no P2P), use Strata `--gpu2 1` rather than `--ep-gpu2 1`; on Linux ROCm/CUDA and Windows NVIDIA CUDA, `--ep-gpu2 1` uses direct P2P.
 - Verify before finishing: for `octaquanta-llama.cpp`, confirm HTTP `/health` returns OK and run one short non-empty generation prompt; for `octaquanta-Strata` (`--serve` uses a stdio line protocol, not HTTP), send a short prompt through the stdio protocol (or wrap it with `terminal/serve/server.py` for HTTP `/health`). Print the final launch command + stop command.
 - Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
 ```
