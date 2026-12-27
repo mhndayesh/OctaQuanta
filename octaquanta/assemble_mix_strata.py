@@ -153,6 +153,12 @@ def assemble_mix(
     chosen = sol["chosen_cfg"]
     used_b = int(sol["used_bytes"])
 
+    for i in range(n_total):
+        if int(c_dir[i].expert_id) != int(h_dir[i].expert_id):
+            raise ValueError(
+                f"Expert ID mismatch at directory index {i}: cold={c_dir[i].expert_id} != hot={h_dir[i].expert_id}"
+            )
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = out_path.with_suffix(".strata.tmp")
     sections: Dict[int, StrataSectionEntry] = {}
@@ -196,10 +202,6 @@ def assemble_mix(
             cfg = int(chosen[i])
             ce = c_dir[i]
             he = h_dir[i]
-            if int(ce.expert_id) != int(he.expert_id):
-                raise ValueError(
-                    f"Expert ID mismatch at directory index {i}: cold={ce.expert_id} != hot={he.expert_id}"
-                )
             gu_hot = cfg in (2, 3)
             dn_hot = cfg in (1, 3)
             if not gu_hot and not dn_hot:
