@@ -98,7 +98,8 @@ Strict Rules:
 # Linux / macOS auto-detect (builds if needed, downloads model, launches Web UI)
 ./scripts/octaquanta/octaquanta-launch.sh
 
-# Windows 1-click launcher (prebuilt zip from GitHub Releases)
+# Windows 1-click launcher (prebuilt v0.4.0 9-arch ROCm `rdna234` or CPU AVX2 zip from GitHub Releases)
+# https://github.com/mhndayesh/octaquanta-llama.cpp/releases/tag/v0.4.0
 Start-OctaQuanta-Chat.bat
 
 # Manual AMD ROCm (Linux)
@@ -115,6 +116,10 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 
 ### `octaquanta-Strata` (`.strata v1.1` & `.strata v2`)
 ```bash
+# Windows prebuilt (v0.4.0 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
+# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.4.0
+# Asset: octaquanta-strata-v0.4.0-win-x64-rocm-rdna234.zip
+
 # AMD ROCm / HIP (Linux)
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"
 cmake --build build-q4lite-hip --target strata-q4-lite q4_specmoeoff_cpu_test -j
