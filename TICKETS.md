@@ -12,6 +12,19 @@ _none_
 
 ## Closed
 
+### T-026 — Windows WDDM Cliff Fix, 16K Auto-`k8v4`, Cross-Vendor Guards, `uint4` LUTs, Flash Attention 4-bit/8-bit KV & All-7 8K/16K Verification
+- **Status:** CLOSED
+- **Opened:** 2026-12-27
+- **Closed:** 2026-12-28
+- **Area:** `Strata-odce8` (`engine/src/q4lite/{q4_engine.cu,q4_main.cpp,q4_moe.cu}`, `assets/benchmarks/*.png`, `README.md`), `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`, `docs/assets/*.png`, `README.md`), `OctaQuanta` (`benchmarks/{bench_t026_all7_fa_kv.py,gen_t026_charts.py}`, `audits/t026_tuning_fa_kv4_all7.json`, `audits/t026_logs/*`, `assets/benchmarks/*.png`, `.gitignore`, `README.md`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Fixed Windows WDDM ~13.8 GiB eviction cliff (`q4_main.cpp`: automatic WDDM reserve headroom `min(1920 MiB, 12% VRAM)` + Windows 16 GB MTP chunk `512`, overridable via `--vram-reserve` / `STRATA_WIN_WDDM_RESERVE_MB=0`), lowered ODCE8 auto-`--kv k8v4` to `--max-ctx >= 16384` on `<= 18 GiB` GPUs, guarded `specmoeoff` and Blackwell `bw_verify_moe` off ODCE8 (`q4_engine.cu`), and vectorized `uint4` `__align__(16)` LUT loads (`q4_moe.cu`, `odce8.cu`).
+  - Rebuilt 9-arch fat binaries (`gfx1030..gfx1201`): `odce8.cu` `scratch_ops=0` (`gfx1030/1100/1201`); `Strata-odce8` `q4_odce8_gpu_test` **Tests A–N `ALL PASS`** (`Test K cpu_vs_gpu = 0.000000e+00`), `q4_specmoeoff_cpu_test` `ALL PASS`, `q4_mtp_q4math_test` `ok`, fat-binary `fast_mix` 16K auto-`k8v4` smoke `90.50` plain / `113.83` MTP K=2 (`1/1 IDENTICAL`).
+  - Verified all **10 valid `llama.cpp` Flash Attention KV pairs** (`f16`, `bf16` at `1,909/97.2`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, `q8_0-f16`).
+  - **All 7 models passed `5/5` buried needles at 3K (`3,218`), 8K (`7,135`), and 16K (`14,855`) tokens on both engines (`0` echoes, `0` loops)** — `e8p12` up to `193.4` short / `174.9` 16K Strata, `fast_mix` `190.0` short / `156.3` 16K Strata (`102.4` / `86.1` llama.cpp), `ultra` `188.0` short / `135.5` 8K / `133.6` 16K Strata (`7.1689` WT2 PPL, beats FP8 `7.2061`!).
+  - Generated 4 crisp 200 DPI PNG charts (incl. new `bench_context_8k_16k.png`), saved complete methodology doc + 6 sanitized `.log` files (`PERSONAL_PATH_HITS=0`), and committed/merged locally across all 3 repos (no push).
+- **Docs to update:** `CHANGES.md`
+
 ### T-025 — Master Verification Suite: All Models PPL + 3,000-Token Prompts + Regular Tests + Benchmarks + Charts + Local Merge
 - **Status:** CLOSED
 - **Opened:** 2026-12-27

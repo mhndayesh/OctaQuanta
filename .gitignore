@@ -13,6 +13,9 @@ audits/*
 !audits/t020_qwen4_v5_l0_ablation.json
 !audits/t020_qwen4_v5_all4_bench.json
 !audits/qwen4_v4_all4_master_bench.json
+!audits/t025_all_models_master_verify.json
+!audits/t026_tuning_fa_kv4_all7.json
+!audits/t026_logs/
 !audits/unsloth_q4_compare/
 *.gguf
 *.strata
@@ -24,6 +27,7 @@ audits/*
 *.ptx
 *.log
 !audits/unsloth_q4_compare/**/*.log
+!audits/t026_logs/**/*.log
 *.tmp
 *.bak
 .hip_cache/

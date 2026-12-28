@@ -1,0 +1,22 @@
+﻿=== 9-arch fat build summary (exit 0) ===
+C:\Program Files (x86)\Windows Kits\10\include\10.0.26100.0\ucrt\stdlib.h:1183:20: note: 'getenv' has been explicitly marked deprecated here
+ 1183 |     _Check_return_ _CRT_INSECURE_DEPRECATE(_dupenv_s)
+      |                    ^
+C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\include\vcruntime.h:368:55: note: expanded from macro '_CRT_INSECURE_DEPRECATE'
+  368 |         #define _CRT_INSECURE_DEPRECATE(_Replacement) _CRT_DEPRECATE_TEXT(    \
+      |                                                       ^
+
+C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\include\vcruntime.h:358:47: note: expanded from macro '_CRT_DEPRECATE_TEXT'
+
+  358 | #define _CRT_DEPRECATE_TEXT(_Text) __declspec(deprecated(_Text))
+
+      |                                               ^
+
+58 warnings generated.
+
+[2/6] Building HIP object CMakeFiles/q4lite_gpu.dir/q4_moe.cu.obj
+[3/6] Linking HIP static library q4lite_gpu.lib
+[4/6] Linking HIP executable q4_odce8_gpu_test.exe
+[5/6] Linking HIP executable strata-q4-lite.exe
+=== STRATA 9-ARCH FAT BUILD OK ===
+

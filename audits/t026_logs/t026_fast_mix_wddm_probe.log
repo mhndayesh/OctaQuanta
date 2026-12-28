@@ -1,0 +1,18 @@
+﻿=== PARITY rc= 3 ===
+  experts: 10128 in VRAM (9.90 GiB), 112 in pinned host memory (0.10 GiB), ranked by expert id order (no usable profile); card free before 12.97 GiB
+  [OctaQuanta ODCE8] dev=0 'AMD Radeon RX 9070 XT' (gfx1201, 15.9 GiB) | path=RDNA4 WMMA | chunk=512 | kv=fp16 | tiered_head=on, hot_cache=off (bits=8), act_q8=on, mtp_q4_default=on (override any with =0). Guide: AGENT_SETUP.md
+  MTP: weights 28.7 MiB (Q4-MALL), experts 402 MiB, scratch + KV 258 MiB, load 0.6 s
+  prompt 0 (128 tokens): prefill 0.22 s; plain decode 64 tokens 0.70 s (89.65 tok/s)
+    spec K=2: 64 tokens, 28 rounds (2.25 tok/round), decode 0.50 s (125.82 tok/s; verify 15.8 ms/round, mtp 2.0 ms/round, launch 0.0 ms/round), prefill+mtp 0.21 s -> DIFFERENT (first difference at token 1: plain 271, spec 279)
+  prompt 1 (124 tokens): prefill 0.21 s; plain decode 64 tokens 0.69 s (91.56 tok/s)
+    spec K=2: 64 tokens, 32 rounds (1.97 tok/round), decode 0.54 s (117.08 tok/s; verify 14.9 ms/round, mtp 1.9 ms/round, launch 0.0 ms/round), prefill+mtp 0.21 s -> IDENTICAL
+  SUMMARY: 1 / 2 prompts identical; plain 90.60 tok/s, spec K=2 121.29 tok/s (x1.34); 2.10 tokens/round; acceptance per step: step1 0.667 step2 0.700
+  strata-q4-lite: note: Windows WDDM VRAM headroom +1920 MiB (reserve now 3139 MiB; override with --vram-reserve or STRATA_WIN_WDDM_RESERVE_MB=0)
+SERVE kv=fp16 ctx= 8192 mtp=1 -> eff=fp16 auto=False res=3139 exp=10128/112 load=6.4s pp512=1555.1 tg64=120.9
+SERVE kv=int8 ctx= 8192 mtp=1 -> eff=int8 auto=False res=3139 exp=10217/23 load=6.3s pp512=2030.2 tg64=161.3
+SERVE kv=fp8  ctx= 8192 mtp=1 -> eff=fp8 auto=False res=3139 exp=10217/23 load=6.3s pp512=2011.1 tg64=133.8
+SERVE kv=k8v4 ctx= 8192 mtp=1 -> eff=k8v4 auto=False res=3139 exp=10237/3 load=6.2s pp512=2440.3 tg64=161.3
+SERVE kv=q4_0 ctx= 8192 mtp=1 -> eff=q4_0 auto=False res=3139 exp=10240/0 load=6.2s pp512=2494.3 tg64=170.8
+SERVE kv=k8v4 ctx= 8192 mtp=0 -> eff=k8v4 auto=False res=2560 exp=10240/0 load=5.7s pp512=2895.6 tg64=98.0
+SERVE kv=AUTO ctx=16384 mtp=1 -> eff=k8v4 auto=True res=3150 exp=10136/104 load=6.6s pp512=1533.5 tg64=132.9
+

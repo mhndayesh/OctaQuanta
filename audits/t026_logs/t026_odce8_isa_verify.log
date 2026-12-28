@@ -1,0 +1,16 @@
+﻿=== T-026 odce8.cu ISA scratch_ops verification ===
+objcopy_rc=0
+TARGETS:
+hip-amdgcn-amd-amdhsa--gfx1031
+hip-amdgcn-amd-amdhsa--gfx1030
+host-x86_64-pc-windows-msvc-
+hip-amdgcn-amd-amdhsa--gfx1200
+hip-amdgcn-amd-amdhsa--gfx1101
+hip-amdgcn-amd-amdhsa--gfx1102
+hip-amdgcn-amd-amdhsa--gfx1100
+hip-amdgcn-amd-amdhsa--gfx1201
+hip-amdgcn-amd-amdhsa--gfx1032
+hip-amdgcn-amd-amdhsa--gfx1151
+gfx1030 (hip-amdgcn-amd-amdhsa--gfx1030): hsaco_bytes=698208 scratch_ops=0
+gfx1100 (hip-amdgcn-amd-amdhsa--gfx1100): hsaco_bytes=1050840 scratch_ops=0
+gfx1201 (hip-amdgcn-amd-amdhsa--gfx1201): hsaco_bytes=1080520 scratch_ops=0

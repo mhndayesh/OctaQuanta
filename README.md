@@ -68,6 +68,11 @@ Every upgrade below was verified by controlled A/B audits (`audits/t002..t010_*.
   - `T-023`: 16 KiB `uint16_t` pair-LUT for `QTIP-2.5` decode (`46.3 → 34.5 µs` / `245 GB/s` in Strata) + 256 B LDS Gaussian LUT for prefill.
   - `T-024`: SWAR `S4_K` unpack + templated `WMMA_I8<WT_FIXED>` prefill (`+23.5–25.8%` `llama.cpp` `pp512`), `octaquanta/assemble_mix_strata.py` splicer, and `Ultra --spec 3` (`184.7 → 190.7 t/s`).
   - `T-025`: Master 7-model verification (`audits/t025_all_models_master_verify.json`) — **all 7 passed `28/28` Strata prompts (`5/5` needles @ `3,230` tokens)** and **`21/21` `llama.cpp` short/med + `7/7` `5/5` needles**. Promoted **`qwen4_v5_fast_mix`** (`13.71 GB`, **`109.9 t/s` `llama.cpp` MTP2 / `177.7 t/s` Strata**) and **`qwen4_v5_ultra_lite`** (`17.47 GB`, **PPL `7.199`, beats FP8!**).
+- **WDDM Cliff Fix, 16K Auto-`k8v4`, Flash Attention 4-bit/8-bit KV & All-7 8K/16K Verification (`T-026`):**
+  - Added automatic Windows WDDM VRAM headroom (`min(1920 MiB, 12% VRAM)`, override `--vram-reserve` / `STRATA_WIN_WDDM_RESERVE_MB=0`) + 16 GB MTP default chunk `512` + 16K auto-`--kv k8v4` in `Strata-odce8` (`q4_main.cpp`), eliminating the `2 t/s` eviction cliff on `Fast-Mix`, `Mix`, and `QTIP-2.5` with zero manual flags.
+  - Guarded `specmoeoff` and Blackwell `bw_verify_moe` off ODCE8 (`!m_->odce8_rht`), vectorized `uint4` aligned `e8p12_tab`/`qtip_lut` loads (`q4_moe.cu`, `odce8.cu`), and enabled/verified all 10 valid `llama.cpp` Flash Attention KV pairs (`f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, `q8_0-f16`).
+  - Full methodology, reproducible script, JSON & sanitized logs: [`audits/t026_logs/README.md`](audits/t026_logs/README.md) · [`benchmarks/bench_t026_all7_fa_kv.py`](benchmarks/bench_t026_all7_fa_kv.py) · [`audits/t026_tuning_fa_kv4_all7.json`](audits/t026_tuning_fa_kv4_all7.json).
+  - **All 7 models passed `5/5` buried needles at 3K (`3,218`), 8K (`7,135`), and 16K (`14,855`) tokens on both engines (`0` echoes, `0` loops).**
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
@@ -78,6 +83,8 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 ![Strata-odce8 Speed Benchmarks](assets/benchmarks/bench_strata_speed.png)
 
 ![octaquanta-llama.cpp Speed Benchmarks](assets/benchmarks/bench_llamacpp_speed.png)
+
+![Usable 8K and 16K Real-Context Benchmarks](assets/benchmarks/bench_context_8k_16k.png)
 
 ### Quick Variant Picker (`v5` — `T-025` 9-Arch Fat Build)
 - **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (**`191.9 t/s`** Strata `spec=2`, `2,970 t/s` `pp512`, `88.4 t/s` `llama.cpp` MTP2, **`7.477`** WT2 PPL).

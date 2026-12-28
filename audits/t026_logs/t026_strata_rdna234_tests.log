@@ -1,0 +1,76 @@
+﻿=== q4_odce8_gpu_test.exe ===
+[Test A ODCE8_3B] decode_sb max_abs_diff = 0.000000e+00
+[Test B ODCE8_3B] dot_rows FP32 max_abs_diff = 1.966953e-06 | Q8 max_abs_diff = 2.567978e-01 (rel=0.0065)
+[Test A ODCE8_2B] decode_sb max_abs_diff = 0.000000e+00
+[Test B ODCE8_2B] dot_rows FP32 max_abs_diff = 1.370907e-06 | Q8 max_abs_diff = 5.345154e-02 (rel=0.0075)
+[Test C RHT dim=2048] roundtrip max_abs_diff = 5.960464e-07
+[Test C RHT dim=512] roundtrip max_abs_diff = 4.768372e-07
+[Test D1 odce8_moe_act] FP32 max_abs_diff = 2.384186e-07
+[Test D2 odce8_moe_merge_rht_inv] y max_abs_diff = 5.960464e-08 | fused_h max_abs_diff = 1.192093e-07
+[Test E1 odce8_2b_lut_dev] ptr=OK
+[Test E2 odce8_rht_q8] max_d_diff=0.000000e+00 | max_q_diff=0
+[Test F odce8_3b_hot_cache_i8] max_abs_diff = 0.000000e+00
+[Test G reencode_s8k_to_s4k] cosine = 0.997832
+[Test H odce8_3b_hot_cache_p5] max_abs_diff = 0.000000e+00
+[Test I odce8_fused_p5] max_abs_diff = 4.291534e-06
+[Test J reencode_s8k_to_s6k] cosine = 0.999875
+[Test K cpu_vs_gpu ODCE8_3B] max_dec_diff = 0.000000e+00  max_dot_diff = 0.000000e+00
+[Test K cpu_vs_gpu ODCE8_2B] max_dec_diff = 0.000000e+00  max_dot_diff = 0.000000e+00
+[Test K cpu_vs_gpu E8P12] max_dec_diff = 0.000000e+00  max_dot_diff = 0.000000e+00
+[Test K cpu_vs_gpu QTIP-2.5] max_dec_diff = 0.000000e+00  max_dot_diff = 0.000000e+00
+[Test K cpu_vs_gpu QTIP-3.0] max_dec_diff = 0.000000e+00  max_dot_diff = 0.000000e+00
+[Test L tiered_q4g64] min_cos = 0.996051 | max_rel_err = 0.094398 | finite = 1 | bounds_ok = 1 | s8p_q4_diff = 0 | s8p_sc_diff = 0
+[Test M rdna2_q8_tiled E8P12   ] gu_cos=1.000000 max_d=0.00e+00 | dn_cos=1.000000 max_d=0.00e+00
+[Test M rdna2_q8_tiled QTIP-2.5] gu_cos=1.000000 max_d=0.00e+00 | dn_cos=1.000000 max_d=0.00e+00
+[Test M rdna2_q8_tiled QTIP-3.0] gu_cos=1.000000 max_d=0.00e+00 | dn_cos=1.000000 max_d=0.00e+00
+[Test N ep_split_merge] max_abs_diff = 8.940697e-08
+ALL PASS
+
+=== RX 9070 XT Routed MoE Speed Benchmark (E=256, D=2048, I=512, top_k=8, cold VRAM) ===
+Codec                 | B/sb | GB (48L) | Dec1 FP32 |   Dec1 Q8 |   Dec1 BW |   PF32 ms |  PF128 ms
+----------------------+------+----------+-----------+-----------+-----------+-----------+----------
+ODCE8_3B (old 3b)     |  102 |   15.502 |   69.8 us |   62.1 us |   161 GBs |  2.362 ms |  2.827 ms
+ODCE8_2B (old 2b)     |   70 |   10.670 |   31.0 us |   24.2 us |   284 GBs |  2.155 ms |  2.588 ms
+E8P12    (new 2b)     |   70 |   10.670 |   37.1 us |   26.2 us |   263 GBs |  1.230 ms |  1.504 ms
+QTIP-2.5 (new 2.5b)   |   86 |   13.086 |   46.6 us |   35.2 us |   240 GBs |  1.282 ms |  1.571 ms
+QTIP-3.0 (new 3b)     |  102 |   15.502 |   54.1 us |   45.9 us |   218 GBs |  1.340 ms |  1.633 ms
+EXIT=0
+
+=== q4_specmoeoff_cpu_test.exe ===
+q4_specmoeoff_cpu_test: detected tier Scalar
+skip AVX-512        (float): not available here (this CPU / build: Scalar)
+skip AVX2+FMA+F16C  (float): not available here (this CPU / build: Scalar)
+skip ARM64-NEON     (float): not available here (this CPU / build: Scalar)
+skip AVX-512        (q8): not available here (this CPU / build: Scalar)
+skip AVX2+FMA+F16C  (q8): not available here (this CPU / build: Scalar)
+skip ARM64-NEON     (q8): not available here (this CPU / build: Scalar)
+q4_specmoeoff_cpu_test: ALL PASS
+EXIT=0
+
+=== q4_mtp_q4math_test.exe ===
+worst relative error of the lane term: 4.8e-05; the 8-per-lane reading is off by at least 0.0134
+q4_mtp_q4math_test: ok
+EXIT=0
+
+=== fast_mix 16K AUTO-KV fat-binary smoke ===
+model Qwen4-35B-A3B-ODCE8-v5-FastMix-proj tier odce8-v5-fast-mix-proj format strata-v1.1 geometry q4_lite, 893 trunk tensors
+strata-q4-lite: note: VRAM reserve 1000 -> 1230 MiB for the MTP drafter (prefill chunk 512, context 16384, 1 slot)
+strata-q4-lite: note: Windows WDDM VRAM headroom +1920 MiB (reserve now 3150 MiB; override with --vram-reserve or STRATA_WIN_WDDM_RESERVE_MB=0)
+q4lite: tiered lm_head active: hot=32768 S8, cold=215040 Q4_G64, tail=512 S8 (305.3 MiB vs 515.3 MiB full S8)
+PLE table Q4_0: 160003584 rows
+[OctaQuanta ODCE8] auto-selected --kv k8v4 for max_ctx=16384 on 15.9 GiB GPU to keep experts in VRAM (override with --kv fp16 or --kv q4_0)
+q4lite: mixers state arena 385.0 MiB for 1 slot(s)
+experts: 10136 in VRAM (9.91 GiB), 104 in pinned host memory (0.09 GiB), ranked by expert id order (no usable profile); card free before 12.99 GiB
+q4lite: trunk 2.10 GiB, experts 10.00 GiB, 40 layers, load 12.7 s, packed S8 copies 0.00 GiB, embed_tokens on the host
+[OctaQuanta ODCE8] dev=0 'AMD Radeon RX 9070 XT' (gfx1201, 15.9 GiB) | path=RDNA4 WMMA | chunk=512 | kv=k8v4 | tiered_head=on, hot_cache=off (bits=8), act_q8=on, mtp_q4_default=on (override any with =0). Guide: AGENT_SETUP.md
+[OctaQuanta Tip] 104 experts spilled to host RAM. For full-VRAM speed, try --kv k8v4 / --kv q4_0, smaller --max-ctx, --gpu2 <dev>, or a 11.9-13.9 GB v5 variant.
+PLE table: mapped in RAM (10.7 GiB; RAM budget 61.8 GiB, experts pinned 0.1 GiB)
+q4lite mtp: Q4_G64 draft head active (65536 / 248320 rows, 72.0 MiB)
+MTP: weights 28.7 MiB (Q4-MALL), experts 402 MiB, scratch + KV 259 MiB, load 1.0 s
+strata: STRATA_HIP_WMMA: the prompt attention on matrix cores on (gfx1201)
+prompt 0 (14 tokens): prefill 0.07 s; plain decode 32 tokens 0.34 s (90.50 tok/s)
+  spec K=2: 32 tokens, 16 rounds (1.94 tok/round), decode 0.27 s (113.83 tok/s; verify 15.1 ms/round, mtp 2.0 ms/round, launch 0.0 ms/round), prefill+mtp 0.05 s -> IDENTICAL
+  acceptance per step: step1 0.625 (10/16) step2 0.500 (5/10)
+ids: 3923 374 264 6502 24098 30 151645 198 220 220 16 15 15 17 735 220 3923 374 264 6502 24098 30 151645 198 220 220 16 15 15 18 735 220
+SUMMARY: 1 / 1 prompts identical; plain 90.50 tok/s, spec K=2 113.83 tok/s (x1.26); 1.94 tokens/round; acceptance per step: step1 0.625 step2 0.500
+EXIT=0
