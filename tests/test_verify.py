@@ -12,7 +12,6 @@ from pathlib import Path
 import numpy as np
 import torch
 
-
 MODULES = [
     "octaquanta",
     "octaquanta.odc_hw_backend",
@@ -61,6 +60,7 @@ def test_imports_and_cli_help() -> None:
             capture_output=True,
             text=True,
             timeout=60,
+            check=False,
         )
         assert proc.returncode == 0, f"{mod} --help failed (rc={proc.returncode}):\n{proc.stderr}"
     print(f"  PASS: {len(MODULES)} imports, {len(CLI_MODULES)} CLI --help checks")
@@ -89,8 +89,14 @@ def test_rht_and_e8_roundtrip() -> None:
     print(f"  RHT(512) max|Q^T Q - I| = {orth_err:.2e}, signs deterministic=True (device={device})")
 
     if device.type == "cuda":
-        from octaquanta.e8_fused_hip import decode_e8_voronoi_f32_hip, gptq_e8_voronoi_pack_hip
-        from octaquanta.e8_2bit_hip import decode_e8_voronoi_2bit_f32_hip, gptq_e8_voronoi_pack_2bit_hip
+        from octaquanta.e8_2bit_hip import (
+            decode_e8_voronoi_2bit_f32_hip,
+            gptq_e8_voronoi_pack_2bit_hip,
+        )
+        from octaquanta.e8_fused_hip import (
+            decode_e8_voronoi_f32_hip,
+            gptq_e8_voronoi_pack_hip,
+        )
 
         torch.manual_seed(123)
         M, N = 128, 512
@@ -120,7 +126,10 @@ def test_rht_and_e8_roundtrip() -> None:
         print(f"  PASS: E8 3-bit err={err3:.2e} cos={cos3:.5f}, E8 2-bit err={err2:.2e} cos={cos2:.5f}")
 
         # Verify T-004 per-group optimal scales: GGUF group=512 (fp16) & Strata group=64 (fp16 D + 4x u8)
-        from octaquanta.e8_fused_hip import pack_e8_voronoi_opt_hip, quantize_strata_subscales_f32
+        from octaquanta.e8_fused_hip import (
+            pack_e8_voronoi_opt_hip,
+            quantize_strata_subscales_f32,
+        )
         from octaquanta.export_odce8_qwen4_gguf import repack_odce8_2b, repack_odce8_3b
 
         Q3_g, pk3_g, inv3_g = pack_e8_voronoi_opt_hip(W, H, H, bits=3, group_size=512, cd_sweeps=2, scale_format="fp16")
@@ -147,7 +156,11 @@ def test_rht_and_e8_roundtrip() -> None:
         print(f"  PASS: opt-scale 3b-g512 err={err3_g:.2e} cos={cos3_g:.5f}, 2b-g64-strata err={err2_g:.2e} cos={cos2_g:.5f}")
 
         # Verify T-005 calib_utils helpers (QEP, SmoothQuant, RHT sign opt)
-        from octaquanta.calib_utils import compute_qep_target, compute_smooth_scales, optimize_rht_signs
+        from octaquanta.calib_utils import (
+            compute_qep_target,
+            compute_smooth_scales,
+            optimize_rht_signs,
+        )
 
         C_zero = torch.zeros((N, N), device=device, dtype=torch.float32)
         assert torch.equal(compute_qep_target(W, H, C_zero, alpha_qep=0.5), W)
@@ -281,7 +294,11 @@ def test_rht_and_e8_roundtrip() -> None:
         )
 
         # Verify T-009 QTIP TCQ (2.0 / 2.5 / 3.0 bpw) exact roundtrip & Gaussian Pareto superiority
-        from octaquanta.qtip_hip import _fb_decode_qtip_f32, decode_qtip_f32_hip, pack_qtip_opt_hip
+        from octaquanta.qtip_hip import (
+            _fb_decode_qtip_f32,
+            decode_qtip_f32_hip,
+            pack_qtip_opt_hip,
+        )
 
         _, pk_o3_t, inv_o3_t = pack_e8_voronoi_opt_hip(Wg, Hg, Hg, bits=3, group_size=64, cd_sweeps=2, scale_format="strata_u8")
         W_o3_t = decode_e8_voronoi_f32_hip(pk_o3_t, inv_o3_t, 512, 2048)
@@ -301,16 +318,17 @@ def test_rht_and_e8_roundtrip() -> None:
         assert qtip_cos[2.5] > 0.978, f"QTIP-2.5 ({qtip_cos[2.5]:.5f}) too low"
         assert qtip_cos[3.0] > cos_o3_t, f"QTIP-3.0 ({qtip_cos[3.0]:.5f}) <= ODCE8_3B ({cos_o3_t:.5f})"
         # T-020: alt_rounds=2 exact parity and MSE <= alt_rounds=1
-        Qq1, pkq1, invq1 = pack_qtip_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], bits=2.5, group_size=64, cd_sweeps=2, alt_rounds=1)
+        Qq1, _pkq1, _invq1 = pack_qtip_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], bits=2.5, group_size=64, cd_sweeps=2, alt_rounds=1)
         Qq2, pkq2, invq2 = pack_qtip_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], bits=2.5, group_size=64, cd_sweeps=2, alt_rounds=2)
         assert float((Qq2 - decode_qtip_f32_hip(pkq2, invq2, 128, 512, bits=2.5)).abs().max().item()) <= 1e-6
         assert float((Qq2 - Wg[:128, :512]).pow(2).mean().item()) <= float((Qq1 - Wg[:128, :512]).pow(2).mean().item()) + 1e-9
-        Qe1, pke1, inve1 = pack_e8p12_2bit_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], group_size=64, cd_sweeps=2, alt_rounds=1)
+        Qe1, _pke1, _inve1 = pack_e8p12_2bit_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], group_size=64, cd_sweeps=2, alt_rounds=1)
         Qe2, pke2, inve2 = pack_e8p12_2bit_opt_hip(Wg[:128, :512], Hg[:512, :512], Hg[:512, :512], group_size=64, cd_sweeps=2, alt_rounds=2)
         assert float((Qe2 - decode_e8p12_2bit_f32_hip(pke2, inve2, 128, 512)).abs().max().item()) <= 1e-6
         assert float((Qe2 - Wg[:128, :512]).pow(2).mean().item()) <= float((Qe1 - Wg[:128, :512]).pow(2).mean().item()) + 1e-9
         # Regression: CPU packing before CUDA packing must never poison GPU device LUT/codebook caches
-        from octaquanta import e8p_hip as _e8p_mod, qtip_hip as _qtip_mod
+        from octaquanta import e8p_hip as _e8p_mod
+        from octaquanta import qtip_hip as _qtip_mod
         _e8p_mod._CB12_DEV_CACHE.clear()
         _qtip_mod._LUT_DEV_CACHE.clear()
         pack_qtip_opt_hip(Wg[:64, :256].cpu(), None, None, bits=2.5, group_size=64, cd_sweeps=0, use_gptq=False)
@@ -354,12 +372,12 @@ def test_gguf_export_and_rebrand_roundtrip() -> None:
     from octaquanta.rebrand_octaquanta_gguf import (
         GGUF_TYPE_ARR,
         GGUF_TYPE_INT32,
-        _pack_str as rb_pack_str,
         _pack_str_array,
         read_gguf_header,
         rewrite_shard,
         verify_shard,
     )
+    from octaquanta.rebrand_octaquanta_gguf import _pack_str as rb_pack_str
     _pack_str = rb_pack_str
 
     with tempfile.TemporaryDirectory() as td:
@@ -477,7 +495,11 @@ def test_cpu_unit_regressions() -> None:
     assert float(r2[:2].view(np.float16)[0]) == 0.25
 
     # 6. CPU fallback E8P12 exact match (cb_n2 not 4x over-penalized) + parity-aware argmin
-    from octaquanta.e8p_hip import _fb_gptq_e8p_pack, _fb_nearest_e8p12, _get_e8p12_cb_gpu
+    from octaquanta.e8p_hip import (
+        _fb_gptq_e8p_pack,
+        _fb_nearest_e8p12,
+        _get_e8p12_cb_gpu,
+    )
     cb_u8, cb_par, cb_n2 = _get_e8p12_cb_gpu(torch.device("cpu"))
     y_exact = torch.tensor([[-5.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0]], dtype=torch.float32)
     p_exact, _ = _fb_nearest_e8p12(y_exact, cb_u8.float(), cb_par, cb_n2)
@@ -507,7 +529,11 @@ def test_cpu_unit_regressions() -> None:
     assert torch.isfinite(Q_v).all() and pk_v.shape == (2, 80)
 
     # 10. calib_utils split filter tokenizes dataset-relative components only
-    from octaquanta.calib_utils import _is_forbidden_split, _sample_text_rows_to_chunks, build_diverse_calib_ids
+    from octaquanta.calib_utils import (
+        _is_forbidden_split,
+        _sample_text_rows_to_chunks,
+        build_diverse_calib_ids,
+    )
     assert not _is_forbidden_split(Path("/home/developer/test_workspace/wikitext/train-00000.parquet"))
     assert _is_forbidden_split(Path("/data/wikitext/validation/shard-0/00000.parquet"))
     assert _is_forbidden_split(Path("/data/wikitext/validation-shards/00000.parquet"))
@@ -543,8 +569,11 @@ def test_cpu_unit_regressions() -> None:
 
 def test_tier2_cpu_fallback_and_gguf() -> None:
     print("[6/6] Cross-vendor CPU fallback (E8P12, QTIP-2.5/3.0) & Tier 2 GGUF (47/48/49)...")
-    from octaquanta.e8p_hip import _fb_decode_e8p12_2bit_f32, opt_scale_e8p12_2bit_hip, gptq_e8p12_pack_2bit_hip
-    from octaquanta.qtip_hip import _fb_decode_qtip_f32, pack_qtip_opt_hip
+    from octaquanta.e8p_hip import (
+        _fb_decode_e8p12_2bit_f32,
+        gptq_e8p12_pack_2bit_hip,
+        opt_scale_e8p12_2bit_hip,
+    )
     from octaquanta.export_odce8_qwen4_gguf import (
         GGML_TYPE_ODCE8_E8P12,
         GGML_TYPE_ODCE8_QTIP25,
@@ -554,6 +583,7 @@ def test_tier2_cpu_fallback_and_gguf() -> None:
         pack_odce8_qtip_gguf,
         repack_strata_tier2_to_gguf,
     )
+    from octaquanta.qtip_hip import _fb_decode_qtip_f32, pack_qtip_opt_hip
 
     torch.manual_seed(42)
     M, N = 8, 256
@@ -585,9 +615,14 @@ def test_tier2_cpu_fallback_and_gguf() -> None:
     assert rt12 == GGML_TYPE_ODCE8_E8P12 and np.array_equal(r12, b12)
 
     # S4_K (code 4 -> GGML_TYPE_ODCE8_S4K = 50) exact roundtrip + cosine check
-    from octaquanta.s4k_hip import _gptq_pass_s4k, decode_s4k_f32_hip, opt_scale_s4k_hip, pack_s4k_opt_hip
     from octaquanta.export_odce8_qwen4_gguf import GGML_TYPE_ODCE8_S4K
     from octaquanta.qtip_gpu_worker import pack_strata_sb_bytes
+    from octaquanta.s4k_hip import (
+        _gptq_pass_s4k,
+        decode_s4k_f32_hip,
+        opt_scale_s4k_hip,
+        pack_s4k_opt_hip,
+    )
     Q4k, pk4k, eff4k = pack_s4k_opt_hip(W, U, H, group_size=64, alt_rounds=2)
     W4k = decode_s4k_f32_hip(pk4k, eff4k, M, N)
     assert float((Q4k - W4k).abs().max().item()) <= 1e-6
@@ -600,8 +635,8 @@ def test_tier2_cpu_fallback_and_gguf() -> None:
         from octaquanta.export_odce8_qwen4_gguf import _gptq_u_from_h_inv
         Hs_c, U_c = _gptq_u_from_h_inv(H_c)
         eff_c = opt_scale_s4k_hip(W_c, Hs_c.diagonal())
-        Qg_c, Qig_c = _gptq_pass_s4k(W_c, U_c, eff_c)
-        Qc_c, Qic_c = _gptq_pass_s4k(W_c.cpu(), U_c.cpu(), eff_c.cpu())
+        Qg_c, _Qig_c = _gptq_pass_s4k(W_c, U_c, eff_c)
+        Qc_c, _Qic_c = _gptq_pass_s4k(W_c.cpu(), U_c.cpu(), eff_c.cpu())
         s4k_diff = float((Qg_c.cpu() - Qc_c).abs().max().item())
         assert s4k_diff < 1e-5, f"S4_K GPU vs CPU GPTQ mismatch: max_abs_diff={s4k_diff:.3e}"
     sb4k = pack_strata_sb_bytes(pk4k, eff4k, "s4k")
@@ -628,8 +663,9 @@ def test_rdna234_hiprtc_cross_compile() -> None:
         print("  SKIP: hiprtc not available on this host")
         return
     import ctypes
-    from octaquanta.e8_fused_hip import _E8_KERNEL_SRC
+
     from octaquanta.e8_2bit_hip import _E8_2BIT_SRC
+    from octaquanta.e8_fused_hip import _E8_KERNEL_SRC
     from octaquanta.e8p_hip import _E8P_SRC
     from octaquanta.qtip_hip import _QTIP_SRC
     from octaquanta.s4k_hip import _S4K_SRC
@@ -666,10 +702,10 @@ def test_rdna234_hiprtc_cross_compile() -> None:
     )
     ok_count = 0
     for arch in archs:
-        opts = (ctypes.c_char_p * 2)(f"--offload-arch={arch}".encode("utf-8"), b"-O3")
+        opts = (ctypes.c_char_p * 2)(f"--offload-arch={arch}".encode(), b"-O3")
         for mname, src in mods:
             prog = ctypes.c_void_p()
-            rc = rtc.hiprtcCreateProgram(ctypes.byref(prog), src.encode("utf-8"), f"{mname}_{arch}.hip".encode("utf-8"), 0, None, None)
+            rc = rtc.hiprtcCreateProgram(ctypes.byref(prog), src.encode("utf-8"), f"{mname}_{arch}.hip".encode(), 0, None, None)
             assert rc == 0, f"hiprtcCreateProgram failed ({rc}) for {mname} on {arch}"
             try:
                 crc = rtc.hiprtcCompileProgram(prog, 2, opts)
@@ -728,8 +764,8 @@ def test_wmma_emulation_and_hw_autodetect() -> None:
         for lane in range(32):
             col = lane & 15
             hid = lane >> 4
-            for l in range(8):
-                row = (2 * l + hid) if is_rdna3 else (8 * hid + l)
+            for lane_idx in range(8):
+                row = (2 * lane_idx + hid) if is_rdna3 else (8 * hid + lane_idx)
                 if is_rdna3:
                     acc = (a_frag[row].to(out_dtype) * b_frag[col].to(out_dtype)).sum()
                 else:
