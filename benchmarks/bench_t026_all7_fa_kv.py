@@ -19,6 +19,7 @@ import os
 import queue
 import re
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -109,14 +110,15 @@ def make_env(devices: str, llama_bin: Path, extra_path: list[str] | None = None)
 
 def has_repetition_loop(text: str) -> bool:
     words = text.split()
-    if len(words) >= 36:
-        for n in (4, 6, 8):
-            counts: dict[tuple[str, ...], int] = {}
-            for i in range(len(words) - n + 1):
-                g = tuple(words[i : i + n])
-                counts[g] = counts.get(g, 0) + 1
-                if counts[g] >= 5:
-                    return True
+    for n in (4, 6, 8):
+        if len(words) < n + 4:
+            continue
+        counts: dict[tuple[str, ...], int] = {}
+        for i in range(len(words) - n + 1):
+            g = tuple(words[i : i + n])
+            counts[g] = counts.get(g, 0) + 1
+            if counts[g] >= 5:
+                return True
     return False
 
 
@@ -124,7 +126,10 @@ def score_memo(text: str, needles: list[str]) -> dict[str, Any]:
     clean = re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
     echo_free = "Section 1: Routine subsystem telemetry" not in clean
     loop = has_repetition_loop(clean)
-    hits = [n for n in needles if n.lower() in clean.lower()]
+    hits = [
+        n for n in needles
+        if re.search(rf"(?<![A-Za-z0-9.]){re.escape(n)}(?![A-Za-z0-9]|\.[0-9])", clean, flags=re.IGNORECASE)
+    ]
     return {
         "pass": echo_free and (not loop) and len(hits) == len(needles),
         "needles": f"{len(hits)}/{len(needles)}",
@@ -218,7 +223,10 @@ def run_strata_case(
     try:
         dl = time.monotonic() + 240.0
         while True:
-            raw = q.get(timeout=max(0.1, dl - time.monotonic()))
+            rem = dl - time.monotonic()
+            if rem <= 0:
+                raise TimeoutError("READY timeout")
+            raw = q.get(timeout=rem)
             if raw is None:
                 raise RuntimeError("Exited before READY:\n" + "\n".join(err_lines[-25:] + out_boot[-20:]))
             if raw.strip().startswith("READY"):
@@ -234,7 +242,7 @@ def run_strata_case(
         warm_ids = [151644, 872, 198, 13048, 151645, 198, 151644, 77091, 198]
         send_gen(proc, q, warm_ids, 8)
         base = [760, 1185, 311, 2088, 13, 358, 1265, 624, 576, 1210, 374, 264, 1660, 315, 279, 1084]
-        pp512_ids = ([151644, 872, 198, 1000] + (base * 32))[:508] + [151645, 198, 151644, 77091, 198]
+        pp512_ids = ([151644, 872, 198, 1000] + (base * 32))[:507] + [151645, 198, 151644, 77091, 198]
         tg_ids = [151644, 872, 198, 3923, 374, 264, 6502, 24098, 30, 151645, 198, 151644, 77091, 198]
         r512 = send_gen(proc, q, pp512_ids, 4)
         rtg = send_gen(proc, q, tg_ids, 128)
@@ -337,6 +345,7 @@ def run_llama_memo(llama_bin: Path, shard1: Path, gpu2: bool, ctk: str, ctv: str
     sc = score_memo(after, needles)
     m_spd = re.search(r"\[\s*Prompt:\s*([0-9.]+)\s*t/s\s*\|\s*Generation:\s*([0-9.]+)\s*t/s\s*\]", raw)
     sc["rc"] = p.returncode
+    sc["pass"] = bool(sc["pass"] and p.returncode == 0)
     sc["pp_tps"] = float(m_spd.group(1)) if m_spd else 0.0
     sc["gen_tps"] = float(m_spd.group(2)) if m_spd else 0.0
     return sc
@@ -444,7 +453,32 @@ def main() -> None:
         out_json.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
         print(f"  saved {key}", flush=True)
 
+    failures: list[str] = []
+    for mk, entry in out["models"].items():
+        for sk, sv in entry["strata"].items():
+            for memo_k in ("long_3k", "ctx_8k", "ctx_16k"):
+                if memo_k in sv and not sv[memo_k].get("pass", False):
+                    failures.append(f"{mk}.strata.{sk}.{memo_k}: pass=False needles={sv[memo_k].get('needles')}")
+        for lk, lv in entry["llamacpp"].items():
+            if lk.startswith(("bench_", "long_3k_", "ctx_8k_", "ctx_16k_")):
+                if lv.get("rc", 1) != 0:
+                    failures.append(f"{mk}.llamacpp.{lk}: rc={lv.get('rc')}")
+                if lk.startswith(("long_3k_", "ctx_8k_", "ctx_16k_")) and not lv.get("pass", False):
+                    failures.append(f"{mk}.llamacpp.{lk}: pass=False needles={lv.get('needles')}")
+            elif lk.startswith("ppl_"):
+                if lv.get("rc", 1) != 0 or lv.get("ppl") is None:
+                    failures.append(f"{mk}.llamacpp.{lk}: rc={lv.get('rc')} ppl={lv.get('ppl')}")
+            elif lk == "fa_extra_smokes":
+                for smk, smv in lv.items():
+                    if smv.get("rc", 1) != 0:
+                        failures.append(f"{mk}.llamacpp.fa_extra_smokes.{smk}: rc={smv.get('rc')}")
+
     print(f"\nSAVED {out_json}", flush=True)
+    if failures:
+        print(f"FAILED CHECKS ({len(failures)}):", file=sys.stderr, flush=True)
+        for msg in failures:
+            print(f"  - {msg}", file=sys.stderr, flush=True)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -47,6 +47,40 @@ SHORT_CFG = {
 }
 
 
+def _collect_memo_checks(keys: list[str]) -> list[dict]:
+    checks: list[dict] = []
+    for k in keys:
+        st = M[k]["strata"]
+        for sk in ("kv_int8_8k", "kv_k8v4_8k", "kv_q4_0_8k", "auto_16k", "kv_q4_0_16k", "kv_int8_16k"):
+            sv = st.get(sk, {})
+            for mk in ("long_3k", "ctx_8k", "ctx_16k"):
+                if mk in sv:
+                    checks.append(sv[mk])
+        ll = M[k]["llamacpp"]
+        for lk in ("long_3k_q8_0", "long_3k_q4_0", "ctx_8k_q8_0", "ctx_8k_q4_0", "ctx_16k_q8_0", "ctx_16k_q4_0"):
+            if lk in ll:
+                checks.append(ll[lk])
+    return checks
+
+
+def _badge_from_checks(checks: list[dict]) -> tuple[str, bool]:
+    if not checks:
+        return ("N/A", False)
+    all_pass = all(bool(c.get("pass", False)) for c in checks)
+    parsed = [tuple(int(x) for x in str(c.get("needles", "0/0")).split("/")) for c in checks]
+    min_h = min(h for h, _ in parsed)
+    tot_h = parsed[0][1]
+    return (f"{min_h}/{tot_h}", all_pass)
+
+
+def _memo_footer_summary(keys: list[str]) -> str:
+    checks = _collect_memo_checks(keys)
+    n_pass = sum(1 for c in checks if c.get("pass", False))
+    n_echo = sum(1 for c in checks if not c.get("echo_free", True))
+    n_loop = sum(1 for c in checks if c.get("loop", False))
+    return f"{n_pass}/{len(checks)} memo checks passed ({n_echo} echoes, {n_loop} loops) across {len(keys)} models."
+
+
 def make_quality_vs_size() -> None:
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.8), dpi=200, gridspec_kw={"width_ratios": [1.0, 1.15]})
     fig.patch.set_facecolor("white")
@@ -109,7 +143,7 @@ def make_quality_vs_size() -> None:
 
     fig.text(
         0.5, 0.022,
-        "Measured on 2× RX 9070 XT (gfx1201), 9-arch fat build (gfx1030..gfx1201), zero manual env vars. All 7 models passed 5/5 buried needles at 3K, 8K (7.1K), and 16K (14.8K) context.",
+        f"Measured on 2× RX 9070 XT (gfx1201), 9-arch fat build (gfx1030..gfx1201), zero manual env vars. {_memo_footer_summary(ORDER)}",
         ha="center", fontsize=8.1, color=MUTED,
     )
     fig.subplots_adjust(left=0.11, right=0.97, top=0.84, bottom=0.13, wspace=0.30)
@@ -258,7 +292,7 @@ def make_llamacpp_speed() -> None:
 
     fig.text(
         0.5, 0.022,
-        "9-arch fat build (gfx1030..gfx1201, scratch_ops=0). All 10 valid Flash Attention KV pairs verified (f16, bf16, q8_0, q8_0-q4_0, q4_0, q4_1, q5_0, q5_1, f16-q8_0, q8_0-f16). All 7 models passed 5/5 needles at 3K/8K/16K.",
+        f"9-arch fat build (gfx1030..gfx1201, scratch_ops=0). All 10 valid Flash Attention KV pairs verified (f16, bf16, q8_0, q8_0-q4_0, q4_0, q4_1, q5_0, q5_1, f16-q8_0, q8_0-f16). {_memo_footer_summary(ORDER)}",
         ha="center", fontsize=7.9, color=MUTED,
     )
     fig.subplots_adjust(left=0.06, right=0.97, top=0.83, bottom=0.15, wspace=0.25)
@@ -294,10 +328,32 @@ def make_context_8k_16k() -> None:
     l_8k = [M[k]["llamacpp"]["ctx_8k_q4_0"]["gen_tps"] for k in keys]
     l_16k = [M[k]["llamacpp"]["ctx_16k_q4_0"]["gen_tps"] for k in keys]
 
+    s_badges = [
+        _badge_from_checks([
+            M[k]["strata"]["kv_k8v4_8k"]["ctx_8k"],
+            M[k]["strata"]["auto_16k"]["ctx_16k"],
+            M[k]["strata"]["kv_q4_0_16k"]["ctx_16k"],
+        ])
+        for k in keys
+    ]
+    l_badges = [
+        _badge_from_checks([
+            M[k]["llamacpp"]["ctx_8k_q4_0"],
+            M[k]["llamacpp"]["ctx_16k_q4_0"],
+        ])
+        for k in keys
+    ]
+    n_models_pass = sum(1 for (_, sp), (_, lp) in zip(s_badges, l_badges) if sp and lp)
+    title_suffix = (
+        f"All {len(keys)} Models Pass Needles"
+        if n_models_pass == len(keys)
+        else f"{n_models_pass}/{len(keys)} Models Pass All Checks"
+    )
+
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.15, 1.0]})
     fig.patch.set_facecolor("white")
     fig.suptitle(
-        "Usable 8K (7,135-tok) & 16K (14,855-tok) Real-Context Decode — All 7 Models Pass 5/5 Needles",
+        f"Usable 8K (7,135-tok) & 16K (14,855-tok) Real-Context Decode — {title_suffix}",
         fontsize=14.0, fontweight="bold", color=DARK, y=0.96,
     )
 
@@ -312,9 +368,10 @@ def make_context_8k_16k() -> None:
         for bar in bars:
             ax1.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 2.2, f"{bar.get_height():.0f}",
                      ha="center", va="bottom", fontsize=7.3, fontweight="bold", color=col)
-    for xi, top_v in zip(x, [max(a, b, c) for a, b, c in zip(s_8k, s_16k_auto, s_16k_q4)]):
-        ax1.text(xi, top_v + 12.5, "5/5", ha="center", va="bottom", fontsize=7.0, fontweight="bold",
-                 color="#065f46", bbox=dict(boxstyle="round,pad=0.18", facecolor="#d1fae5", edgecolor="#10b981", lw=0.6))
+    for xi, top_v, (btxt, bok) in zip(x, [max(a, b, c) for a, b, c in zip(s_8k, s_16k_auto, s_16k_q4)], s_badges):
+        fc, ec, tc = ("#d1fae5", "#10b981", "#065f46") if bok else ("#fee2e2", "#ef4444", "#991b1b")
+        ax1.text(xi, top_v + 12.5, btxt, ha="center", va="bottom", fontsize=7.0, fontweight="bold",
+                 color=tc, bbox=dict(boxstyle="round,pad=0.18", facecolor=fc, edgecolor=ec, lw=0.6))
     ax1.set_xticks(x)
     ax1.set_xticklabels(s_labels, fontsize=8.0, fontweight="bold", color=DARK)
     ax1.set_ylabel("Decode tok/s at Full Depth → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
@@ -333,9 +390,10 @@ def make_context_8k_16k() -> None:
         for bar in bars:
             ax2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 1.6, f"{bar.get_height():.0f}",
                      ha="center", va="bottom", fontsize=7.6, fontweight="bold", color=col)
-    for xi, top_v in zip(x, [max(a, b) for a, b in zip(l_8k, l_16k)]):
-        ax2.text(xi, top_v + 8.5, "5/5", ha="center", va="bottom", fontsize=7.0, fontweight="bold",
-                 color="#065f46", bbox=dict(boxstyle="round,pad=0.18", facecolor="#d1fae5", edgecolor="#10b981", lw=0.6))
+    for xi, top_v, (btxt, bok) in zip(x, [max(a, b) for a, b in zip(l_8k, l_16k)], l_badges):
+        fc, ec, tc = ("#d1fae5", "#10b981", "#065f46") if bok else ("#fee2e2", "#ef4444", "#991b1b")
+        ax2.text(xi, top_v + 8.5, btxt, ha="center", va="bottom", fontsize=7.0, fontweight="bold",
+                 color=tc, bbox=dict(boxstyle="round,pad=0.18", facecolor=fc, edgecolor=ec, lw=0.6))
     ax2.set_xticks(x)
     ax2.set_xticklabels(l_labels, fontsize=8.0, fontweight="bold", color=DARK)
     ax2.set_ylabel("Decode tok/s at Full Depth → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
@@ -347,8 +405,8 @@ def make_context_8k_16k() -> None:
 
     fig.text(
         0.5, 0.022,
-        "Greedy temp=0, 256 generated tokens after reading full 7,135-token (8K ctx) or 14,855-token (16K ctx) memo with 5 buried needles at 10%/30%/50%/75%/93% depth. 0 echoes, 0 loops across all 7 models.",
-        ha="center", fontsize=8.0, color=MUTED,
+        f"Greedy temp=0, 256 generated tokens after reading full 7,135-token (8K ctx) or 14,855-token (16K ctx) memo (5 needles at 10%/30%/50%/75%/93% depth). {_memo_footer_summary(keys)}",
+        ha="center", fontsize=7.9, color=MUTED,
     )
     fig.subplots_adjust(left=0.06, right=0.97, top=0.83, bottom=0.15, wspace=0.20)
     out = OUT_DIR / "bench_context_8k_16k.png"
