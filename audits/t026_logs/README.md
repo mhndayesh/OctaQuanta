@@ -94,3 +94,4 @@ Reproducible script: [`benchmarks/bench_t026_all7_fa_kv.py`](../../benchmarks/be
 - [`t026_odce8_isa_verify.log`](t026_odce8_isa_verify.log) — `odce8.cu` ISA verification (`scratch_ops=0` on `gfx1030`, `gfx1100`, `gfx1201`)
 - [`t026_strata_rdna234_build.log`](t026_strata_rdna234_build.log) — 9-arch fat `Strata-odce8` build summary
 - [`t026_strata_rdna234_tests.log`](t026_strata_rdna234_tests.log) — `q4_odce8_gpu_test` (`Tests A–N ALL PASS`), `q4_specmoeoff_cpu_test`, `q4_mtp_q4math_test`, and fat-binary `fast_mix` 16K auto-`k8v4` smoke
+- [`t026_hc_parity_fix.log`](t026_hc_parity_fix.log) — `hc_read_fused_fn` MTP parity fix verification (**`14/14` / `2/2 IDENTICAL`, `rc=0`** on `fast_mix` across `fp16`/`int8`/`k8v4`/`q4_0` and on `e8p12`/`mix`/`qtip25` at `k8v4` with `STRATA_ODCE8_ACT_Q8=1` ON, plus 9-arch fat-binary confirmation)
