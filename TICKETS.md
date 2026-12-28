@@ -12,6 +12,17 @@ _none_
 
 ## Closed
 
+### T-028 — Multi-Architecture General Support (Dense, MoE & DeepSeek MLA), `.strata v2` & CodeRabbit Hardening
+- **Status:** CLOSED
+- **Opened:** 2026-12-28
+- **Closed:** 2026-12-28
+- **Area:** `OctaQuanta` (`octaquanta/{arch_adapters.py,quantize_model.py,strata_v2_writer.py,odc_e8_runtime.py}`, `pyproject.toml`, `tests/{test_arch_adapters.py,test_verify.py}`, `TICKETS.md`, `CHANGES.md`), `Strata-odce8` (`ab405f4`: `engine/include/strata/v2/v2_manifest.hpp`, `engine/src/v2/*`, `engine/src/q4lite/q4_odce8_{dense,v2}.{hpp,cu}`, `q4_main.cpp`, `CMakeLists.txt`, SYCL/Metal Block-256 RHT, `q4_odce8_gpu_test.cpp`, `docs/ODCE8_STANDARD.md`, `.github/workflows/q4lite-odce8-ci.yml`), `octaquanta-llama.cpp` (`f5f54ab`: `ggml/include/ggml.h`, `ggml/src/ggml.c`, `ggml/src/ggml-cpu/ops.cpp`, `ggml/src/ggml-cuda/odce8.cu`, `src/llama-{graph,model}.{cpp,h}`)
+- **Resolution:**
+  - Added Block-256 RHT & GeGLU support across all 3 repos (CUDA/HIP/SYCL/Metal/CPU), unified `ArchAdapter` (`llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`, `qwen3_moe`, `mixtral`, `deepseek_v2`, `deepseek_v3`), streaming quantizer, and `.strata v2` (`schema_version=2`) writer + generic Dense/MoE/MLA GPU runner with HIP/CUDA graphs and `--kv fp16|int8|q4_0`.
+  - Applied all CodeRabbit CLI hardening fixes across all 3 repos (FWHT-256 `tid < 128` butterfly guard, DeepSeek-V2 softmax max-group scoring, RoPE scaling `none|linear|llama3|yarn` + Gemma 3 local/global bases, strict manifest/bounds validation, Section 4 MoE slab placement after trunk tensors, CPU BF16 MoE Hessian chunks, multimodal alias map, FP8 missing-scale rejection, `zstandard` dependency, LoRA & `cur_rot` guards) and fixed MLA `kv_b_proj` `.strata`/GGUF parity (`S8_K`/F16 matching GGUF F16 3D `attn_k_b`/`attn_v_b`) + `tie_word_embeddings` forwarding.
+  - Verified sequentially: `Strata-odce8` `.hip_fatbin` `scratch_ops=0` (`q4_odce8_dense`, `v2_model`, `v2_engine` × `gfx1030`/`gfx1100`/`gfx1201`), `q4_odce8_gpu_test.exe` **Tests A–S `ALL PASS`**, `q4_specmoeoff_cpu_test.exe` `ALL PASS`, `q4_mtp_q4math_test.exe` `ok`, `OctaQuanta` `ruff` clean, `tests.test_arch_adapters` **9/9 PASS**, `tests.test_verify` **8/8 PASS (`65/65 hiprtc`)**, `audit_phase3_token_parity.py` **16/16 EXACT** (`qwen3_1.7b_s4k_REAL`, `qwen3_moe_s4k`, `deepseek_v3_s4k`, `mixtral_s4k` eager==graph + token 0), Qwen4 `v1.1` (`qwen4_v5_fast_mix.strata --info`) `rc=0`, `gitleaks` **0 leaks**, personal path scan **0 hits**.
+- **Docs to update:** `CHANGES.md`
+
 ### T-027 — Repository Cleanup: Remove Stale Code, Obsolete Audits/Benchmarks, Untracked Notes & Sync v0.3.0/T-026 Docs
 - **Status:** CLOSED
 - **Opened:** 2026-12-28

@@ -97,6 +97,63 @@ def rht_factors(dim: int) -> Tuple[int, int]:
     return m, p2
 
 
+_HADAMARD_BLK_CACHE: Dict[Tuple[int, str, Optional[int], torch.dtype], torch.Tensor] = {}
+
+
+def get_hadamard_block(
+    block_size: int, device: torch.device, dtype: torch.dtype = torch.float32
+) -> torch.Tensor:
+    key = (block_size, device.type, device.index, dtype)
+    cached = _HADAMARD_BLK_CACHE.get(key)
+    if cached is None:
+        cached = _sylvester_hadamard(block_size, device).to(dtype).contiguous()
+        _HADAMARD_BLK_CACHE[key] = cached
+    return cached
+
+
+def make_rht_signs_for_dim(
+    dim: int, device: torch.device, seed: Optional[int] = None
+) -> torch.Tensor:
+    use_seed = DEFAULT_RHT_SEEDS.get(dim, 20000 + dim) if seed is None else seed
+    return make_rht_signs_i8(dim, use_seed, device)
+
+
+def rht_block_forward(
+    x: torch.Tensor, signs: torch.Tensor, block_size: int = 256
+) -> torch.Tensor:
+    dim = x.shape[-1]
+    assert dim > 0 and (dim % block_size) == 0, f"dim={dim} not divisible by block_size={block_size}"
+    assert (block_size & (block_size - 1)) == 0, f"block_size={block_size} must be power of 2"
+    H = get_hadamard_block(block_size, x.device, torch.float32)
+    s = signs.to(device=x.device, dtype=torch.float32)
+    y = (x.float() * s).reshape(*x.shape[:-1], -1, block_size) @ H
+    return y.reshape_as(x).to(x.dtype)
+
+
+def rht_block_inverse(
+    x: torch.Tensor, signs: torch.Tensor, block_size: int = 256
+) -> torch.Tensor:
+    dim = x.shape[-1]
+    assert dim > 0 and (dim % block_size) == 0, f"dim={dim} not divisible by block_size={block_size}"
+    assert (block_size & (block_size - 1)) == 0, f"block_size={block_size} must be power of 2"
+    H = get_hadamard_block(block_size, x.device, torch.float32)
+    s = signs.to(device=x.device, dtype=torch.float32)
+    y = (x.float().reshape(*x.shape[:-1], -1, block_size) @ H).reshape_as(x) * s
+    return y.to(x.dtype)
+
+
+def rotate_weight_block_rht(
+    W: torch.Tensor,
+    signs_in: torch.Tensor,
+    signs_out: torch.Tensor,
+    block_size: int = 256,
+) -> torch.Tensor:
+    """Compute Q_out @ W @ Q_in^T matrix-free using Block-RHT (default block_size=256)."""
+    Wf = W.float()
+    W_in = rht_block_forward(Wf, signs_in, block_size)
+    return rht_block_forward(W_in.T.contiguous(), signs_out, block_size).T.contiguous()
+
+
 def make_rht_matrix(dim: int, seed: int, device: torch.device, dtype: torch.dtype = torch.float32) -> torch.Tensor:
     p2 = dim & -dim
     m = dim // p2

@@ -14,6 +14,9 @@ import torch
 
 MODULES = [
     "octaquanta",
+    "octaquanta.arch_adapters",
+    "octaquanta.strata_v2_writer",
+    "octaquanta.quantize_model",
     "octaquanta.odc_hw_backend",
     "octaquanta.ram_guard",
     "octaquanta.e8_fused_hip",
@@ -45,6 +48,7 @@ CLI_MODULES = [
     "octaquanta.build_qwen4_strata_v2",
     "octaquanta.calibrate_mtp",
     "octaquanta.assemble_mix_strata",
+    "octaquanta.quantize_model",
     "octaquanta.export_odce8_qwen4_gguf",
     "octaquanta.rebrand_octaquanta_gguf",
 ]
@@ -86,6 +90,46 @@ def test_rht_and_e8_roundtrip() -> None:
     s1 = make_rht_signs_i8(512, seed=42, device=device)
     s2 = make_rht_signs_i8(512, seed=42, device=device)
     assert torch.equal(s1, s2), "make_rht_signs_i8 is not deterministic!"
+
+    # Phase 0: Block-256 RHT checks on non-power-of-2 dims
+    from octaquanta.odc_e8_runtime import (
+        make_rht_signs_for_dim,
+        rht_block_forward,
+        rht_block_inverse,
+        rotate_weight_block_rht,
+    )
+
+    for b_dev in ([torch.device("cpu"), device] if device.type == "cuda" else [torch.device("cpu")]):
+        torch.manual_seed(77)
+        for dim in (256, 2304, 2560, 7168, 14336):
+            xb = torch.randn((4, dim), device=b_dev, dtype=torch.float32)
+            sb = make_rht_signs_for_dim(dim, b_dev)
+            yb = rht_block_inverse(rht_block_forward(xb, sb, 256), sb, 256)
+            rt_b = float((xb - yb).abs().max().item())
+            assert rt_b < 1e-5, f"Block-256 RHT roundtrip err={rt_b} (dim={dim}, dev={b_dev})"
+        # Reference check vs explicit kron(I_3, H_256) @ diag(signs) on dim=768
+        from octaquanta.odc_e8_runtime import _sylvester_hadamard
+
+        H256_nosign = _sylvester_hadamard(256, b_dev)
+        Q768_ref = torch.kron(torch.eye(3, device=b_dev), H256_nosign)
+        s768 = make_rht_signs_for_dim(768, b_dev)
+        x768 = torch.randn((3, 768), device=b_dev, dtype=torch.float32)
+        y768_ref = (x768 * s768.float()) @ Q768_ref.T
+        y768_got = rht_block_forward(x768, s768, 256)
+        ref_err = float((y768_ref - y768_got).abs().max().item())
+        assert ref_err < 1e-5, f"Block-256 ref mismatch err={ref_err} (dev={b_dev})"
+        # Matrix-free weight rotation parity on (2304, 2560) and (2560, 9728)
+        for m_dim, k_dim in ((2304, 2560), (2560, 9728)):
+            W_b = torch.randn((m_dim, k_dim), device=b_dev, dtype=torch.float32) * 0.02
+            x_b = torch.randn((3, k_dim), device=b_dev, dtype=torch.float32)
+            s_in = make_rht_signs_for_dim(k_dim, b_dev)
+            s_out = make_rht_signs_for_dim(m_dim, b_dev)
+            W_rot = rotate_weight_block_rht(W_b, s_in, s_out, 256)
+            y_ref = x_b @ W_b.T
+            y_rot = rht_block_inverse(rht_block_forward(x_b, s_in, 256) @ W_rot.T, s_out, 256)
+            w_err = float((y_ref - y_rot).abs().max().item())
+            assert w_err < 1e-4, f"Block-256 W_rot mismatch err={w_err} ({m_dim}x{k_dim}, dev={b_dev})"
+    print("  PASS: Block-256 RHT (256, 2304, 2560, 7168, 14336 + kron ref + W_rot parity)")
     print(f"  RHT(512) max|Q^T Q - I| = {orth_err:.2e}, signs deterministic=True (device={device})")
 
     if device.type == "cuda":

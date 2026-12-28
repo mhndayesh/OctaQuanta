@@ -14,6 +14,7 @@ dependencies = [
     "numpy",
     "safetensors",
     "transformers",
+    "zstandard",
 ]
 
 [project.scripts]
@@ -23,6 +24,7 @@ octaquanta-export-gguf = "octaquanta.export_odce8_qwen4_gguf:main"
 octaquanta-rebrand-gguf = "octaquanta.rebrand_octaquanta_gguf:main"
 octaquanta-build-strata-v2 = "octaquanta.build_qwen4_strata_v2:main"
 octaquanta-calibrate-mtp = "octaquanta.calibrate_mtp:main"
+octaquanta-quantize = "octaquanta.quantize_model:main"
 
 [tool.setuptools.packages.find]
 include = ["octaquanta*"]
