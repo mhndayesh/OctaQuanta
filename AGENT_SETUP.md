@@ -7,19 +7,24 @@ Want your AI coding agent (Claude Code, Cursor, Codex, Antigravity, Copilot, Gem
 ## 1. Copy-Paste Prompt for Your AI Agent
 
 ```text
-Set up OctaQuanta (ODCE8) on this machine so I can run Qwen4-35B-A3B locally at maximum speed and quality with zero manual tweaking.
+Set up OctaQuanta (ODCE8) on this machine so I can run published Qwen4-35B-A3B models or quantize and run any supported Dense, MoE, or DeepSeek MLA model locally at maximum speed and quality with zero manual tweaking.
 
 Goal:
 1. Inspect my OS, CPU, system RAM, GPU vendor/model, GPU VRAM, and free disk space.
-2. Pick the best OctaQuanta runtime and model variant for my exact hardware using the rules below.
+2. Pick the best OctaQuanta runtime and model variant (or quantize my HF model with `octaquanta-quantize`) for my exact hardware using the rules below.
 3. Clone/build or download the prebuilt runtime and model files, keep all automatic ODCE8 optimizations enabled, and start the local server.
 4. Verify the server responds to a quick test prompt and report the exact URL, model, backend, active optimizations, and any optional override flags.
 
 Strict Rules:
 - NEVER use stock llama.cpp, stock Strata, or stock LM Studio — they cannot read ODCE8 tensor types (codes 4, 9-13 / GGML 44-50).
-  - For `.strata v1.1`: use https://github.com/mhndayesh/octaquanta-Strata (branch `odce8-q4lite`).
+  - For `.strata v1.1` / `.strata v2` (`schema_version=2`): use https://github.com/mhndayesh/octaquanta-Strata (branch `odce8-q4lite`).
   - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
-  - For quantizing/exporting models: use https://github.com/mhndayesh/OctaQuanta (branch `main`).
+  - For quantizing/exporting models (any supported Dense, MoE, or DeepSeek MLA model): use https://github.com/mhndayesh/OctaQuanta (branch `main`, CLI `octaquanta-quantize`).
+- Supported architectures (`T-028`, Block-256 RHT & GeGLU automatic):
+  - Dense: `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`.
+  - Generic MoE: `qwen3_moe`, `mixtral`.
+  - DeepSeek MLA: `deepseek_v2`, `deepseek_v3`.
+  - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
 - Vendor routing:
   - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 193.4 t/s MTP / 174.9 t/s @ 16K on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention 4-bit/8-bit KV / 1-click Windows zip.
   - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
@@ -56,7 +61,8 @@ Strict Rules:
   - Persistently caches compiled fused kernels under `~/.cache/odc_e8_kernels`.
   - Auto-sets `TORCH_BLAS_PREFER_HIPBLASLT=1` on RDNA3/4 (`gfx11`/`gfx12`), `allow_tf32=True` on NVIDIA Ampere+, and enforces a 40 GB RAM guard.
   - Isolated 2-GPU worker (`--worker-gpu 1`) auto-selects `HIP_VISIBLE_DEVICES` (AMD) or `CUDA_VISIBLE_DEVICES` (NVIDIA).
-- **`octaquanta-Strata` (`.strata v1.1`):**
+- **`octaquanta-Strata` (`.strata v1.1` & `.strata v2`):**
+  - Auto-detects `schema_version=2` (`.strata v2` Dense / MoE / DeepSeek MLA) vs `.strata v1.1` (`qwen4_moe`), with Block-256 RHT, GeGLU, `--kv fp16|int8|q4_0`, and decode graph capture (`STRATA_V2_NO_GRAPH=1` to disable).
   - `S-003` (`E8P12` 2 KiB LDS bit-31 parity + `QTIP` 16-bit loads) — always ON.
   - `STRATA_ODCE8_HOT_BITS=5` (bit-exact 5-bit hot-expert VRAM cache) — ON by default.
   - `STRATA_Q4_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `-43.3%` VRAM/BW) — **auto ON for ODCE8** (`0` to disable).
@@ -107,7 +113,7 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 ./build/bin/llama-server -m <shard1.gguf> -ngl 99 -c 4096 --spec-type draft-mtp --spec-draft-n-max 2 --host 127.0.0.1 --port 8080
 ```
 
-### `octaquanta-Strata` (`.strata v1.1`)
+### `octaquanta-Strata` (`.strata v1.1` & `.strata v2`)
 ```bash
 # AMD ROCm / HIP (Linux)
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"
@@ -131,10 +137,14 @@ cmake --build build-q4lite-sycl --target strata-q4-lite -j
 # (On HIP/CUDA, optionally add --pack-s8 for packed S8 trunk GEMVs.)
 ```
 
-### `OctaQuanta` (Quantizer & Exporter)
+### `OctaQuanta` (Universal Quantizer & Exporter)
 ```bash
 pip install -e .
+python -m tests.test_arch_adapters
 python -m tests.test_verify
+
+# Quantize any supported HF model (Dense, MoE, or DeepSeek MLA) -> .strata v2 + GGUF
+octaquanta-quantize --src <path/to/hf-model> --out-dir ./out --codec qtip25 --format both
 ```
 
 ---

@@ -14,14 +14,27 @@
 
 Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** low-bit vector & trellis quantization pipeline (**Tier 1:** 2-bit `E8/4E8` & 3-bit `E8/8E8` E8 Voronoi; **Tier 2:** Gaussian-matched `QuIP# E8P12`, `QTIP-2.5` & `QTIP-3.0` TCQ, and sensitivity-knapsack `Mix`) with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
-- **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)
-- **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v1.1` runtime with AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU support; up to **193.4 t/s** MTP / **174.9 t/s @ 16K**, `105/105` 3K/8K/16K memo checks passed, and `14/14` MTP greedy parity verified across all 7 `v5` variants)
+- **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports Dense, MoE, and DeepSeek MLA models generically with Block-256 RHT & GeGLU)
+- **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v2` & `.strata v1.1` runtime for Dense, MoE, DeepSeek MLA, and Qwen4 across AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU; up to **193.4 t/s** MTP / **174.9 t/s @ 16K**, `105/105` 3K/8K/16K memo checks passed, and `14/14` MTP greedy parity verified across all 7 `Qwen4-35B-A3B v5` variants)
 - **Pre-quantized models (Hugging Face Collection):** [`mhndayesh/octaquanta`](https://huggingface.co/collections/mhndayesh/octaquanta) *(one repository per base model holding all its OctaQuanta variants)*
 - **AI Agent Setup Prompt & Cross-Vendor Guide:** [`AGENT_SETUP.md`](AGENT_SETUP.md) *(copy-paste prompt for Claude Code / Cursor / Codex / Antigravity to auto-setup any GPU or CPU)*
 - **Underlying research & ODC paper:** [`mhndayesh/AtomODM-on-demand-construct`](https://github.com/mhndayesh/AtomODM-on-demand-construct)
 - Keeping the Python quantization & export pipeline separate from the C/C++/HIP/CUDA `llama.cpp` fork keeps the inference runtime lean and easy to rebase onto upstream `ggml-org/llama.cpp`.
 
-## Available OctaQuanta Models
+## Supported Model Architectures (`.strata v2` & GGUF)
+
+Use **`octaquanta-quantize`** (`python -m octaquanta.quantize_model`) to quantize **any** local Hugging Face checkpoint in the families below directly into `.strata v2` (`schema_version=2`), GGUF v3 (types `47–50`), or both:
+
+| Category | Families (`model_type`) | Attention / Norm | FFN / Routing | Runtime |
+| --- | --- | --- | --- | --- |
+| **Dense** | `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3` | GQA (optional QK-norm, softcap, SWA, NoPE, RoPE scaling), `rmsnorm` / `rmsnorm_plus1` | `dense_swiglu` / `dense_geglu` | `.strata v2` (`octaquanta-Strata`) & GGUF (`octaquanta-llama.cpp`) |
+| **Generic MoE** | `qwen3_moe`, `mixtral` | GQA (QK-norm on Qwen3-MoE, SWA on Mixtral) | `moe_swiglu` (`softmax` top-k, uniform or mixed codecs) | `.strata v2` & GGUF |
+| **DeepSeek MLA** | `deepseek_v2`, `deepseek_v3` | Absorbed MLA (`c_kv \| k_pe` latent cache, interleaved RoPE) | Leading dense layers + `sigmoid_bias`/grouped top-k MoE + shared expert | `.strata v2` & GGUF |
+| **Hybrid MoE+GDN+PLE** | `qwen4_moe` (`Qwen4-35B-A3B` flagship) | GDN + QSA + 4-stream HC + PLE/Engram | `moe_swiglu` + MTP (`blk.40`) | `.strata v1.1` & GGUF |
+
+## Published Flagship Models (Hugging Face)
+
+Below is our published flagship benchmark suite. Any other supported Dense, MoE, or MLA model above can be quantized locally with `octaquanta-quantize`.
 
 | Base Model | Type | Format | OctaQuanta Variants | Hugging Face Repo |
 | --- | --- | --- | --- | --- |
@@ -29,10 +42,10 @@ Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-gene
 | **`Qwen4-35B-A3B`** | MoE (`35B-A3B`) | Strata (`.strata v1.1`) | 7 Tier 2 (`v5`) `.strata` variants (incl. `fast_mix`, `ultra_lite`, `ultra`) + shared PLE & MTP | [`mhndayesh/Qwen4-35B-A3B-OctaQuanta-Strata`](https://huggingface.co/mhndayesh/Qwen4-35B-A3B-OctaQuanta-Strata) |
 
 ## How OctaQuanta (`ODCE8`) Works
-1. **Kronecker `RHT` Rotation** — spreads outlier weights evenly across blocks in `O(d log d)` with zero extra matrix memory.
-2. **8D Lattice & Trellis Quantization** — Tier 1 packs 8 rotated weights into 24-bit (`E8/8E8`, `3.03125 bpw`) or 16-bit (`E8/4E8`, `2.03125 bpw`) Voronoi points; Tier 2 adds Gaussian-matched **QuIP# `E8P12`** (`2.0 bpw`, `65,536/65,536` unique points) and **QTIP TCQ** (`2.5` & `3.0 bpw`, `S=256` trellis + `256 B` Gaussian LUT).
+1. **Block-256 & Kronecker `RHT` Rotation** — spreads outlier weights evenly across blocks in `O(d log d)` with zero extra matrix memory. **Block-256 RHT** (`odce8.rht_block_size = 256`, `1 KiB` LDS) supports *any* projection dimension divisible by 256 (with legacy full-dim `m ∈ {1, 3} × 2^k` RHT retained for `.strata v1.1` compatibility).
+2. **8D Lattice & Trellis Quantization** — Tier 1 packs 8 rotated weights into 24-bit (`E8/8E8`, `3.03125 bpw`) or 16-bit (`E8/4E8`, `2.03125 bpw`) Voronoi points; Tier 2 adds Gaussian-matched **QuIP# `E8P12`** (`2.0 bpw`, `65,536/65,536` unique points), **QTIP TCQ** (`2.5` & `3.0 bpw`, `S=256` trellis + `256 B` Gaussian LUT), and 4-bit **`S4_K`** (`4.1875 bpw`, `134 B/256 w`).
 3. **Optional Low-Rank FP16 `H-SVD` Residual** — restores top singular directions for sensitive dense projections (`y = RHT_inv(W_e8 @ RHT(x)) + A @ B @ x`).
-4. **Native Fused Runtime** — exports standard GGUF v3 shards with `odce8.rht_signs.<dim>`, `.odc_a`/`.odc_b`, and optional mixed-tier `.weight_2b` expert splits consumed automatically by `octaquanta-llama.cpp`.
+4. **Native Fused Runtime** — exports both **`.strata v2`** (`schema_version=2`, for `octaquanta-Strata`) and standard **GGUF v3** shards with `odce8.rht_block_size`, `odce8.rht_signs.<dim>`, `.odc_a`/`.odc_b`, and optional mixed-tier `.weight_2b` expert splits consumed automatically by `octaquanta-llama.cpp`.
 
 ## Algorithmic Upgrades & Fixes (Tier 1 & Tier 2)
 
@@ -73,6 +86,9 @@ Every upgrade below was verified by controlled A/B audits, [`audits/t025_all_mod
   - Guarded `specmoeoff` and Blackwell `bw_verify_moe` off ODCE8 (`!m_->odce8_rht`), vectorized `uint4` aligned `e8p12_tab`/`qtip_lut` loads (`q4_moe.cu`, `odce8.cu`), and enabled/verified all 10 valid `llama.cpp` Flash Attention KV pairs (`f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, `q8_0-f16`).
   - Full methodology, reproducible script, JSON & sanitized logs: [`audits/t026_logs/README.md`](audits/t026_logs/README.md) · [`benchmarks/bench_t026_all7_fa_kv.py`](benchmarks/bench_t026_all7_fa_kv.py) · [`audits/t026_tuning_fa_kv4_all7.json`](audits/t026_tuning_fa_kv4_all7.json).
   - **All 7 models passed `5/5` buried needles at 3K (`3,218`), 8K (`7,135`), and 16K (`14,855`) tokens on both engines (`0` echoes, `0` loops).**
+- **Multi-Architecture `ArchAdapter`, Universal Quantizer & `.strata v2` (`T-028`):**
+  - Added `octaquanta/arch_adapters.py`, `octaquanta/quantize_model.py` (`octaquanta-quantize` CLI), and `octaquanta/strata_v2_writer.py` (`schema_version=2`, ZSTD manifest, Section 1 trunk + Section 3/4 16 KiB-aligned MoE slabs) covering Dense (`llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`), Generic MoE (`qwen3_moe`, `mixtral`), and DeepSeek MLA (`deepseek_v2`, `deepseek_v3`) with zero regression on Qwen4 `v1.1`.
+  - Added **Block-256 RHT** & **GeGLU** across `OctaQuanta`, `Strata-odce8` (CUDA/HIP/SYCL/Metal + generic Dense/MoE/MLA runner with HIP/CUDA Graphs & `--kv fp16|int8|q4_0`), and `octaquanta-llama.cpp` (CPU/CUDA/HIP + LoRA/cur_rot guards). Verified `tests.test_arch_adapters` (`9/9 PASS`), `tests.test_verify` (`8/8 PASS`, `65/65 hiprtc`), `Strata-odce8` Tests A–S `ALL PASS`, and `16/16 EXACT` token parity across `qwen3_1.7b_s4k`, `qwen3_moe_s4k`, and `deepseek_v3_s4k`.
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
@@ -104,11 +120,26 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 pip install -e .
 ```
 
-> Requires PyTorch (ROCm/HIP, CUDA, or CPU), `numpy`, `safetensors`, and `transformers`.
+> Requires PyTorch (ROCm/HIP, CUDA, or CPU), `numpy`, `safetensors`, `transformers`, and `zstandard`.
 
 ## Quickstart
 
-### 1. Build & Export Tier 2 (`v5`) Models (`.strata v1.1` + GGUF `47/48/49/50`)
+### 1. Quantize Any Supported HF Model (`.strata v2` + GGUF `47/48/49/50`)
+
+```bash
+# Works for Dense (llama/mistral/qwen2/smollm3/qwen3/gemma2/gemma3),
+# MoE (qwen3_moe/mixtral), and DeepSeek MLA (deepseek_v2/deepseek_v3)
+octaquanta-quantize \
+  --src <path/to/hf-model> \
+  --out-dir ./out \
+  --name my_model_qtip25 \
+  --codec qtip25 \
+  --format both
+# (--codec: e8p12 | qtip25 | qtip30 | s4k | fast_mix | mix_e8p12_qtip30)
+# (--format: gguf | strata | both; add --src-gguf or --llama-dir for vocab/metadata)
+```
+
+### 2. Build & Export `Qwen4-35B-A3B` Tier 2 (`v5`) Models (`.strata v1.1` + GGUF `47/48/49/50`)
 
 ```bash
 # Build any Tier 2 v5 .strata model (e8p12 | qtip25 | qtip30 | mix_e8p12_qtip30 | s4k)
@@ -138,7 +169,7 @@ octaquanta-export-gguf \
   --mtp-calibrated ./checkpoints/strata_v5/mtp_qtip25_calibrated.npz
 ```
 
-### 2. Rebrand GGUF Metadata for Release
+### 3. Rebrand GGUF Metadata for Release
 
 ```bash
 octaquanta-rebrand-gguf \
@@ -149,15 +180,16 @@ octaquanta-rebrand-gguf \
 
 Pass `--verify-only` to validate existing shards without rewriting payloads.
 
-### 3. Legacy Tier 1 (`E8/8E8` & `E8/4E8`)
+### 4. Legacy Tier 1 (`E8/8E8` & `E8/4E8`)
 
 The original single-layer Tier 1 quantizer (`octaquanta-quantize-qwen4`) and 5-variant producer (`octaquanta-build-all5`) remain available for research and regression compatibility (`--src <path/to/Qwen4-35B-A3B-FP8>`).
 
 ## Verification
 
-Run the end-to-end verification suite (imports, CLI `--help`, OS RAM guard subprocess cap, RHT orthogonality, E8 2-bit/3-bit roundtrip cosine similarity, and streaming GGUF v3 export + rebrand byte-parity roundtrip):
+Run the end-to-end verification and multi-architecture adapter suites (imports, CLI `--help`, OS RAM guard subprocess cap, RHT orthogonality, E8/E8P12/QTIP/S4_K roundtrips, `.strata v2` container parity, and streaming GGUF v3 export + rebrand byte-parity roundtrip):
 
 ```bash
+python -m tests.test_arch_adapters
 python -m tests.test_verify
 ```
 
@@ -165,6 +197,9 @@ python -m tests.test_verify
 
 | Module | Role |
 | --- | --- |
+| `octaquanta/arch_adapters.py` | Multi-architecture adapters (`llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2/3`, `qwen3_moe`, `mixtral`, `deepseek_v2/v3`) |
+| `octaquanta/quantize_model.py` | Universal streaming quantizer CLI (`octaquanta-quantize`) emitting `.strata v2`, GGUF v3, or both |
+| `octaquanta/strata_v2_writer.py` | `.strata v2` (`schema_version=2`) container writer/reader (ZSTD manifest, Section 1 trunk, Section 3/4 MoE slabs) |
 | `octaquanta/odc_hw_backend.py` | Auto-detection (ROCm `hiprtc`, CUDA `nvrtc`, XPU, MPS, CPU) and atomic persistent kernel cache |
 | `octaquanta/ram_guard.py` | OS-enforced host RAM cap (Windows JobObject / POSIX telemetry) |
 | `octaquanta/e8_fused_hip.py` | Fused 3-bit `E8/8E8` Voronoi packer (exact boundary projection, Panel-64 LDL-CD, Gauss-Seidel scales) |
