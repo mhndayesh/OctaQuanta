@@ -21,15 +21,15 @@ Strict Rules:
   - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
   - For quantizing/exporting models: use https://github.com/mhndayesh/OctaQuanta (branch `main`).
 - Vendor routing:
-  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 160.6 t/s avg16 decode / 3,177 t/s prefill on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / 1-click Windows zip.
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 193.4 t/s MTP / 174.9 t/s @ 16K on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention 4-bit/8-bit KV / 1-click Windows zip.
   - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
   - Intel Arc (SYCL / oneAPI): use `octaquanta-Strata` (native SYCL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on Intel Arc.
   - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.
   - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
-  - Single 16 GB GPU (Strata): `qwen4_v5_fast_mix.strata` (`177.7 t/s` MTP, `3,021 pp512`), `qwen4_v5_e8p12.strata` (`191.9 t/s` MTP, smallest), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.330` PPL), or `qwen4_v5_qtip25.strata` (`7.284` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
-  - Single 16 GB GPU (GGUF): `qwen4_v5_fast_mix` (`109.9 t/s` MTP2, fastest!), `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12`, or `qwen4_v5_qtip25` (`_mtp25` saves `-283 MB` VRAM).
-  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_ultra` (**`7.166` PPL, beats FP8 by `-0.56%`**; Strata `--gpu2 1 --spec 3` **`190.7 t/s`**, `llama.cpp` `-sm layer` `83.6 t/s`), `qwen4_v5_ultra_lite` (**`7.199` PPL, beats FP8 by `-0.11%`** in `17.47 GB`), or `qwen4_v5_qtip30` (`7.214` PPL). Note: on Windows ROCm WDDM (no P2P), use Strata `--gpu2 1` rather than `--ep-gpu2 1`; on Linux ROCm/CUDA and Windows NVIDIA CUDA, `--ep-gpu2 1` uses direct P2P when supported.
+  - Single 16 GB GPU (Strata): `qwen4_v5_e8p12.strata` (`193.4 t/s` MTP / `174.9` @ 16K, smallest), `qwen4_v5_fast_mix.strata` (`190.0 t/s` MTP / `156.3` @ 16K), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.3119` PPL), or `qwen4_v5_qtip25.strata` (`7.2809` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
+  - Single 16 GB GPU (GGUF): `qwen4_v5_fast_mix` (`102.5` plain / `86.1` @ 16K, fastest 1x 16 GB MTP2 `109.9 t/s`), `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12`, or `qwen4_v5_qtip25` (`_mtp25` saves `-283 MB` VRAM).
+  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_ultra` (**`7.1689` PPL `q8_0` / `7.1656` `f16`, beats FP8 `7.2061`**; Strata `--gpu2 1 --spec 3` **`188.0 t/s`** / `133.6` @ 16K, `llama.cpp` `-sm layer` `84.4 t/s` / **`3,434` `pp16384`**), `qwen4_v5_ultra_lite` (`7.2256` PPL, `184.5 t/s` `--spec 3`), or `qwen4_v5_qtip30` (**`7.1815` PPL `q8v4`, beats FP8**). Note: on Windows ROCm WDDM (no P2P), use Strata `--gpu2 1` rather than `--ep-gpu2 1`; on Linux ROCm/CUDA and Windows NVIDIA CUDA, `--ep-gpu2 1` uses direct P2P when supported.
 - Verify before finishing: for `octaquanta-llama.cpp`, confirm HTTP `/health` returns OK and run one short non-empty generation prompt; for `octaquanta-Strata` (`--serve` uses a stdio line protocol, not HTTP), send a short prompt through the stdio protocol (or wrap it with `terminal/serve/server.py` for HTTP `/health`). Print the final launch command + stop command.
 - Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
 ```
@@ -40,7 +40,7 @@ Strict Rules:
 
 | Hardware | Recommended Stack | Native GPU Kernels | Recommended Published Model | Expected Role |
 |---|---|---|---|---|
-| **AMD ROCm** (`gfx1030..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (2x 16 GB) | Fastest on 1x 16 GB (`145-161 t/s` Strata, `90-100 t/s` GGUF) |
+| **AMD ROCm** (`gfx906..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `qwen4_v5_fast_mix` / `qwen4_v5_e8p12` (1x 16 GB) / `qwen4_v5_ultra` (2x 16 GB) | Fastest on 1x 16 GB (`140-193 t/s` Strata, `95-110 t/s` GGUF) |
 | **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; portable `width=32` + `dp4a`) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (24 GB+) | Full native GPU speed + all tricks |
 | **Intel Arc** (SYCL / oneAPI) | **`octaquanta-Strata`** | YES (`q4_sy_moe.cpp`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
 | **Apple Silicon** (M1-M5 Metal) | **`octaquanta-Strata`** | YES (`q4m_moe.metal`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
@@ -63,12 +63,15 @@ Strict Rules:
   - `STRATA_ODCE8_ACT_Q8=1` (Q8 activations on `N <= 16` routed MoE decode) — **auto ON for ODCE8** (`0` to disable).
   - `STRATA_Q4_MTP_BITS=4` & `STRATA_Q4_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head) — **auto ON for ODCE8** (`0` to disable).
   - `STRATA_Q4_ONE_STREAM=1` — **auto ON on HIP+ODCE8** (`0` for dual-stream).
+  - **Windows WDDM VRAM cliff protection (`T-026`):** auto reserve `min(1920 MiB, 12% VRAM)` (`STRATA_WIN_WDDM_RESERVE_MB=0` or `--vram-reserve` to override), Windows 16 GB MTP default chunk `512`, and auto-`--kv k8v4` at `--max-ctx >= 16384` on `<= 18 GiB` GPUs.
+  - **`hc_read_fused_fn` MTP greedy parity fix (`T-026`):** enabled for ODCE8 verify windows (`14/14`, `2/2 IDENTICAL` on `filler_parity_128.ids` with `STRATA_ODCE8_ACT_Q8=1` ON).
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
   - `ODCE8_WMMA_I8=1` (RDNA4 INT8 WMMA prefill) — ON by default (`0` for FP16).
   - `ODCE8_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `1.65x` faster) — **auto ON** (`0` to disable).
   - `ODCE8_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head, `1.86x` faster) — **auto ON** (`0` to disable).
+  - **All 10 valid Flash Attention KV pairs (`T-026`):** `-fa 1 -ctk/-ctv` verified for `f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, and `q8_0-f16`.
   - Async D2D `h_nextn` MTP persistence, per-`buft` multi-GPU `-sm layer` RHT signs, and automatic Windows ROCm multi-GPU HIP Graph safety (`ODCE8_FORCE_MULTIGPU_GRAPHS=1` to override) — always ON.
 
 ### Optional Overrides (Only If Needed)

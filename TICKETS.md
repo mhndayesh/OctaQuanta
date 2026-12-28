@@ -12,6 +12,19 @@ _none_
 
 ## Closed
 
+### T-027 — Repository Cleanup: Remove Stale Code, Obsolete Audits/Benchmarks, Untracked Notes & Sync v0.3.0/T-026 Docs
+- **Status:** CLOSED
+- **Opened:** 2026-12-28
+- **Closed:** 2026-12-28
+- **Area:** `OctaQuanta` (`.gitignore`, `benchmarks/`, `audits/`, `tests/test_verify.py`, `README.md`, `AGENT_SETUP.md`, `TICKETS.md`, `CHANGES.md`), `Strata-odce8` (`engine/src/q4lite/{CMakeLists.txt,q4_engine.cu,q4_moe.hpp}`, removed `q4_odce8_fused.cu`, `engine/tests/q4lite/q4_odce8_gpu_test.cpp`, `README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`), `octaquanta-llama.cpp` (`README.md`, `docs/OCTAQUANTA.md`, `docs/AGENT_SETUP.md`)
+- **Resolution:**
+  - Removed 6 obsolete `benchmarks/` scripts (`bench_qwen4_s003_matrix.py`, `bench_qwen4_s004_tiered_head.py`, `bench_qwen4_s005_mtp_shortlist.py`, `bench_qwen4_strata.py`, `bench_qwen4_t012_mix.py`, `bench_qwen4_v5_all4.py`), 9 superseded `v4`/intermediate tracked audit JSONs, 33 gitignored stale JSONs, and untracked `notes/`.
+  - Tightened `.gitignore` in `OctaQuanta` to keep only canonical audits (`t025_all_models_master_verify.json`, `t026_tuning_fa_kv4_all7.json`, `t026_logs/`, `unsloth_q4_compare/`).
+  - Expanded `tests/test_verify.py` `MODULES` (24) and `CLI_MODULES` (7) to cover every package module.
+  - Removed dead regressed `q4_odce8_fused.cu` (`STRATA_ODCE8_FUSED`) and its `Test I` parity hook from `Strata-odce8`, plus untracked scratch `CHANGES.md`/`TICKETS.md`.
+  - Synced `README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`, and `docs/OCTAQUANTA.md` across all 3 repos to `v0.3.0` / `T-026` numbers and cleaned stale local hub docs.
+- **Docs to update:** `CHANGES.md`
+
 ### T-026 — Windows WDDM Cliff Fix, 16K Auto-`k8v4`, Cross-Vendor Guards, `uint4` LUTs, Flash Attention 4-bit/8-bit KV & All-7 8K/16K Verification
 - **Status:** CLOSED
 - **Opened:** 2026-12-27

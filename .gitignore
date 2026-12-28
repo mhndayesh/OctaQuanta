@@ -7,12 +7,6 @@ build/
 *.egg-info/
 checkpoints/
 audits/*
-!audits/qwen4_v4_all4_ppl.json
-!audits/qwen4_v4_live_rebench_strata.json
-!audits/qwen4_v4_live_rebench_llamacpp.json
-!audits/t020_qwen4_v5_l0_ablation.json
-!audits/t020_qwen4_v5_all4_bench.json
-!audits/qwen4_v4_all4_master_bench.json
 !audits/t025_all_models_master_verify.json
 !audits/t026_tuning_fa_kv4_all7.json
 !audits/t026_logs/

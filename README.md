@@ -15,7 +15,7 @@
 Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** low-bit vector & trellis quantization pipeline (**Tier 1:** 2-bit `E8/4E8` & 3-bit `E8/8E8` E8 Voronoi; **Tier 2:** Gaussian-matched `QuIP# E8P12`, `QTIP-2.5` & `QTIP-3.0` TCQ, and sensitivity-knapsack `Mix`) with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
 - **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports any Dense or MoE model generically)
-- **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v1.1` runtime with AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU support; up to **160.6 t/s** avg16 decode, **3,177 t/s** prefill on 1× RX 9070 XT, **16/16 (0 loops)** across all 4 `v5` variants)
+- **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v1.1` runtime with AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU support; up to **193.4 t/s** MTP / **174.9 t/s @ 16K**, `105/105` 3K/8K/16K memo checks passed, and `14/14` MTP greedy parity verified across all 7 `v5` variants)
 - **Pre-quantized models (Hugging Face Collection):** [`mhndayesh/octaquanta`](https://huggingface.co/collections/mhndayesh/octaquanta) *(one repository per base model holding all its OctaQuanta variants)*
 - **AI Agent Setup Prompt & Cross-Vendor Guide:** [`AGENT_SETUP.md`](AGENT_SETUP.md) *(copy-paste prompt for Claude Code / Cursor / Codex / Antigravity to auto-setup any GPU or CPU)*
 - **Underlying research & ODC paper:** [`mhndayesh/AtomODM-on-demand-construct`](https://github.com/mhndayesh/AtomODM-on-demand-construct)
@@ -36,7 +36,7 @@ Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-gene
 
 ## Algorithmic Upgrades & Fixes (Tier 1 & Tier 2)
 
-Every upgrade below was verified by controlled A/B audits (`audits/t002..t010_*.json`, `audits/t020_qwen4_v5_*.json`) and `python -m tests.test_verify`.
+Every upgrade below was verified by controlled A/B audits, [`audits/t025_all_models_master_verify.json`](audits/t025_all_models_master_verify.json), [`audits/t026_tuning_fa_kv4_all7.json`](audits/t026_tuning_fa_kv4_all7.json), and `python -m tests.test_verify`.
 
 ### Tier 1 — Drop-In Quantization Fixes (Zero Format Change)
 - **Exact Voronoi Boundary Projection + Multi-Pass LDL-CD (`T-003`):** Replaced the destructive `0.90×` shrink/zero boundary fallback with 3-track exact projection (`nearest_valid_voronoi_{3,2}bit`: iterative facet projection + 7-iter ray bisection + tangential D8 root polish) and Panel-64 exact Hessian block Coordinate Descent (`cd_sweeps=2` default).
@@ -61,7 +61,7 @@ Every upgrade below was verified by controlled A/B audits (`audits/t002..t010_*.
   - **Jacobian `Mix` knapsack (`build_qwen4_strata_v2.py`) + 4-bucket exporter (`export_odce8_qwen4_gguf.py`):** Flipped `Mix` from `v4` (`154` `down_proj` at `QTIP-3.0`) to `v5` (`4,832` `down_proj` at `QTIP-3.0`), cutting `Mix` WT2 PPL from `7.4689 → 7.3310`.
 - **Hessian-calibrated `blk.40` MTP (`calibrate_mtp.py`):** Quantizes `blk.40` directly from FP8 → `QTIP-2.5` using real L39 activations (`-283.12 MB` VRAM, `54.0–67.0%` acceptance on `_mtp25`).
 - **`qwen4_v5_ultra` 4-Bit `S4_K` + Dual-GPU EP + 13-Arch AMD Verification (`T-022`):**
-  - Added `octaquanta/s4k_hip.py` (`s4k_gptq_panel64_f32`, `code 4` / `GGML_TYPE_ODCE8_S4K=50`, `134 B/256 w`, **`w_rel=4.945%`**) and wired `s4k` into worker/builder/exporter (`audits/t022_dual_gpu_ep_and_ultra.json`).
+  - Added `octaquanta/s4k_hip.py` (`s4k_gptq_panel64_f32`, `code 4` / `GGML_TYPE_ODCE8_S4K=50`, `134 B/256 w`, **`w_rel=4.945%`**) and wired `s4k` into worker/builder/exporter.
   - Built **`qwen4_v5_ultra`** (`19.92 GB` `.strata`, `20.26 GB` s1 + `11.52 GB` s2 GGUF): exact 60-chunk **WikiText-2 PPL = `7.1832 ± 0.15620` — beats Official `Qwen4-35B-A3B-FP8` (`7.2061`) by `-0.0229`**.
   - Added Dual-GPU Expert-Parallel MoE `--ep-gpu2` in `octaquanta-Strata` (direct P2P on Linux ROCm/CUDA & Windows NVIDIA CUDA; use `--gpu2 1` on Windows ROCm WDDM) and expanded `tests.test_verify` `[7/7]` to **13 AMD generations (`65/65 hiprtc PASS`, `gfx906..gfx1201`)**.
 - **Vectorized `QTIP` + `S4_K` SWAR + Promoted `fast_mix` & `ultra_lite` (`T-023`..`T-025`):**
@@ -76,7 +76,7 @@ Every upgrade below was verified by controlled A/B audits (`audits/t002..t010_*.
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
-Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 9070 XT (`gfx1201`, ROCm/HIP). Raw JSON audits: [`audits/t022_dual_gpu_ep_and_ultra.json`](audits/t022_dual_gpu_ep_and_ultra.json), [`audits/t020_qwen4_v5_all4_bench.json`](audits/t020_qwen4_v5_all4_bench.json), [`audits/t020_qwen4_v5_l0_ablation.json`](audits/t020_qwen4_v5_l0_ablation.json), [`audits/qwen4_v4_all4_ppl.json`](audits/qwen4_v4_all4_ppl.json) *(Official FP8 baseline `7.2061`)*.
+Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 9070 XT (`gfx1201`, ROCm/HIP). Canonical audits & logs: [`audits/t026_logs/README.md`](audits/t026_logs/README.md), [`audits/t026_tuning_fa_kv4_all7.json`](audits/t026_tuning_fa_kv4_all7.json), [`audits/t025_all_models_master_verify.json`](audits/t025_all_models_master_verify.json), and [`audits/unsloth_q4_compare/SUMMARY.md`](audits/unsloth_q4_compare/SUMMARY.md) *(Official FP8 WT2 PPL baseline `7.2061`)*.
 
 ![Qwen4-35B-A3B Quality vs Size](assets/benchmarks/bench_quality_vs_size.png)
 
@@ -86,14 +86,14 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 
 ![Usable 8K and 16K Real-Context Benchmarks](assets/benchmarks/bench_context_8k_16k.png)
 
-### Quick Variant Picker (`v5` — `T-025` 9-Arch Fat Build)
-- **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (**`191.9 t/s`** Strata `spec=2`, `2,970 t/s` `pp512`, `88.4 t/s` `llama.cpp` MTP2, **`7.477`** WT2 PPL).
-- **`qwen4_v5_fast_mix` (`13.71 GB` / `14.06 GB` s1, `E8P12 + S4_K`, *promoted*):** Fastest 1× 16 GB all-around (**`177.7 t/s`** Strata `spec=2` / **`106.1`** plain / **`3,021` `pp512`**, **`109.9 t/s`** `llama.cpp` MTP2 / **`1,982` `pp512`**, **`7.374`** WT2 PPL).
-- **`qwen4_v5_mix_e8p12_qtip30` (`13.71 GB` / `14.34 GB` s1):** Balanced 1× 16 GB all-rounder (`137.8 t/s` Strata MTP, `102.4 t/s` `llama.cpp` MTP2, **`7.330`** WT2 PPL).
-- **`qwen4_v5_qtip25` (`13.88 GB` / `14.51 GB` s1):** Best 1× 16 GB perplexity **in `llama.cpp` & full-VRAM Strata** (**`7.284`** WT2 PPL, **`+1.09%`** vs FP8; **`105.5 t/s`** `llama.cpp` `_mtp25`, `134.8 t/s` Strata MTP, `238 GB/s` microbench BW).
-- **`qwen4_v5_qtip30` (`15.89 GB` / `16.52 GB` s1):** Near-lossless (**`7.214`** WT2 PPL, **`+0.12%`** vs FP8; 2× 16 GB: Strata `93.4 t/s` MTP2 / `2,459` `pp512`, `llama.cpp` `-sm layer` `74.4` plain / `62.3` `_mtp25`). *(Note: `T-024` recorded a greedy `32-tok` mismatch for single-GPU `qtip30` MTP at draft lengths 2–4; use 2× GPU `--gpu2 1` for exact greedy match.)*
-- **`qwen4_v5_ultra_lite` (`17.47 GB` / `17.83 GB` s1, `QTIP-3.0 + S4_K`, *promoted*):** **Beats Official FP8** (**`7.199`** WT2 PPL, **`-0.11%`** vs FP8; 2× 16 GB: Strata `116.9 t/s` `--spec 3`, `llama.cpp` `-sm layer` **`87.0 t/s`** MTP2).
-- **`qwen4_v5_ultra` (`19.92 GB` / `20.26 GB` s1, `S4_K` 4-bit):** **Best quality — beats Official FP8** (**`7.166`** WT2 PPL, **`-0.56%`** vs FP8; 2× 16 GB: Strata `--gpu2 1 --spec 3` **`190.7 t/s`** with **32/32 exact match**, `llama.cpp` `-sm layer` `83.6` plain / `81.2` MTP2).
+### Quick Variant Picker (`v5` — `v0.3.0` / `T-026` 9-Arch Fat Build)
+- **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (Strata `104.0` plain / **`193.4 t/s`** MTP / `174.1` @ 8K / **`174.9` @ 16K** `q4_0`; `llama.cpp` `102.8` plain / `92.4` @ 8K / `88.6–90.5` @ 16K; **`7.4808`** WT2 PPL `q4_0`).
+- **`qwen4_v5_fast_mix` (`13.71 GB` / `14.06 GB` s1, `E8P12 + S4_K`, *promoted*):** Fastest 1× 16 GB all-around (Strata `100.1` plain / **`190.0 t/s`** MTP `q4_0` / `152.8` @ 8K / **`156.3` @ 16K**; `llama.cpp` `102.5` plain / `91.8` @ 8K / `86.1` @ 16K; **`7.3622`** WT2 PPL `q8v4`).
+- **`qwen4_v5_mix_e8p12_qtip30` (`13.71 GB` / `14.34 GB` s1):** Balanced 1× 16 GB all-rounder (Strata `98.0` plain / `139.9` MTP / `154.2` @ 8K / `141.0` @ 16K; `llama.cpp` `96.8` plain / `88.1` @ 8K / `83.6` @ 16K; **`7.3119`** WT2 PPL `q8v4`).
+- **`qwen4_v5_qtip25` (`13.88 GB` / `14.51 GB` s1):** Best 1× 16 GB perplexity (Strata `94.0` plain / `153.2` MTP / `120.7` @ 8K / `112.5` @ 16K; `llama.cpp` `94.8` plain / `87.6` @ 8K / `83.9` @ 16K; **`7.2809`** WT2 PPL `q8_0`).
+- **`qwen4_v5_qtip30` (`15.89 GB` / `16.52 GB` s1):** **Beats Official FP8** (**`7.1815`** WT2 PPL `q8v4`; Strata 1× spill `41.4` plain / `44.2–45.0` @ 8K/16K; `llama.cpp` 2× `-sm layer` `74.6` plain / `68.7` @ 8K / `63.1–66.4` @ 16K, `3,314` `pp16384`).
+- **`qwen4_v5_ultra_lite` (`17.47 GB` / `17.83 GB` s1, `QTIP-3.0 + S4_K`, *promoted*):** Near-Ultra 2× 16 GB (Strata `76.1` plain / **`184.5 t/s`** `--spec 3` / `130.2` @ 8K / `126.8` @ 16K; `llama.cpp` `-sm layer` `84.1` plain / `70.6` @ 8K / `70.9` @ 16K, `3,342` `pp16384`; **`7.2256`** WT2 PPL).
+- **`qwen4_v5_ultra` (`19.92 GB` / `20.26 GB` s1, `S4_K` 4-bit):** **Best quality — beats Official FP8** (**`7.1689`** WT2 PPL `q8_0` / `7.1656` `f16` vs FP8 `7.2061`; 2× 16 GB: Strata `90.3` plain / **`188.0 t/s`** `--spec 3` / `135.5` @ 8K / `133.6` @ 16K; `llama.cpp` `-sm layer` `84.4` plain / `75.9` @ 8K / `72.5–73.9` @ 16K, **`3,434`** `pp16384`).
 - **GGUF MTP flavors:** **`_mtp25`** (Hessian-calibrated `QTIP-2.5 blk.40`, `-283 MB` VRAM, **wins MTP acceptance on `Mix`, `QTIP-2.5`, & `QTIP-3.0`**) vs **`Q5_K blk.40`** (default folder, fastest on `E8P12`).
 
 ---
@@ -108,46 +108,7 @@ pip install -e .
 
 ## Quickstart
 
-### 1. Quantize a `Qwen4-35B-A3B-FP8` Model (1 Layer at a Time)
-
-```bash
-octaquanta-quantize-qwen4 \
-  --src <path/to/Qwen4-35B-A3B-FP8> \
-  --out ./checkpoints/odc_e8_qwen4_35b_v1_int4 \
-  --calib-parquet <optional/wikitext-train.parquet>
-```
-
-### 2. Build All 5 `Qwen4-35B-A3B` Variants (Single-Pass, RAM-Capped)
-
-```bash
-octaquanta-build-all5 --src <path/to/Qwen4-35B-A3B-FP8>
-```
-
-*(Override default `./checkpoints` and `./audits` roots via `OCTAQUANTA_CKPT_ROOT` / `OCTAQUANTA_AUDIT_DIR` or CLI flags.)*
-
-### 3. Export Quantized Checkpoints to GGUF v3
-
-```bash
-octaquanta-export-gguf \
-  --model all \
-  --src-gguf <path/to/reference-qwen4.gguf> \
-  --fp8-src-dir <path/to/Qwen4-35B-A3B-FP8> \
-  --ckpt-root ./checkpoints \
-  --out-dir ./checkpoints/gguf_odce8
-```
-
-### 4. Rebrand GGUF Metadata for Release
-
-```bash
-octaquanta-rebrand-gguf \
-  --src-dir ./checkpoints/gguf_odce8 \
-  --dst-dir ./dist/octaquanta_gguf \
-  --models all
-```
-
-Pass `--verify-only` to validate existing shards without rewriting payloads.
-
-### 5. Build & Export Tier 2 (`v5`) Models (`.strata v1.1` + GGUF `47/48/49`)
+### 1. Build & Export Tier 2 (`v5`) Models (`.strata v1.1` + GGUF `47/48/49/50`)
 
 ```bash
 # Build any Tier 2 v5 .strata model (e8p12 | qtip25 | qtip30 | mix_e8p12_qtip30 | s4k)
@@ -157,6 +118,9 @@ octaquanta-build-strata-v2 \
   --out ./checkpoints/strata_v5/qwen4_v5_mix_e8p12_qtip30.strata \
   --worker-gpu 1 --cd-sweeps 2 --alt-rounds 2 --qep-alpha 0.75
 
+# Splice mixed-codec .strata variants (e.g., fast_mix or ultra_lite)
+python -m octaquanta.assemble_mix_strata --help
+
 # Hessian-calibrate blk.40 MTP head directly from FP8 -> QTIP-2.5 (-283 MB VRAM)
 octaquanta-calibrate-mtp \
   --src <path/to/Qwen4-35B-A3B-FP8> \
@@ -164,7 +128,7 @@ octaquanta-calibrate-mtp \
   --calib-ids ./checkpoints/strata_v5/mix_e8p12_qtip30_work/calib_ids.pt \
   --out ./checkpoints/strata_v5/mtp_qtip25_calibrated.npz
 
-# Stream-export .strata -> 2-shard GGUF v3 (types 47/48/49; inject calibrated blk.40 MTP)
+# Stream-export .strata -> 2-shard GGUF v3 (types 47/48/49/50; inject calibrated blk.40 MTP)
 octaquanta-export-gguf \
   --from-strata ./checkpoints/strata_v5/qwen4_v5_mix_e8p12_qtip30.strata \
   --out-dir ./checkpoints/gguf_v5 \
@@ -173,6 +137,21 @@ octaquanta-export-gguf \
   --ple-gguf <path/to/Qwen4-35B-A3B-PLE-Q4_0.gguf> \
   --mtp-calibrated ./checkpoints/strata_v5/mtp_qtip25_calibrated.npz
 ```
+
+### 2. Rebrand GGUF Metadata for Release
+
+```bash
+octaquanta-rebrand-gguf \
+  --src-dir ./checkpoints/gguf_v5 \
+  --dst-dir ./dist/octaquanta_gguf \
+  --models all
+```
+
+Pass `--verify-only` to validate existing shards without rewriting payloads.
+
+### 3. Legacy Tier 1 (`E8/8E8` & `E8/4E8`)
+
+The original single-layer Tier 1 quantizer (`octaquanta-quantize-qwen4`) and 5-variant producer (`octaquanta-build-all5`) remain available for research and regression compatibility (`--src <path/to/Qwen4-35B-A3B-FP8>`).
 
 ## Verification
 
