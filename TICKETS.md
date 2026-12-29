@@ -12,6 +12,20 @@ _none_
 
 ## Closed
 
+### T-029 — RDNA4 `gfx1201` Prefill Optimization Pass & Signed `q4_0` KV WMMA Fix
+- **Status:** CLOSED
+- **Opened:** 2026-12-29
+- **Closed:** 2026-12-29
+- **Area:** `Strata-odce8` (`b3bb804`: `engine/src/kernels/cuda/qsa_prompt_attn.cu`, `engine/src/q4lite/{q4_attn,q4_engine,q4_gdn,q4_gdn_wmma,q4_hc,q4_mixers_fn,q4_moe}.cu`, `q4_gdn_tc.hpp`, `q4_hc.hpp`, `q4_moe.hpp`, `q4_moe_i8_direct.inc`), `octaquanta-llama.cpp` (tested & reverted `NT=4` in `ggml/src/ggml-cuda/odce8.cu`), `OctaQuanta` (`TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Enabled RDNA4 (`gfx1201`) fast prefill defaults in `Strata-odce8` (`STRATA_Q4_PF_I8=2` 1-slice INT8, `hc_read_prefill_halo` with packed INT8 weights, `gdn_wmma_scan_y16` FP16 WMMA scan, fused `k_odce8_rht_split_i8` / `k_odce8_moe_act_split_i8`, reordered `dirx_body` for lower VGPRs, `attn_batch=128`, `STRATA_HIP_WMMA` on Windows `gfx12`).
+  - Fixed signed `block_q4_0.d` max-scale bug in `qsa_prompt_attn.cu` (`fabsf(...)` around `S.vs[warp][0/1][lane]`), eliminating `k8v4` `nonfinite` and `q4_0` crash on `gfx12` WMMA prompt attention.
+  - Verified on RX 9070 XT (`HIP_VISIBLE_DEVICES=0`, `10,240/10,240` experts in VRAM, `0` spill): `q4_odce8_gpu_test.exe` Tests A–S `ALL PASS`, `q4_specmoeoff_cpu_test.exe` `ALL PASS`, `q4_mtp_q4math_test.exe` `ok`, `scratch_ops=0` across `gfx1030`/`gfx1100`/`gfx1201` (`q4_hc` 71/71 `hc_*`, `q4_gdn_wmma` 5/5, `q4_moe` 4/4, `qsa_prompt_attn` 6/6).
+  - `qwen4_v5_e8p12.strata` prefill jumped from `pp512=2,976.6 / pp1024=2,861.7 / pp2048=2,840.0` to **`fp16`: `4,111.7 / 4,918.3 / 5,016.6` (+76.6% `pp2048`, MTP2 `186.0`)**, **`int8`: `4,140.6 / 4,849.9 / 5,092.7` (+79.3% `pp2048`, MTP2 `179.3`)**, **`k8v4`: `4,094.9 / 4,836.5 / 4,974.7` (MTP2 `180.5`)**, **`q4_0`: `3,966.4 / 4,782.6 / 4,767.9` (MTP2 `181.7`)**; **128/128 exact match** on both WMMA vs `wmma=0` and MTP2 vs plain across all 4 KV modes; **5/5 needles** on 3K (`4,899–4,973 t/s`) and 7K (`5,236–5,395 t/s`). `fast_mix` hit `pp2048=4,894.9–4,953.3` (MTP2 `152.1–170.1`, 128/128 exact); `qtip25` hit `pp2048=4,355.8` (MTP2 `115.9`, 128/128 exact).
+  - In `octaquanta-llama.cpp`, `NT=4` in `odce8.cu` regressed `E8P12` `pp1024` (`1,894.70`) and `pp2048` (`2,102.70`) by 9–11% despite `scratch_ops=0`; reverted cleanly and verified restored `NT=2` speed (`pp512=2,403.42 / pp1024=2,446.66 / pp2048=2,482.39 / tg128=98.28 t/s`).
+  - Remaining bottleneck noted: synchronous host `e_ple_gather` mmap reads (`~60 ms`, ~36% of 1024-token prefill in `Strata-odce8`).
+- **Docs to update:** `CHANGES.md`
+
 ### T-028 — Multi-Architecture General Support (Dense, MoE & DeepSeek MLA), `.strata v2` & CodeRabbit Hardening
 - **Status:** CLOSED
 - **Opened:** 2026-12-28
