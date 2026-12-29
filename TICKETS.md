@@ -12,6 +12,19 @@ _none_
 
 ## Closed
 
+### T-030 — Async PLE Prefetch Worker, Compact `Q4_0` GPU Dequant & 2x/MTP `hint_next`
+- **Status:** CLOSED
+- **Opened:** 2026-12-29
+- **Closed:** 2026-12-29
+- **Area:** `Strata-odce8` (`577f9b3`: `engine/include/strata/kernels/ngram.hpp`, `engine/src/kernels/ngram.cpp`, `engine/src/q4lite/{q4_engine.cu,q4_hc.cu,q4_hc.hpp,q4_mtp.cu}`, `engine/tests/q4lite/q4_odce8_gpu_test.cpp`), `OctaQuanta` (`TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Added `PleTable::is_q4_0()` and `PleTable::gather_raw_q4_0(...)` (direct + mmap/RAM, `+0.0f` scale `0x0000` / nibble `0x88` out-of-range sentinel matching `read_row` bit-for-bit, upfront `PrefetchVirtualMemory`/`MADV_WILLNEED` up to `16,384` rows, single thread-team pass when `n >= 2048`), removed per-window thread respawn for `!in_ram && n <= 16384u`, and added parameterized GPU `k_ple_q4_0_dequant` / `ple_q4_0_dequant(raw, total_rows, head_dim, row_bytes, out, s)` (7.11× smaller H2D payload: `72 B/row` vs `512 B/row` FP32 on `hd=128`).
+  - Added persistent single-thread `PleBgWorker`, double-buffered pinned host raw+`f32` buffers with `ev_ple_h2d_done[0..1]`, `drain_ple_bg()`, `wait_ple_slot_h2d()`, RAII `PleCurrentGuard`, `STRATA_Q4_PLE_ASYNC` (default ON) & `STRATA_Q4_PLE_RAW` (default ON, auto-disabled when `STRATA_PLE_CHECK` is non-zero), deferred Layer 1 PLE wait, and `eng.hint_next(...)` across all 3 prompt-prefill loops in `q4_mtp.cu`.
+  - CodeRabbit CLI review (`--agent --uncommitted`): Pass 1 reported 2 findings — `major` (`ngram.cpp`: cold unlocked mapped gather watchdog beat gap, **FIXED** with `progress_beat()` every `kWin = 4096` rows) and `minor` (`q4_engine.cu`: `STRATA_PLE_CHECK=1` bypassed in raw mode, **FIXED** by disabling `ple_raw_mode` when `STRATA_PLE_CHECK` is non-zero). Pass 2 re-review raised 1 `major` question on whether `PleBgWorker` beats could reset the watchdog for a stalled `forward()` — **verified & refuted** (`PleReader::Impl::finish()` at `ple_reader.cpp:228` already beats from its background I/O thread, and each `PleBgWorker` `Next` job is strictly bounded to one chunk `<= opt.max_tokens` and never resubmits while the main thread is stalled).
+  - Re-verified after fixes: incremental 9-arch build (`21s`, OK), `q4_specmoeoff_cpu_test.exe ALL PASS`, `q4_odce8_gpu_test.exe` **Tests A–T `ALL PASS`** (`[Test T ple_q4_0_dequant]` `hd=128 rb=72` & `hd=160 rb=90`: `bit_mismatch=0 sentinel_bad=0 OK`), exact greedy parity (`EXACT_IDENTICAL` on `e8p12_1x_plain`, `e8p12_1x_mtp2` `plain==spec 1/1 identical`, `fast_mix_1x`, `ultra_2x_plain` before CR fixes; re-verified `e8p12_1x_plain` after CR fixes).
+  - Controlled serve A/B prefill (`--ple-io mmap`, RX 9070 XT `gfx1201`, every measured row faster): `e8p12_1x_plain` `512` `140→120 ms` (**`+16.8%`**, `3,647→4,258 t/s`) / `1024` `188→165 ms` (**`+13.6%`**, `5,460→6,201 t/s`) / `2048` `347→341 ms` (`+1.8%`) / `7135` `1,300→1,296 ms` (`+0.3%`); `e8p12_1x_mtp2` `512` `132→117 ms` (**`+12.4%`**) / `1024` `223→220 ms` (`+1.5%`); `fast_mix_1x` `512` `138→123 ms` (**`+11.5%`**) / `1024` `179→171 ms` (**`+4.7%`**); `ultra_2x_plain` `1024` `244→222 ms` (**`+9.9%`**) / `7135` `1,402→1,392 ms` (`+0.7%`); `ultra_2x_mtp3` `1024` `447→427 ms` (**`+4.7%`**) / `7135` `2,814→2,780 ms` (`+1.2%`); cold unique-prompt `fast_mix_1x` (`p2048.ids`) `1.54 s → 0.49 s`. Local commit only (not pushed).
+- **Docs to update:** `CHANGES.md`
+
 ### T-029 — RDNA4 `gfx1201` Prefill Optimization Pass & Signed `q4_0` KV WMMA Fix
 - **Status:** CLOSED
 - **Opened:** 2026-12-29
