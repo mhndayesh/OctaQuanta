@@ -13,6 +13,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 T26_JSON = ROOT / "audits" / "t026_tuning_fa_kv4_all7.json"
 T29_JSON = ROOT / "audits" / "t029_all7_strata_prefill.json"
+T30_JSON = ROOT / "audits" / "t030_all7_strata_prefill.json"
 T25_JSON = ROOT / "audits" / "t025_all_models_master_verify.json"
 OUT_DIR = ROOT / "assets" / "benchmarks"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -20,10 +21,13 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 t26 = json.loads(T26_JSON.read_text(encoding="utf-8"))
 t25 = json.loads(T25_JSON.read_text(encoding="utf-8"))
 M = t26["models"]
-USE_T29 = T29_JSON.exists()
-if USE_T29:
-    t29 = json.loads(T29_JSON.read_text(encoding="utf-8"))
-    for _mk, _mv in t29.get("models", {}).items():
+USE_T30 = T30_JSON.exists()
+USE_T29 = USE_T30 or T29_JSON.exists()
+STRATA_TAG = "T-030" if USE_T30 else ("T-029" if T29_JSON.exists() else "T-026")
+_STRATA_JSON = T30_JSON if USE_T30 else (T29_JSON if T29_JSON.exists() else None)
+if _STRATA_JSON is not None:
+    _st_data = json.loads(_STRATA_JSON.read_text(encoding="utf-8"))
+    for _mk, _mv in _st_data.get("models", {}).items():
         if _mk in M and "strata" in _mv:
             M[_mk]["strata"] = _mv["strata"]
 SIZES = {k: v["strata_gb"] for k, v in t25["models"].items()}
@@ -178,7 +182,16 @@ def make_strata_speed() -> None:
     ]
     pf_plain = [M[k]["strata"]["plain_k8v4_8k"]["pp512"] for k in keys]
     pf_8k = [M[k]["strata"]["kv_k8v4_8k"]["ctx_8k"]["pp_tps"] for k in keys]
-    pf_title_tag = "T-029 RDNA4 Prefill, Up to 5,174 t/s" if USE_T29 else "T-026, WDDM Cliff Fixed"
+    peak_pp512 = max(
+        max(M[k]["strata"][sk]["pp512"] for sk in ("plain_k8v4_8k", "kv_fp16_8k", "kv_int8_8k", "kv_fp8_8k", "kv_k8v4_8k", "kv_q4_0_8k"))
+        for k in keys
+    )
+    if USE_T30:
+        pf_title_tag = f"T-030 Async PLE + RDNA4 Prefill, Up to {peak_pp512:,.0f} t/s"
+    elif USE_T29:
+        pf_title_tag = f"T-029 RDNA4 Prefill, Up to {peak_pp512:,.0f} t/s"
+    else:
+        pf_title_tag = "T-026, WDDM Cliff Fixed"
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.28, 1.05]})
     fig.patch.set_facecolor("white")
@@ -229,9 +242,14 @@ def make_strata_speed() -> None:
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
+    strata_footer = (
+        f"Zero manual --vram-reserve or STRATA_* env vars. Async PLE prefetch + compact Q4_0 GPU dequant + RDNA4 fast prefill ({STRATA_TAG})."
+        if USE_T30
+        else f"Zero manual --vram-reserve or STRATA_* env vars. Signed q4_0 KV WMMA fix + RDNA4 fast prefill defaults ({STRATA_TAG})."
+    )
     fig.text(
         0.5, 0.022,
-        f"Zero manual --vram-reserve or STRATA_* env vars. Signed q4_0 KV WMMA fix + RDNA4 fast prefill defaults (T-029). {_memo_footer_summary(keys)}",
+        f"{strata_footer} {_memo_footer_summary(keys)}",
         ha="center", fontsize=8.0, color=MUTED,
     )
     fig.subplots_adjust(left=0.06, right=0.97, top=0.83, bottom=0.16, wspace=0.25)
@@ -391,7 +409,7 @@ def make_context_8k_16k() -> None:
     ax1.set_xticks(x)
     ax1.set_xticklabels(s_labels, fontsize=8.0, fontweight="bold", color=DARK)
     ax1.set_ylabel("Decode tok/s at Full Depth → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
-    ax1.set_title("Strata-odce8 MTP (T-029 Real Memo Generation)" if USE_T29 else "Strata-odce8 MTP (Real Memo Generation)", fontsize=11.6, fontweight="bold", color=DARK, pad=10)
+    ax1.set_title(f"Strata-odce8 MTP ({STRATA_TAG} Real Memo Generation)" if USE_T29 else "Strata-odce8 MTP (Real Memo Generation)", fontsize=11.6, fontweight="bold", color=DARK, pad=10)
     ax1.set_ylim(0, 218)
     ax1.legend(loc="upper center", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.1, ncol=3)
     ax1.spines["top"].set_visible(False)

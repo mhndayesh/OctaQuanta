@@ -10,6 +10,7 @@ audits/*
 !audits/t025_all_models_master_verify.json
 !audits/t026_tuning_fa_kv4_all7.json
 !audits/t029_all7_strata_prefill.json
+!audits/t030_all7_strata_prefill.json
 !audits/t026_logs/
 !audits/unsloth_q4_compare/
 *.gguf
