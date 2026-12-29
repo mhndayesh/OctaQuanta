@@ -26,15 +26,15 @@ Strict Rules:
   - DeepSeek MLA: `deepseek_v2`, `deepseek_v3`.
   - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
 - Vendor routing:
-  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to 193.4 t/s MTP / 174.9 t/s @ 16K on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention 4-bit/8-bit KV / 1-click Windows zip.
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` files). **Note:** non-RDNA4 arches have no real hardware benchmarks measured yet (all published numbers are from RX 9070 XT `gfx1201`). Prefer `octaquanta-Strata` for peak speed (up to `5,174 t/s` `pp512` / `196.9 t/s` MTP / `176.7 t/s` @ 16K on 1x RX 9070 XT) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention 4-bit/8-bit KV / 1-click Windows zip.
   - NVIDIA CUDA (sm_60..sm_120): BOTH forks have native CUDA kernels (portable width=32 warp + dp4a). `octaquanta-Strata` and `octaquanta-llama.cpp` both work natively.
   - Intel Arc (SYCL / oneAPI): use `octaquanta-Strata` (native SYCL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on Intel Arc.
   - Apple Silicon (M1-M5 Metal): use `octaquanta-Strata` (native pure-MSL codes 9-13). `octaquanta-llama.cpp` runs CPU fallback on macOS Metal.
   - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
-  - Single 16 GB GPU (Strata): `qwen4_v5_e8p12.strata` (`193.4 t/s` MTP / `174.9` @ 16K, smallest), `qwen4_v5_fast_mix.strata` (`190.0 t/s` MTP / `156.3` @ 16K), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.3119` PPL), or `qwen4_v5_qtip25.strata` (`7.2809` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
+  - Single 16 GB GPU (Strata): `qwen4_v5_e8p12.strata` (`5,174` `pp512` / `196.9 t/s` MTP / `176.7` @ 16K, smallest), `qwen4_v5_fast_mix.strata` (`4,821` plain `pp512` / `166.7 t/s` MTP `q4_0` / `143.0` @ 16K), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.3119` PPL), or `qwen4_v5_qtip25.strata` (`7.2809` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
   - Single 16 GB GPU (GGUF): `qwen4_v5_fast_mix` (`102.5` plain / `86.1` @ 16K, fastest 1x 16 GB MTP2 `109.9 t/s`), `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12`, or `qwen4_v5_qtip25` (`_mtp25` saves `-283 MB` VRAM).
-  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_ultra` (**`7.1689` PPL `q8_0` / `7.1656` `f16`, beats FP8 `7.2061`**; Strata `--gpu2 1 --spec 3` **`188.0 t/s`** / `133.6` @ 16K, `llama.cpp` `-sm layer` `84.4 t/s` / **`3,434` `pp16384`**), `qwen4_v5_ultra_lite` (`7.2256` PPL, `184.5 t/s` `--spec 3`), or `qwen4_v5_qtip30` (**`7.1815` PPL `q8v4`, beats FP8**). Note: on Windows ROCm WDDM (no P2P), use Strata `--gpu2 1` rather than `--ep-gpu2 1`; on Linux ROCm/CUDA and Windows NVIDIA CUDA, `--ep-gpu2 1` uses direct P2P when supported.
+  - Dual 16 GB GPUs or 24+ GB GPU: `qwen4_v5_ultra` (**`7.1689` PPL `q8_0` / `7.1656` `f16`, beats FP8 `7.2061`**; Strata `--gpu2 1 --spec 3` **`191.9 t/s`** / `143.9` @ 16K / `3,028` `pp512`, `llama.cpp` `-sm layer` `84.4 t/s` / **`3,434` `pp16384`**), `qwen4_v5_ultra_lite` (`7.2256` PPL, `189.4 t/s` `--spec 3` `k8v4`), or `qwen4_v5_qtip30` (**`7.1815` PPL `q8v4`, beats FP8**). Note: on Windows ROCm WDDM (no P2P), use Strata `--gpu2 1` rather than `--ep-gpu2 1`; on Linux ROCm/CUDA and Windows NVIDIA CUDA, `--ep-gpu2 1` uses direct P2P when supported.
 - Verify before finishing: for `octaquanta-llama.cpp`, confirm HTTP `/health` returns OK and run one short non-empty generation prompt; for `octaquanta-Strata` (`--serve` uses a stdio line protocol, not HTTP), send a short prompt through the stdio protocol (or wrap it with `terminal/serve/server.py` for HTTP `/health`). Print the final launch command + stop command.
 - Keep everything local and ask before installing system drivers/CUDA/ROCm or deleting existing files.
 ```
@@ -70,7 +70,7 @@ Strict Rules:
   - `STRATA_Q4_MTP_BITS=4` & `STRATA_Q4_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head) — **auto ON for ODCE8** (`0` to disable).
   - `STRATA_Q4_ONE_STREAM=1` — **auto ON on HIP+ODCE8** (`0` for dual-stream).
   - **Windows WDDM VRAM cliff protection (`T-026`):** auto reserve `min(1920 MiB, 12% VRAM)` (`STRATA_WIN_WDDM_RESERVE_MB=0` or `--vram-reserve` to override), Windows 16 GB MTP default chunk `512`, and auto-`--kv k8v4` at `--max-ctx >= 16384` on `<= 18 GiB` GPUs.
-  - **`hc_read_fused_fn` MTP greedy parity fix (`T-026`):** enabled for ODCE8 verify windows (`14/14`, `2/2 IDENTICAL` on `filler_parity_128.ids` with `STRATA_ODCE8_ACT_Q8=1` ON).
+  - **RDNA4 fast prefill & signed `q4_0` KV WMMA fix (`T-029`, `v0.4.1`):** `STRATA_Q4_PF_I8=2` (1-slice INT8 prefill), `gdn_wmma_scan_y16`, fused `k_odce8_{rht,moe_act}_split_i8`, and signed `block_q4_0.d` `fabsf(...)` fix in `qsa_prompt_attn.cu` — up to `5,174 t/s` `pp512` / `3,963 t/s` 8K prefill / `196.9 t/s` MTP (`e8p12`).
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
@@ -116,9 +116,9 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 
 ### `octaquanta-Strata` (`.strata v1.1` & `.strata v2`)
 ```bash
-# Windows prebuilt (v0.4.0 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
-# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.4.0
-# Asset: octaquanta-strata-v0.4.0-win-x64-rocm-rdna234.zip
+# Windows prebuilt (v0.4.1 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
+# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.4.1
+# Asset: octaquanta-strata-v0.4.1-win-x64-rocm-rdna234.zip
 
 # AMD ROCm / HIP (Linux)
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"

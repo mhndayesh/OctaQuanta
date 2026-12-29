@@ -1,0 +1,1299 @@
+{
+  "ticket": "T-029",
+  "hardware": "2x AMD Radeon RX 9070 XT (16 GB, gfx1201, Windows ROCm, 9-arch fat build)",
+  "prompt_tokens": {
+    "3k": 3218,
+    "7k": 7135,
+    "14k": 14855
+  },
+  "models": {
+    "e8p12": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 10.4,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4411.6,
+          "tg128": 103.49
+        },
+        "kv_fp16_8k": {
+          "load_s": 5.5,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 5140.2,
+          "tg128": 192.34
+        },
+        "kv_int8_8k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 5173.6,
+          "tg128": 192.01,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 3715.2,
+            "gen_tps": 173.49
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 3962.5,
+            "gen_tps": 178.66
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 4679.5,
+          "tg128": 196.94
+        },
+        "kv_k8v4_8k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 5118.1,
+          "tg128": 193.85,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 3728.7,
+            "gen_tps": 169.44
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 3904.5,
+            "gen_tps": 179.13
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 5067.9,
+          "tg128": 195.21,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 3552.3,
+            "gen_tps": 166.79
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 3683.8,
+            "gen_tps": 166.42
+          }
+        },
+        "auto_16k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 5115.7,
+          "tg128": 194.44,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 3730.8,
+            "gen_tps": 176.65
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 5014.7,
+          "tg128": 194.93,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 3507.9,
+            "gen_tps": 170.65
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 5.1,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 5076.3,
+          "tg128": 193.69,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 3767.7,
+            "gen_tps": 171.04
+          }
+        }
+      }
+    },
+    "mix": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 13.8,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4478.6,
+          "tg128": 99.96
+        },
+        "kv_fp16_8k": {
+          "load_s": 6.1,
+          "vram_exp": 10079,
+          "host_exp": 161,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 1573.2,
+          "tg128": 108.59
+        },
+        "kv_int8_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10163,
+          "host_exp": 77,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2179.1,
+          "tg128": 119.59,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 1766.3,
+            "gen_tps": 127.84
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 1945.6,
+            "gen_tps": 126.86
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 5.9,
+          "vram_exp": 10163,
+          "host_exp": 77,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 2163.8,
+          "tg128": 117.34
+        },
+        "kv_k8v4_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10183,
+          "host_exp": 57,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 2552.9,
+          "tg128": 119.17,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 1910.0,
+            "gen_tps": 133.13
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2062.6,
+            "gen_tps": 126.22
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10202,
+          "host_exp": 38,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2854.2,
+          "tg128": 153.07,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2269.7,
+            "gen_tps": 132.94
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2394.9,
+            "gen_tps": 136.75
+          }
+        },
+        "auto_16k": {
+          "load_s": 6.0,
+          "vram_exp": 10089,
+          "host_exp": 151,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 1637.0,
+          "tg128": 107.86,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1318.2,
+            "gen_tps": 122.33
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 6.0,
+          "vram_exp": 10130,
+          "host_exp": 110,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2032.5,
+          "tg128": 144.25,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1510.1,
+            "gen_tps": 122.67
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 6.0,
+          "vram_exp": 10049,
+          "host_exp": 191,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 1287.8,
+          "tg128": 109.44,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1159.0,
+            "gen_tps": 116.41
+          }
+        }
+      }
+    },
+    "fast_mix": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 13.8,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4820.8,
+          "tg128": 100.96
+        },
+        "kv_fp16_8k": {
+          "load_s": 6.1,
+          "vram_exp": 10071,
+          "host_exp": 169,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 1744.6,
+          "tg128": 136.13
+        },
+        "kv_int8_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10157,
+          "host_exp": 83,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2609.0,
+          "tg128": 138.83,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 1789.7,
+            "gen_tps": 145.57
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 1959.6,
+            "gen_tps": 133.1
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 6.1,
+          "vram_exp": 10157,
+          "host_exp": 83,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 2426.4,
+          "tg128": 122.9
+        },
+        "kv_k8v4_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10179,
+          "host_exp": 61,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 2675.4,
+          "tg128": 143.11,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 1973.1,
+            "gen_tps": 147.32
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2153.3,
+            "gen_tps": 135.66
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 6.1,
+          "vram_exp": 10201,
+          "host_exp": 39,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 3043.6,
+          "tg128": 166.74,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2317.3,
+            "gen_tps": 156.19
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2456.8,
+            "gen_tps": 139.99
+          }
+        },
+        "auto_16k": {
+          "load_s": 6.1,
+          "vram_exp": 10081,
+          "host_exp": 159,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 1792.7,
+          "tg128": 133.35,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1392.2,
+            "gen_tps": 133.44
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 6.1,
+          "vram_exp": 10123,
+          "host_exp": 117,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2268.4,
+          "tg128": 148.07,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1563.7,
+            "gen_tps": 143.03
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 6.0,
+          "vram_exp": 10040,
+          "host_exp": 200,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 1435.7,
+          "tg128": 119.5,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 1206.3,
+            "gen_tps": 120.46
+          }
+        }
+      }
+    },
+    "qtip25": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 13.0,
+          "vram_exp": 10240,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4202.6,
+          "tg128": 96.54
+        },
+        "kv_fp16_8k": {
+          "load_s": 6.2,
+          "vram_exp": 9937,
+          "host_exp": 303,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 594.9,
+          "tg128": 77.79
+        },
+        "kv_int8_8k": {
+          "load_s": 6.0,
+          "vram_exp": 10014,
+          "host_exp": 226,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 844.2,
+          "tg128": 87.35,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 707.6,
+            "gen_tps": 106.73
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 757.4,
+            "gen_tps": 103.95
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 5.8,
+          "vram_exp": 10014,
+          "host_exp": 226,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 816.6,
+          "tg128": 123.9
+        },
+        "kv_k8v4_8k": {
+          "load_s": 5.8,
+          "vram_exp": 10031,
+          "host_exp": 209,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 892.1,
+          "tg128": 48.42,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 730.6,
+            "gen_tps": 110.28
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 770.3,
+            "gen_tps": 112.44
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 5.9,
+          "vram_exp": 10049,
+          "host_exp": 191,
+          "chunk": 512,
+          "wddm_reserve_mib": 3139,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 867.1,
+          "tg128": 127.03,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 754.2,
+            "gen_tps": 113.01
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 806.9,
+            "gen_tps": 103.27
+          }
+        },
+        "auto_16k": {
+          "load_s": 5.9,
+          "vram_exp": 9945,
+          "host_exp": 295,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 672.5,
+          "tg128": 42.42,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 574.2,
+            "gen_tps": 95.3
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 5.9,
+          "vram_exp": 9982,
+          "host_exp": 258,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 747.4,
+          "tg128": 105.61,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 661.3,
+            "gen_tps": 110.58
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 6.0,
+          "vram_exp": 9910,
+          "host_exp": 330,
+          "chunk": 512,
+          "wddm_reserve_mib": 3150,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 558.7,
+          "tg128": 77.14,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 495.8,
+            "gen_tps": 90.63
+          }
+        }
+      }
+    },
+    "qtip30": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 27.7,
+          "vram_exp": 8661,
+          "host_exp": 1579,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 140.3,
+          "tg128": 41.87
+        },
+        "kv_fp16_8k": {
+          "load_s": 7.1,
+          "vram_exp": 8653,
+          "host_exp": 1587,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 78.1,
+          "tg128": 30.79
+        },
+        "kv_int8_8k": {
+          "load_s": 6.8,
+          "vram_exp": 8717,
+          "host_exp": 1523,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 79.0,
+          "tg128": 26.29,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 60.9,
+            "gen_tps": 41.18
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 62.8,
+            "gen_tps": 43.78
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 6.8,
+          "vram_exp": 8717,
+          "host_exp": 1523,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 78.5,
+          "tg128": 26.65
+        },
+        "kv_k8v4_8k": {
+          "load_s": 6.8,
+          "vram_exp": 8732,
+          "host_exp": 1508,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 81.4,
+          "tg128": 32.27,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 61.9,
+            "gen_tps": 42.21
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 63.8,
+            "gen_tps": 41.46
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 6.8,
+          "vram_exp": 8748,
+          "host_exp": 1492,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 82.4,
+          "tg128": 37.28,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 62.9,
+            "gen_tps": 41.54
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 64.4,
+            "gen_tps": 43.06
+          }
+        },
+        "auto_16k": {
+          "load_s": 6.8,
+          "vram_exp": 8659,
+          "host_exp": 1581,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 77.1,
+          "tg128": 31.47,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 60.7,
+            "gen_tps": 43.77
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 6.8,
+          "vram_exp": 8690,
+          "host_exp": 1550,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 79.6,
+          "tg128": 36.59,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 62.3,
+            "gen_tps": 40.47
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 6.9,
+          "vram_exp": 8629,
+          "host_exp": 1611,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 76.4,
+          "tg128": 26.3,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 59.3,
+            "gen_tps": 42.01
+          }
+        }
+      }
+    },
+    "ultra_lite": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 16.8,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4354.2,
+          "tg128": 93.46
+        },
+        "kv_fp16_8k": {
+          "load_s": 7.0,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 2958.7,
+          "tg128": 116.94
+        },
+        "kv_int8_8k": {
+          "load_s": 6.9,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2677.8,
+          "tg128": 130.95,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2219.3,
+            "gen_tps": 127.61
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2368.8,
+            "gen_tps": 113.05
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 7.3,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 2860.2,
+          "tg128": 112.3
+        },
+        "kv_k8v4_8k": {
+          "load_s": 7.0,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 2769.6,
+          "tg128": 189.42,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2200.0,
+            "gen_tps": 133.58
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2321.4,
+            "gen_tps": 126.03
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 7.0,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2630.2,
+          "tg128": 124.72,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2131.3,
+            "gen_tps": 134.74
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2258.3,
+            "gen_tps": 127.47
+          }
+        },
+        "auto_16k": {
+          "load_s": 7.2,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 2982.0,
+          "tg128": 187.06,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2273.2,
+            "gen_tps": 125.4
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 7.1,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2712.3,
+          "tg128": 123.3,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2195.5,
+            "gen_tps": 121.83
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 7.2,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2796.9,
+          "tg128": 131.07,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2258.7,
+            "gen_tps": 130.31
+          }
+        }
+      }
+    },
+    "ultra": {
+      "strata": {
+        "plain_k8v4_8k": {
+          "load_s": 18.6,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 1024,
+          "wddm_reserve_mib": 2560,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 4239.8,
+          "tg128": 92.41
+        },
+        "kv_fp16_8k": {
+          "load_s": 7.6,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp16",
+          "auto_kv": false,
+          "pp512": 2760.1,
+          "tg128": 185.28
+        },
+        "kv_int8_8k": {
+          "load_s": 7.5,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2798.7,
+          "tg128": 173.56,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2077.5,
+            "gen_tps": 120.6
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2265.1,
+            "gen_tps": 136.44
+          }
+        },
+        "kv_fp8_8k": {
+          "load_s": 7.7,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "fp8",
+          "auto_kv": false,
+          "pp512": 2868.2,
+          "tg128": 187.71
+        },
+        "kv_k8v4_8k": {
+          "load_s": 7.6,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "k8v4",
+          "auto_kv": false,
+          "pp512": 2866.6,
+          "tg128": 186.96,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2173.5,
+            "gen_tps": 134.15
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2319.3,
+            "gen_tps": 131.0
+          }
+        },
+        "kv_q4_0_8k": {
+          "load_s": 7.6,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3010,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 3006.1,
+          "tg128": 68.32,
+          "long_3k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 3230,
+            "pp_tps": 2120.1,
+            "gen_tps": 145.94
+          },
+          "ctx_8k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 7147,
+            "pp_tps": 2182.6,
+            "gen_tps": 134.14
+          }
+        },
+        "auto_16k": {
+          "load_s": 7.7,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "k8v4",
+          "auto_kv": true,
+          "pp512": 3028.3,
+          "tg128": 191.92,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2244.5,
+            "gen_tps": 143.91
+          }
+        },
+        "kv_q4_0_16k": {
+          "load_s": 7.7,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "q4_0",
+          "auto_kv": false,
+          "pp512": 2970.9,
+          "tg128": 68.53,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2172.5,
+            "gen_tps": 135.91
+          }
+        },
+        "kv_int8_16k": {
+          "load_s": 7.7,
+          "vram_exp": 6144,
+          "host_exp": 0,
+          "chunk": 256,
+          "wddm_reserve_mib": 3022,
+          "kv_effective": "int8",
+          "auto_kv": false,
+          "pp512": 2574.6,
+          "tg128": 177.18,
+          "ctx_16k": {
+            "pass": true,
+            "needles": "5/5",
+            "echo_free": true,
+            "loop": false,
+            "prompt_toks": 14867,
+            "pp_tps": 2274.2,
+            "gen_tps": 135.5
+          }
+        }
+      }
+    }
+  }
+}

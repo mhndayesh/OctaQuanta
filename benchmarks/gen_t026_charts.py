@@ -12,6 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parent.parent
 T26_JSON = ROOT / "audits" / "t026_tuning_fa_kv4_all7.json"
+T29_JSON = ROOT / "audits" / "t029_all7_strata_prefill.json"
 T25_JSON = ROOT / "audits" / "t025_all_models_master_verify.json"
 OUT_DIR = ROOT / "assets" / "benchmarks"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -19,6 +20,12 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 t26 = json.loads(T26_JSON.read_text(encoding="utf-8"))
 t25 = json.loads(T25_JSON.read_text(encoding="utf-8"))
 M = t26["models"]
+USE_T29 = T29_JSON.exists()
+if USE_T29:
+    t29 = json.loads(T29_JSON.read_text(encoding="utf-8"))
+    for _mk, _mv in t29.get("models", {}).items():
+        if _mk in M and "strata" in _mv:
+            M[_mk]["strata"] = _mv["strata"]
 SIZES = {k: v["strata_gb"] for k, v in t25["models"].items()}
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "axes.edgecolor": "#cbd5e1", "axes.linewidth": 0.9})
@@ -170,13 +177,14 @@ def make_strata_speed() -> None:
         for k in keys
     ]
     pf_plain = [M[k]["strata"]["plain_k8v4_8k"]["pp512"] for k in keys]
-    pf_colors = [TEAL, "#0d9488", BLUE, PURPLE, ORANGE, GREEN, TEAL]
+    pf_8k = [M[k]["strata"]["kv_k8v4_8k"]["ctx_8k"]["pp_tps"] for k in keys]
+    pf_title_tag = "T-029 RDNA4 Prefill, Up to 5,174 t/s" if USE_T29 else "T-026, WDDM Cliff Fixed"
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.32, 1.0]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.28, 1.05]})
     fig.patch.set_facecolor("white")
     fig.suptitle(
-        "Strata-odce8 (.strata v1.1) — All 7 v5 Models Speed (T-026, WDDM Cliff Fixed)",
-        fontsize=14.4, fontweight="bold", color=DARK, y=0.96,
+        f"Strata-odce8 (.strata v1.1) — All 7 v5 Models Speed ({pf_title_tag})",
+        fontsize=14.2, fontweight="bold", color=DARK, y=0.96,
     )
 
     x = np.arange(len(keys))
@@ -199,23 +207,31 @@ def make_strata_speed() -> None:
 
     y = np.arange(len(keys))[::-1]
     pf_labels = [NICE[k] for k in keys]
+    h_pf = 0.36
+    max_pf = max(pf_plain + pf_8k)
     ax2.set_facecolor(BG)
     ax2.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
-    bars = ax2.barh(y, pf_plain, height=0.58, color=pf_colors, edgecolor="white", linewidth=0.7, zorder=3)
-    for bar, val in zip(bars, pf_plain):
-        ax2.text(val + 50, bar.get_y() + bar.get_height() / 2, f"{val:,.0f} t/s",
-                 ha="left", va="center", fontsize=8.8, fontweight="bold", color=DARK)
+    b_pp512 = ax2.barh(y + h_pf / 2, pf_plain, height=h_pf, label="pp512 (plain k8v4)", color=TEAL, edgecolor="white", linewidth=0.6, zorder=3)
+    b_pf8k = ax2.barh(y - h_pf / 2, pf_8k, height=h_pf, label="Real 8K prefill (7.1K-tok, k8v4)", color=GREEN, edgecolor="white", linewidth=0.6, zorder=3)
+    for bar, val in zip(b_pp512, pf_plain):
+        ax2.text(val + max_pf * 0.014, bar.get_y() + bar.get_height() / 2, f"{val:,.0f}",
+                 ha="left", va="center", fontsize=7.8, fontweight="bold", color=TEAL)
+    for bar, val in zip(b_pf8k, pf_8k):
+        ax2.text(val + max_pf * 0.014, bar.get_y() + bar.get_height() / 2, f"{val:,.0f}",
+                 ha="left", va="center", fontsize=7.8, fontweight="bold", color=GREEN)
     ax2.set_yticks(y)
     ax2.set_yticklabels(pf_labels, fontsize=9.0, fontweight="bold", color=DARK)
-    ax2.set_xlabel("Prefill pp512 (tok/s) → Higher is better", fontsize=9.8, fontweight="bold", color=DARK)
-    ax2.set_title("Prompt Reading Speed (Plain k8v4, pp512)", fontsize=11.5, fontweight="bold", color=DARK, pad=10)
-    ax2.set_xlim(0, 3650)
+    ax2.set_xlabel("Prefill (tok/s) → Higher is better", fontsize=9.8, fontweight="bold", color=DARK)
+    ax2.set_title("Prompt Reading Speed: pp512 vs. Real 8K Prefill", fontsize=11.5, fontweight="bold", color=DARK, pad=10)
+    ax2.set_xlim(0, max_pf * 1.24)
+    ax2.set_ylim(-0.65, len(keys) + 0.35)
+    ax2.legend(loc="upper center", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.0, ncol=2)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
     fig.text(
         0.5, 0.022,
-        "Zero manual --vram-reserve or STRATA_* env vars. WDDM fix eliminated the 2 t/s eviction cliff on Fast-Mix, Mix, and QTIP-2.5. QTIP-3.0 ran on 1× 16 GB here (~14% host-spilled experts; 2× hits 93.4 t/s).",
+        f"Zero manual --vram-reserve or STRATA_* env vars. Signed q4_0 KV WMMA fix + RDNA4 fast prefill defaults (T-029). {_memo_footer_summary(keys)}",
         ha="center", fontsize=8.0, color=MUTED,
     )
     fig.subplots_adjust(left=0.06, right=0.97, top=0.83, bottom=0.16, wspace=0.25)
@@ -375,8 +391,8 @@ def make_context_8k_16k() -> None:
     ax1.set_xticks(x)
     ax1.set_xticklabels(s_labels, fontsize=8.0, fontweight="bold", color=DARK)
     ax1.set_ylabel("Decode tok/s at Full Depth → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
-    ax1.set_title("Strata-odce8 MTP (Real Memo Generation)", fontsize=11.6, fontweight="bold", color=DARK, pad=10)
-    ax1.set_ylim(0, 212)
+    ax1.set_title("Strata-odce8 MTP (T-029 Real Memo Generation)" if USE_T29 else "Strata-odce8 MTP (Real Memo Generation)", fontsize=11.6, fontweight="bold", color=DARK, pad=10)
+    ax1.set_ylim(0, 218)
     ax1.legend(loc="upper center", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.1, ncol=3)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)

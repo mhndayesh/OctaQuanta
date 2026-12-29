@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "octaquanta"
-version = "0.4.0"
+version = "0.4.1"
 description = "OctaQuanta (ODCE8) — Tier 1 E8 Voronoi & Tier 2 E8P12/QTIP quantization, GGUF v3 export, and metadata rebranding toolkit"
 readme = "README.md"
 requires-python = ">=3.10"
