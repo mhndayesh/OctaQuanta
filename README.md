@@ -40,6 +40,8 @@ Below is our published flagship benchmark suite. Any other supported Dense, MoE,
 | --- | --- | --- | --- | --- |
 | **`Qwen4-35B-A3B`** | MoE (`35B-A3B`) | GGUF (`llama.cpp`) | 7 Tier 2 (`v5`) variants (11 folders: 4×2 + `fast_mix`, `ultra_lite`, `ultra`) | [`mhndayesh/Qwen4-35B-A3B-OctaQuanta-GGUF`](https://huggingface.co/mhndayesh/Qwen4-35B-A3B-OctaQuanta-GGUF) |
 | **`Qwen4-35B-A3B`** | MoE (`35B-A3B`) | Strata (`.strata v1.1`) | 7 Tier 2 (`v5`) `.strata` variants (incl. `fast_mix`, `ultra_lite`, `ultra`) + shared PLE & MTP | [`mhndayesh/Qwen4-35B-A3B-OctaQuanta-Strata`](https://huggingface.co/mhndayesh/Qwen4-35B-A3B-OctaQuanta-Strata) |
+| **`Muse-Glimmer-1.5-30B`** | Dense (`30B`) | GGUF (`llama.cpp`) | 5 `e4l4` variants (`s4k`, `qtip30`, `qtip_mix`, `qtip25`, `e8p12`) + `mmproj-F16` | [`mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-GGUF`](https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-GGUF) |
+| **`Muse-Glimmer-1.5-30B`** | Dense (`30B`) | Strata (`.strata v2`) | 5 `.strata v2` variants (`s4k`, `qtip30`, `qtip_mix`, `qtip25`, `e8p12`) + tokenizer/config | [`mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata`](https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata) |
 
 ## How OctaQuanta (`ODCE8`) Works
 1. **Block-256 & Kronecker `RHT` Rotation** — spreads outlier weights evenly across blocks in `O(d log d)` with zero extra matrix memory. **Block-256 RHT** (`odce8.rht_block_size = 256`, `1 KiB` LDS) supports *any* projection dimension divisible by 256 (with legacy full-dim `m ∈ {1, 3} × 2^k` RHT retained for `.strata v1.1` compatibility).
@@ -134,11 +136,11 @@ Verified on `meta-models/Muse-Glimmer-1.5-30B` (27.85B Dense text LM, quantized 
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Meta BF16** | `51.90` | `6.6908` *(base)* | — | — | — |
 | **Meta Official `INT4-Q4_K`** | `14.60` | `6.8444` | `1,494.0 / 37.7` | `2,173.2 / 31.2` | — |
-| **`muse15_s4k` (`e4l4`)** | **`13.77`** (`-0.83`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,126.3 / 37.0` | `1,680.1 / 30.0` | `682.4 / 30.2` |
-| **`muse15_qtip30` (`e4l4`)** | `10.86` (`-3.74`) | `6.9520` (`0.064` / `90.7%`) | `1,008.8 / 23.2` | `1,507.0 / 20.7` | `638.5 / 20.8` |
-| **`muse15_qtip_mix` (`e4l4`)** | `10.18` (`-4.42`) | `7.0435` (`0.086` / `89.0%`) | `1,014.3 / 25.4` | `1,512.0 / 22.2` | `618.3 / 21.3` |
-| **`muse15_qtip25` (`e4l4`)** | `9.41` (`-5.19`) | `7.2505` (`0.124` / `87.0%`) | `1,016.9 / 28.4` | `1,511.9 / 23.6` | `580.5 / 22.0` |
-| **`muse15_e8p12` (`e4l4`)** | **`7.95`** (`-6.65`) | `8.0740` (`0.271` / `80.2%`) | **`1,250.5 / 44.2`** (`+17.2%` vs Meta) | `1,753.4 / 39.3` (`+25.8%` vs Meta) | **`715.8 / 35.2`** |
+| **`muse15_s4k` (`e4l4`)** | **`13.78`** (`-0.82`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,126.3 / 37.0` | `1,680.1 / 30.0` | `682.4 / 30.2` |
+| **`muse15_qtip30` (`e4l4`)** | `10.87` (`-3.73`) | `6.9520` (`0.064` / `90.7%`) | `1,008.8 / 23.2` | `1,507.0 / 20.7` | `638.5 / 20.8` |
+| **`muse15_qtip_mix` (`e4l4`)** | `10.19` (`-4.41`) | `7.0435` (`0.086` / `89.0%`) | `1,014.3 / 25.4` | `1,512.0 / 22.2` | `618.3 / 21.3` |
+| **`muse15_qtip25` (`e4l4`)** | `9.42` (`-5.18`) | `7.2505` (`0.124` / `87.0%`) | `1,016.9 / 28.4` | `1,511.9 / 23.6` | `580.5 / 22.0` |
+| **`muse15_e8p12` (`e4l4`)** | **`7.96`** (`-6.64`) | `8.0740` (`0.271` / `80.2%`) | **`1,250.5 / 44.2`** (`+17.2%` vs Meta) | `1,753.4 / 39.3` (`+25.8%` vs Meta) | **`715.8 / 35.2`** |
 
 ![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](assets/benchmarks/muse15_quality_vs_size.png)
 

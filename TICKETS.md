@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-033 — Pre-Release Cross-Check, 4-Vendor Launcher/Builder Updates, `Muse-Glimmer-1.5-30B` HF Release & `v0.5.0` Ship
+- **Status:** CLOSED
+- **Opened:** 2026-12-30
+- **Closed:** 2026-12-30
+- **Area:** `octaquanta-llama.cpp` (`scripts/octaquanta/{octaquanta-launch.ps1,octaquanta-build.ps1,octaquanta-launch.sh}`, `README.md`, `docs/{OCTAQUANTA.md,AGENT_SETUP.md}`), `Strata-odce8` (`README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`), `OctaQuanta` (`README.md`, `AGENT_SETUP.md`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Audited AutoTune v3 (`odce8.cu`, `q4_odce8_dense.cu`) — clean, zero C++ edits needed.
+  - Fixed stale `AGENT_SETUP.md` troubleshooting bullet (now accurately reflects `T-032` native Metal/SYCL kernels in both forks) and synced exact 4-way SHA-256 parity across all 3 repos + hub `docs/`.
+  - Updated `octaquanta-launch.{ps1,sh}` & `octaquanta-build.ps1`: added Intel Arc SYCL backend support, native Metal/SYCL execution in `.sh`, `-DGGML_CUDA_FA_ALL_QUANTS=ON` default (with `-DisableFaAllQuants` override), `ODCE8_AUTOTUNE=auto` banner/export, all 5 `Muse-Glimmer-1.5-30B` (`e4l4`) single-file GGUF download options, fixed `$isLargeModel`/`IS_LARGE` excluding `muse15`, and added automatic `-ub 512` for `Muse-Glimmer-1.5-30B` on Windows `<=16.5 GB` WDDM GPUs.
+  - Aligned README/doc tables with exact HF byte sizes (`13.78`, `10.87`, `10.19`, `9.42`, `7.96` GiB), added `Muse-Glimmer-1.5-30B` HF repo links, added Metal/SYCL build subsections, and updated release links to `v0.5.0`.
+- **Docs to update:** `CHANGES.md`
+
 ### T-032 — Full 4-Vendor GPU Support (NVIDIA IMMA, Apple Metal, Intel SYCL) for `Muse-Glimmer-1.5-30B` / `.strata v2` / GGUF
 - **Status:** CLOSED
 - **Opened:** 2026-12-30
