@@ -10,7 +10,6 @@ from pathlib import Path
 
 import numpy as np
 import torch
-
 from octaquanta.arch_adapters import (
     DeepSeekAdapter,
     GemmaAdapter,

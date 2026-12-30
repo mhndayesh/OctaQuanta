@@ -262,7 +262,12 @@ def _get_template_kvs(
 
 def _pack_raw_tensor_gguf(w_f32: np.ndarray, embed_type: str) -> tuple[np.ndarray, int]:
     if w_f32.ndim == 2 and (w_f32.shape[1] % 256) == 0 and embed_type in ("q4_k", "q6_k"):
-        from .kquant_pack import GGML_TYPE_Q4_K, GGML_TYPE_Q6_K, pack_q4_k_np, pack_q6_k_np
+        from .kquant_pack import (
+            GGML_TYPE_Q4_K,
+            GGML_TYPE_Q6_K,
+            pack_q4_k_np,
+            pack_q6_k_np,
+        )
         if embed_type == "q4_k":
             return pack_q4_k_np(w_f32), GGML_TYPE_Q4_K
         return pack_q6_k_np(w_f32), GGML_TYPE_Q6_K

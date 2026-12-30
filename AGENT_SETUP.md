@@ -27,7 +27,7 @@ Strict Rules:
   - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
 - Vendor routing (`T-032` 4-vendor GPU support — **honest verification status:** AMD RDNA4 `gfx1201` live-verified on RX 9070 XT; NVIDIA IMMA, Apple Metal, and Intel SYCL are host-emulated math-parity verified & 4-vendor CI-wired, awaiting community hardware validation):
   - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` & `.strata v2` files). Live published benchmarks are from **AMD RX 9070 XT (`gfx1201`)**. Prefer `octaquanta-Strata` for peak Qwen4 speed (up to `5,548 t/s` `pp512` / `195.8 t/s` MTP / `175.3 t/s` @ 16K) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention KV / Muse 1.5 Dense (`1,252.6 t/s` `pp512` / `44.2 t/s` `tg32` on `e8p12`).
-  - NVIDIA CUDA (`sm_60..sm_120`): BOTH forks have native CUDA kernels **plus Tensor Core INT8 IMMA (`m16n8k32` on `sm_80+`, `4× m8n8k16` on `sm_75`)** prefill for `.strata v2` / Dense GGUF (host-emulated bit-exact parity verified, CI-wired; `ODCE8_CUDA_IMMA=0` forces portable `dp4a`).
+  - NVIDIA CUDA (`sm_60..sm_120`): BOTH forks have native CUDA kernels **plus Tensor Core INT8 IMMA (`m16n8k32` on `sm_80+`, `4× m8n8k16` on `sm_75`)** prefill for `.strata v2` / Dense GGUF (host-emulated bit-exact parity verified, CI-wired; `ODCE8_CUDA_IMMA=0` in `octaquanta-llama.cpp` or `STRATA_V2_CUDA_IMMA=0` in `octaquanta-Strata` forces portable `dp4a`).
   - Intel Arc (SYCL / oneAPI 2026.1): BOTH forks have native SYCL kernels — `octaquanta-Strata` (codes `9..13` + `.strata v2` via `q4_sy_v2.cpp`) and `octaquanta-llama.cpp` (`ggml-sycl/odce8.{hpp,cpp}`, all 7 types `44..50` + all 6 ops, SLM-tiled `32×32` GEMM). Host-emulated parity verified & CI-wired.
   - Apple Silicon (M1–M5 Metal): BOTH forks have native pure-MSL kernels — `octaquanta-Strata` (codes `9..13` + standalone `strata-v2-metal` / `v2_odce8.metal`) and `octaquanta-llama.cpp` (`ggml-metal/kernels/odce8.metal`, all 7 types `44..50` + `32×32` `simdgroup_float8x8` MM + all 6 ops). Host-emulated parity verified & CI-wired.
   - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
@@ -45,10 +45,10 @@ Strict Rules:
 
 | Hardware | Recommended Stack | Native GPU Kernels | Recommended Published Model | Expected Role |
 |---|---|---|---|---|
-| **AMD ROCm** (`gfx906..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`) | `qwen4_v5_fast_mix` / `qwen4_v5_e8p12` (1x 16 GB) / `qwen4_v5_ultra` (2x 16 GB) | Fastest on 1x 16 GB (`140-193 t/s` Strata, `95-110 t/s` GGUF) |
-| **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; portable `width=32` + `dp4a`) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (24 GB+) | Full native GPU speed + all tricks |
-| **Intel Arc** (SYCL / oneAPI) | **`octaquanta-Strata`** | YES (`q4_sy_moe.cpp`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
-| **Apple Silicon** (M1-M5 Metal) | **`octaquanta-Strata`** | YES (`q4m_moe.metal`, codes `9..13`) | `qwen4_v5_e8p12.strata` + `PLE-Q4_0.gguf` | Native GPU (`llama.cpp` is CPU fallback) |
+| **AMD ROCm** (`gfx906..gfx1201`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; RDNA4 `WMMA_I8`, **live-verified on RX 9070 XT**) | `qwen4_v5_fast_mix` / `qwen4_v5_e8p12` (1x 16 GB) / `qwen4_v5_ultra` (2x 16 GB) | Fastest on 1x 16 GB (`140-196 t/s` Strata, `95-110 t/s` GGUF) |
+| **NVIDIA CUDA** (`sm_60..sm_120`) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; INT8 IMMA `sm_75+` + `dp4a`, CI-wired) | `qwen4_v5_mix_e8p12_qtip30` (1x 16 GB) / `qwen4_v5_qtip30` (24 GB+) | Full native GPU kernels (community validation welcome) |
+| **Intel Arc** (SYCL / oneAPI 2026.1) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; `q4_sy_v2.cpp` + `ggml-sycl/odce8.cpp`, CI-wired) | `qwen4_v5_e8p12` / `muse15_e8p12` | Native GPU kernels (community validation welcome) |
+| **Apple Silicon** (M1-M5 Metal) | `octaquanta-Strata` or `octaquanta-llama.cpp` | YES (both; `strata-v2-metal` + `ggml-metal/kernels/odce8.metal`, CI-wired) | `qwen4_v5_e8p12` / `muse15_e8p12` | Native GPU kernels (community validation welcome) |
 | **CPU-only** (x86-64 / ARM64) | Either fork | CPU (`AVX2`/`AVX-512`/scalar) | `qwen4_v5_e8p12` or `qwen4_v5_mix_e8p12_qtip30` | Run `llama-server -ngl 0 --no-repack` |
 
 ---
