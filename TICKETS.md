@@ -12,6 +12,20 @@ _none_
 
 ## Closed
 
+### T-032 — Full 4-Vendor GPU Support (NVIDIA IMMA, Apple Metal, Intel SYCL) for `Muse-Glimmer-1.5-30B` / `.strata v2` / GGUF
+- **Status:** CLOSED
+- **Opened:** 2026-12-30
+- **Closed:** 2026-12-30
+- **Area:** `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`, `ggml/src/ggml-metal/{CMakeLists.txt,ggml-metal-common.cpp,ggml-metal-device.{cpp,h,m},ggml-metal-impl.h,ggml-metal-ops.{cpp,h},kernels/odce8.metal}`, `ggml/src/ggml-sycl/{ggml-sycl.cpp,odce8.{cpp,hpp}}`, `.github/workflows/octaquanta-4vendor-ci.yml`, `AGENT_SETUP.md`), `Strata-odce8` (`engine/src/q4lite/{q4_odce8_dense.cu,sycl/port/{CMakeLists.txt,q4_main.cpp,sycl/q4_sy_v2.cpp}}`, `engine/src/v2/{v2_engine.cu,v2_model.cu,v2_sy_kernels.hpp}`, `engine/metal/{CMakeLists.txt,kernels/v2_odce8.metal,src/v2/{v2_metal_engine.{hpp,cpp},v2_metal_main.cpp}}`, `engine/tests/q4lite/q4_specmoeoff_cpu_test.cpp`, `.github/workflows/q4lite-odce8-ci.yml`, `AGENT_SETUP.md`), `OctaQuanta` (`AGENT_SETUP.md`, `CHANGES.md`, `TICKETS.md`)
+- **Resolution:**
+  - Added NVIDIA Tensor Core INT8 IMMA (`m16n8k32` `sm_80+` / `4× m8n8k16` `sm_75`) prefill to Dense/v2 paths in both engines (`odce8.cu` `ggml_cuda_op_odce8_mul_mat_wmma` & `q4_odce8_dense.cu`), leaving Qwen4 `v1.1` MoE untouched.
+  - Added native Apple Silicon Metal kernels (`ggml-metal/kernels/odce8.metal` for all 7 types `44..50` + `32×32` `simdgroup_float8x8` MM + all 6 ops) and standalone `strata-v2-metal` (`v2_odce8.metal` concatenated after `sk_codes.metal`).
+  - Added native Intel Arc SYCL kernels (`ggml-sycl/odce8.{hpp,cpp}` for all 7 types `44..50` + SLM-tiled `32×32` GEMM + all 6 ops) and `.strata v2` SYCL dispatch (`q4_sy_v2.cpp`, `STRATA_USE_SYCL` guards in `v2_model.cu`/`v2_engine.cu`, `schema_version == 2` dispatch in `sycl/port/q4_main.cpp`).
+  - Wired 4-vendor CI (`.github/workflows/octaquanta-4vendor-ci.yml` + `strata-v2-metal` in `.github/workflows/q4lite-odce8-ci.yml`).
+  - Caught and fixed: duplicate `switch` in `ggml-metal-ops.cpp`, `MUL_MAT_ID` `slot % ne11` broadcast indexing in Metal & SYCL, misplaced `odce8_has_cuda_imma_dev` blocks inside MoE ops in `odce8.cu`, and unguarded CUDA kernels under `STRATA_USE_SYCL` in `v2_engine.cu`.
+  - **Verification:** AMD RX 9070 XT (`gfx1201`) **live-verified** — 9-arch fat HIP builds `rc=0` in both repos, `q4_specmoeoff_cpu_test.exe ALL PASS` (`cuda_imma+cv: imma_i32_mismatch=0 rht_b256_max_err=1.49e-07 s4k_bad=0`), `q4_odce8_gpu_test.exe` Tests A–U `ALL PASS` (`E8P12` `47.7 TFLOPS`), `muse15_e8p12.strata` smoke `rc=0` (`39.17 tok/s`), `llama-bench` `muse15_e8p12.gguf` `pp512=1,252.60 / tg32=44.22 tok/s`. NVIDIA IMMA / Apple Metal / Intel SYCL are host-emulated parity verified & CI-wired (awaiting community hardware validation). Synced compiled Windows binaries into primary worktrees (`SHA-256` match).
+- **Docs to update:** `AGENT_SETUP.md`, `CHANGES.md`
+
 ### T-031 — `Muse-Glimmer-1.5-30B` Full Option C Support, Meta `INT4-Q4_K` Dissection, RDNA4 Dense Prefill/Decode Optimization & CodeRabbit Hardening
 - **Status:** CLOSED
 - **Opened:** 2026-12-29
