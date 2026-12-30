@@ -255,3 +255,13 @@ Binary & `ODCE8_PROFILE` analysis of Meta's official INT4 QAT release (`14.60 Gi
 - **`E8P12` (`7.95 GiB`, `43.99 tok/s` 1-GPU / `39.26 tok/s` 2-GPU, `1,182.10 tok/s` `pp512`):** Beats Meta `INT4-Q4_K` on decode by **`+16.7%` (1-GPU)** and **`+25.8%` (2-GPU)** at nearly half the file size (**`-6.65 GiB`**).
 - **QTIP variants (`qtip30`, `qtip_mix`, `qtip25`):** Reached **`1,009–1,017 tok/s` `pp512`** (`+30–31%` vs Round 2) while saving **`3.74–5.19 GiB`** vs Meta `INT4-Q4_K`. Their single-GPU decode (`23.21–28.44 tok/s`) is ALU-bound by trellis/hash unpacking rather than HBM bandwidth.
 - **Commits:** None across `OctaQuanta`, `Strata-odce8`, or `octaquanta-llama.cpp`.
+
+---
+
+## Visual Benchmark Charts (200 DPI, Round 5 Verified)
+
+![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](../assets/benchmarks/muse15_quality_vs_size.png)
+
+![octaquanta-llama.cpp Muse-Glimmer-1.5-30B Speed vs. Meta INT4-Q4_K](../assets/benchmarks/muse15_llamacpp_speed.png)
+
+![Strata-odce8 v2 Muse-Glimmer-1.5-30B Prefill & Decode Progression](../assets/benchmarks/muse15_strata_speed.png)
