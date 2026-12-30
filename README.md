@@ -14,7 +14,7 @@
 
 Companion Python toolkit for **OctaQuanta (`ODCE8`)** — an **architecture-general** low-bit vector & trellis quantization pipeline (**Tier 1:** 2-bit `E8/4E8` & 3-bit `E8/8E8` E8 Voronoi; **Tier 2:** Gaussian-matched `QuIP# E8P12`, `QTIP-2.5` & `QTIP-3.0` TCQ, and sensitivity-knapsack `Mix`) with matrix-free Kronecker Randomized Hadamard Transform (`RHT`), optional low-rank FP16 `H-SVD` residuals, streaming GGUF v3 export, and metadata rebranding.
 
-- **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports Dense, MoE, and DeepSeek MLA models generically with Block-256 RHT & GeGLU)
+- **Inference runtime fork (`llama.cpp`):** [`mhndayesh/octaquanta-llama.cpp`](https://github.com/mhndayesh/octaquanta-llama.cpp) (`octaquanta` branch — supports Dense, MoE, and DeepSeek MLA models generically with Block-256 RHT & GeGLU across **4 native GPU backends + CPU**: AMD ROCm/HIP, NVIDIA CUDA/IMMA, Apple Silicon Metal, Intel Arc SYCL, and CPU)
 - **Strata inference runtime fork:** [`mhndayesh/octaquanta-Strata`](https://github.com/mhndayesh/octaquanta-Strata) (`odce8-q4lite` branch — native `.strata v2` & `.strata v1.1` runtime for Dense, MoE, DeepSeek MLA, and Qwen4 across AMD ROCm/HIP, NVIDIA CUDA, Intel Arc SYCL, Apple Silicon Metal, and CPU; up to **`5,548 t/s` `pp512` / `195.8 t/s` MTP / `175.3 t/s` @ 16K** on `e8p12`, `105/105` 3K/8K/16K memo checks passed, and `14/14` MTP greedy parity verified across all 7 `Qwen4-35B-A3B v5` variants)
 - **Pre-quantized models (Hugging Face Collection):** [`mhndayesh/octaquanta`](https://huggingface.co/collections/mhndayesh/octaquanta) *(one repository per base model holding all its OctaQuanta variants)*
 - **AI Agent Setup Prompt & Cross-Vendor Guide:** [`AGENT_SETUP.md`](AGENT_SETUP.md) *(copy-paste prompt for Claude Code / Cursor / Codex / Antigravity to auto-setup any GPU or CPU)*
@@ -99,6 +99,10 @@ Every upgrade below was verified by controlled A/B audits, [`audits/t025_all_mod
   - Added `MuseGlimmerAdapter` (52L Dense, `H=6656`, `I=19968`, 16:1 GQA, `attn_gate`, `embed_norm`, `post_norm_eps`, global NoPE + sliding RoPE, RoPE scaling propagation).
   - Packaged `octaquanta/kquant_pack.py` (`--embed-type q4_k`, `--lm-head-type`, `-1.24 GiB` per GGUF so all 5 `e4l4` variants fit 100% in 16 GB VRAM, plus `q4_k`/`q6_k → q8_0` odd-dim fallback) and `QEP` non-SPD `linalg.solve` fallback in `calib_utils.py`.
   - Cross-engine Dense speedups (Block-256 GPU RHT, `64×128`/`128×128` & `32×128` RDNA3/4 INT8 WMMA prefill up to `48.4 TFLOPS`, fused Dense FFN RHT+SwiGLU+RHT, `BK=16` tiled GQA prefill, zero-LDS direct decode GEMV, persistent hardware AutoTune v3 cache `ODCE8_AUTOTUNE`/`STRATA_V2_AUTOTUNE`/`OCTAQUANTA_CACHE_DIR`, and zero Qwen4 `v1.1` MoE edits).
+- **4-Vendor Native GPU Support (`T-032`):**
+  - **`octaquanta-Strata`:** Added NVIDIA Tensor Core INT8 IMMA (`sm_75..sm_120`, `STRATA_V2_CUDA_IMMA=0` override), Intel Arc SYCL `.strata v2` dispatch (`q4_sy_v2.cpp`), and standalone Apple Silicon Metal runner `strata-v2-metal` (`v2_odce8.metal`, no `metal-cpp` required).
+  - **`octaquanta-llama.cpp`:** Added NVIDIA Tensor Core INT8 IMMA (`sm_75+`, `ODCE8_CUDA_IMMA=0` override), Apple Silicon Metal (`ggml-metal/kernels/odce8.metal`, all 7 types `44..50` + 6 ops + `32×32` `simdgroup_float8x8`), Intel Arc SYCL (`ggml-sycl/odce8.{hpp,cpp}`, all 7 types `44..50` + 6 ops + SLM-tiled `32×32` GEMM), and `.github/workflows/octaquanta-4vendor-ci.yml`.
+  - *Honest verification status:* **AMD RDNA4 (`gfx1201`)** is live-verified; **NVIDIA IMMA, Apple Metal, and Intel SYCL** are host-emulated math-parity verified & 4-vendor CI-wired (awaiting community hardware validation).
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
