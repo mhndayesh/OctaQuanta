@@ -27,7 +27,7 @@ Use **`octaquanta-quantize`** (`python -m octaquanta.quantize_model`) to quantiz
 
 | Category | Families (`model_type`) | Attention / Norm | FFN / Routing | Runtime |
 | --- | --- | --- | --- | --- |
-| **Dense** | `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3` | GQA (optional QK-norm, softcap, SWA, NoPE, RoPE scaling), `rmsnorm` / `rmsnorm_plus1` | `dense_swiglu` / `dense_geglu` | `.strata v2` (`octaquanta-Strata`) & GGUF (`octaquanta-llama.cpp`) |
+| **Dense** | `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`, `muse_glimmer` | GQA (optional QK-norm, `attn_gate`, `embed_norm`, `post_norm_eps`, softcap, SWA, NoPE, RoPE scaling), `rmsnorm` / `rmsnorm_plus1` | `dense_swiglu` / `dense_geglu` | `.strata v2` (`octaquanta-Strata`) & GGUF (`octaquanta-llama.cpp`) |
 | **Generic MoE** | `qwen3_moe`, `mixtral` | GQA (QK-norm on Qwen3-MoE, SWA on Mixtral) | `moe_swiglu` (`softmax` top-k, uniform or mixed codecs) | `.strata v2` & GGUF |
 | **DeepSeek MLA** | `deepseek_v2`, `deepseek_v3` | Absorbed MLA (`c_kv \| k_pe` latent cache, interleaved RoPE) | Leading dense layers + `sigmoid_bias`/grouped top-k MoE + shared expert | `.strata v2` & GGUF |
 | **Hybrid MoE+GDN+PLE** | `qwen4_moe` (`Qwen4-35B-A3B` flagship) | GDN + QSA + 4-stream HC + PLE/Engram | `moe_swiglu` + MTP (`blk.40`) | `.strata v1.1` & GGUF |
@@ -95,6 +95,10 @@ Every upgrade below was verified by controlled A/B audits, [`audits/t025_all_mod
 - **Async PLE Prefetch Worker, Compact `Q4_0` GPU Dequant & Pageable WDDM Fix (`T-030`, `v0.4.2`):**
   - Added `PleTable::gather_raw_q4_0(...)` + parameterized GPU `k_ple_q4_0_dequant` (`72 B/row` H2D vs `512 B/row` FP32), persistent `PleBgWorker`, deferred Layer 1 PLE wait, and `eng.hint_next(...)` across all 3 `q4_mtp.cu` prefill loops, plus pageable `std::vector` double buffers & zero-event `ple_decode_host` for `N < 32` decode (`Strata-odce8` `577f9b3` + `fc7208d`, **Tests A–T `ALL PASS`**, `EXACT_IDENTICAL` greedy parity).
   - Full all-7 `Strata-odce8` re-benchmark (`audits/t030_all7_strata_prefill.json`, **`105/105` memo checks passed**): **`e8p12`** **`5,166` plain / `5,548 t/s` MTP `pp512`** (`+17.1%` / `+7.2%` vs `T-029`), **`fast_mix`** **`5,135` plain `pp512`**, **`mix`** **`4,806` plain `pp512`**, **`ultra_lite`** **`4,662` plain / `3,122` MTP `pp512`**, **`ultra`** **`3,140` MTP `pp512`**.
+- **`Muse-Glimmer-1.5-30B` Dense Support, Meta `INT4-Q4_K` Dissection & RDNA3/4 Dense Optimizations (`T-031`, `v0.5.0`):**
+  - Added `MuseGlimmerAdapter` (52L Dense, `H=6656`, `I=19968`, 16:1 GQA, `attn_gate`, `embed_norm`, `post_norm_eps`, global NoPE + sliding RoPE, RoPE scaling propagation).
+  - Packaged `octaquanta/kquant_pack.py` (`--embed-type q4_k`, `--lm-head-type`, `-1.24 GiB` per GGUF so all 5 `e4l4` variants fit 100% in 16 GB VRAM, plus `q4_k`/`q6_k → q8_0` odd-dim fallback) and `QEP` non-SPD `linalg.solve` fallback in `calib_utils.py`.
+  - Cross-engine Dense speedups (Block-256 GPU RHT, `64×128`/`128×128` & `32×128` RDNA3/4 INT8 WMMA prefill up to `48.4 TFLOPS`, fused Dense FFN RHT+SwiGLU+RHT, `BK=16` tiled GQA prefill, zero-LDS direct decode GEMV, persistent hardware AutoTune v3 cache `ODCE8_AUTOTUNE`/`STRATA_V2_AUTOTUNE`/`OCTAQUANTA_CACHE_DIR`, and zero Qwen4 `v1.1` MoE edits).
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
@@ -118,6 +122,26 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 - **`qwen4_v5_ultra` (`19.92 GB` / `20.26 GB` s1, `S4_K` 4-bit):** **Best quality — beats Official FP8** (**`7.1689`** WT2 PPL `q8_0` / `7.1656` `f16` vs FP8 `7.2061`; 2× 16 GB: Strata `4,145` plain `pp512` / **`3,140` MTP `pp512`** / **`186.1 t/s`** `--spec 3` `auto_16k` / `132.8` @ 8K `q4_0` / **`141.8` @ 16K** `auto_16k`; `llama.cpp` `-sm layer` `84.4` plain / `75.9` @ 8K / `72.5–73.9` @ 16K, **`3,434`** `pp16384`).
 - **GGUF MTP flavors:** **`_mtp25`** (Hessian-calibrated `QTIP-2.5 blk.40`, `-283 MB` VRAM, **wins MTP acceptance on `Mix`, `QTIP-2.5`, & `QTIP-3.0`**) vs **`Q5_K blk.40`** (default folder, fastest on `E8P12`).
 
+## Dense Benchmark Showcase — `Muse-Glimmer-1.5-30B` (`T-031` / `v0.5.0`)
+
+Verified on `meta-models/Muse-Glimmer-1.5-30B` (27.85B Dense text LM, quantized directly from BF16 with `octaquanta-quantize` — no QAT). All 5 `e4l4` GGUFs fit **100% in 16 GB VRAM** (zero `-ot` CPU offload; use `-ub 512` on Windows 16 GB WDDM), pass **`20/20` needle/coding checks**, and pass **`5/5 graph_parity_64: True`**. Full report: [`benchmarks/T031_MUSE15_REPORT.md`](benchmarks/T031_MUSE15_REPORT.md).
+
+| Variant | Size (GiB) | WikiText-2 `60×512` PPL (KLD / Top-1) | `octaquanta-llama.cpp` 1G (`pp512 / tg128`) | `octaquanta-llama.cpp` 2G (`pp2048 / tg128`) | `Strata-odce8 v2` 1G (`pp512 / tg128`) |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **Meta BF16** | `51.90` | `6.6908` *(base)* | — | — | — |
+| **Meta Official `INT4-Q4_K`** | `14.60` | `6.8444` | `1,494.0 / 37.7` | `2,173.2 / 31.2` | — |
+| **`muse15_s4k` (`e4l4`)** | **`13.77`** (`-0.83`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,126.3 / 37.0` | `1,680.1 / 30.0` | `682.4 / 30.2` |
+| **`muse15_qtip30` (`e4l4`)** | `10.86` (`-3.74`) | `6.9520` (`0.064` / `90.7%`) | `1,008.8 / 23.2` | `1,507.0 / 20.7` | `638.5 / 20.8` |
+| **`muse15_qtip_mix` (`e4l4`)** | `10.18` (`-4.42`) | `7.0435` (`0.086` / `89.0%`) | `1,014.3 / 25.4` | `1,512.0 / 22.2` | `618.3 / 21.3` |
+| **`muse15_qtip25` (`e4l4`)** | `9.41` (`-5.19`) | `7.2505` (`0.124` / `87.0%`) | `1,016.9 / 28.4` | `1,511.9 / 23.6` | `580.5 / 22.0` |
+| **`muse15_e8p12` (`e4l4`)** | **`7.95`** (`-6.65`) | `8.0740` (`0.271` / `80.2%`) | **`1,250.5 / 44.2`** (`+17.2%` vs Meta) | `1,753.4 / 39.3` (`+25.8%` vs Meta) | **`715.8 / 35.2`** |
+
+![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](assets/benchmarks/muse15_quality_vs_size.png)
+
+![octaquanta-llama.cpp Muse-Glimmer-1.5-30B Speed vs. Meta INT4-Q4_K](assets/benchmarks/muse15_llamacpp_speed.png)
+
+![Strata-odce8 v2 Muse-Glimmer-1.5-30B Prefill & Decode Progression](assets/benchmarks/muse15_strata_speed.png)
+
 ---
 
 ## Installation
@@ -133,7 +157,7 @@ pip install -e .
 ### 1. Quantize Any Supported HF Model (`.strata v2` + GGUF `47/48/49/50`)
 
 ```bash
-# Works for Dense (llama/mistral/qwen2/smollm3/qwen3/gemma2/gemma3),
+# Works for Dense (llama/mistral/qwen2/smollm3/qwen3/gemma2/gemma3/muse_glimmer),
 # MoE (qwen3_moe/mixtral), and DeepSeek MLA (deepseek_v2/deepseek_v3)
 octaquanta-quantize \
   --src <path/to/hf-model> \
@@ -142,7 +166,8 @@ octaquanta-quantize \
   --codec qtip25 \
   --format both
 # (--codec: e8p12 | qtip25 | qtip30 | s4k | fast_mix | mix_e8p12_qtip30)
-# (--format: gguf | strata | both; add --src-gguf or --llama-dir for vocab/metadata)
+# (--format: gguf | strata | both; --embed-type defaults to q4_k for lightweight GGUF embeddings;
+#  add --src-gguf or --llama-dir for vocab/metadata)
 ```
 
 ### 2. Build & Export `Qwen4-35B-A3B` Tier 2 (`v5`) Models (`.strata v1.1` + GGUF `47/48/49/50`)
@@ -203,8 +228,9 @@ python -m tests.test_verify
 
 | Module | Role |
 | --- | --- |
-| `octaquanta/arch_adapters.py` | Multi-architecture adapters (`llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2/3`, `qwen3_moe`, `mixtral`, `deepseek_v2/v3`) |
+| `octaquanta/arch_adapters.py` | Multi-architecture adapters (`llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2/3`, `muse_glimmer`, `qwen3_moe`, `mixtral`, `deepseek_v2/v3`) |
 | `octaquanta/quantize_model.py` | Universal streaming quantizer CLI (`octaquanta-quantize`) emitting `.strata v2`, GGUF v3, or both |
+| `octaquanta/kquant_pack.py` | Vectorized `Q4_K` / `Q6_K` GGUF packers for lightweight `token_embd` & `lm_head` |
 | `octaquanta/strata_v2_writer.py` | `.strata v2` (`schema_version=2`) container writer/reader (ZSTD manifest, Section 1 trunk, Section 3/4 MoE slabs) |
 | `octaquanta/odc_hw_backend.py` | Auto-detection (ROCm `hiprtc`, CUDA `nvrtc`, XPU, MPS, CPU) and atomic persistent kernel cache |
 | `octaquanta/ram_guard.py` | OS-enforced host RAM cap (Windows JobObject / POSIX telemetry) |

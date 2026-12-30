@@ -17,6 +17,7 @@ MODULES = [
     "octaquanta.arch_adapters",
     "octaquanta.strata_v2_writer",
     "octaquanta.quantize_model",
+    "octaquanta.kquant_pack",
     "octaquanta.odc_hw_backend",
     "octaquanta.ram_guard",
     "octaquanta.e8_fused_hip",

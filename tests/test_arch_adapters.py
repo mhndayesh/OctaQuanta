@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import tempfile
 from pathlib import Path
 
@@ -565,8 +566,9 @@ def test_review_fix_validations() -> None:
 
 def test_muse_glimmer_adapter() -> None:
     print("[10/10] Muse Glimmer 1.5 adapter, norm shifts, RoPE permute & calib parity ...")
-    real_cfg_p = Path(r"C:\projects\ODC OCTAQUANTA ENHANCMENT\checkpoints\Muse-Glimmer-1.5-30B\config.json")
-    if real_cfg_p.exists():
+    env_cfg = os.environ.get("MUSE15_CONFIG_PATH", "").strip()
+    real_cfg_p = Path(env_cfg) if env_cfg else None
+    if real_cfg_p is not None and real_cfg_p.exists():
         cfg = json.loads(real_cfg_p.read_text(encoding="utf-8"))
     else:
         cfg = {
@@ -776,15 +778,19 @@ def test_muse_glimmer_adapter() -> None:
     assert not torch.allclose(out_scaled, outs[0], atol=1e-4), "RoPE linear scaling must change L0 output"
 
     # Check packaged Q4_K / Q6_K packers directly from octaquanta.kquant_pack
-    from octaquanta.kquant_pack import GGML_TYPE_Q4_K, GGML_TYPE_Q6_K, pack_q4_k_np, pack_q6_k_np
+    from octaquanta.kquant_pack import (
+        GGML_TYPE_Q4_K,
+        GGML_TYPE_Q6_K,
+        pack_q4_k_np,
+        pack_q6_k_np,
+    )
     w_test = np.random.RandomState(0).randn(4, 256).astype(np.float32) * 0.1
     assert GGML_TYPE_Q4_K == 12 and pack_q4_k_np(w_test).shape == (4, 144)
     assert GGML_TYPE_Q6_K == 14 and pack_q6_k_np(w_test).shape == (4, 210)
 
     # Check StreamingSafetensorsReader prefix alias on real downloaded Muse-Glimmer-1.5-30B dir if present
-    real_dir = real_cfg_p.parent
-    if real_cfg_p.exists() and (real_dir / "model.safetensors.index.json").exists():
-        rdr = StreamingSafetensorsReader(real_dir)
+    if real_cfg_p is not None and real_cfg_p.exists() and (real_cfg_p.parent / "model.safetensors.index.json").exists():
+        rdr = StreamingSafetensorsReader(real_cfg_p.parent)
         assert rdr.has("model.embed_tokens.weight")
         assert rdr.has("model.norm.weight")
         assert rdr.has("model.layers.0.self_attn.gate_proj.weight")
@@ -825,6 +831,7 @@ def main() -> None:
     test_moe_and_deepseek_calib_forward()
     test_review_fix_validations()
     test_muse_glimmer_adapter()
+    test_embed_fallback_and_qep_non_spd()
     print("\nALL ARCH ADAPTER TESTS PASSED.")
 
 

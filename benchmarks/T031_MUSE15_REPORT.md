@@ -207,7 +207,7 @@ Binary & `ODCE8_PROFILE` analysis of Meta's official INT4 QAT release (`14.60 Gi
 | `muse15_s4k` | `642.97` | **`667.58`** | `476.94` | **`567.13` (`+18.9%`)** | `22.95` | `True` |
 
 - **Zero-regression checks:** `q4_odce8_gpu_test.exe` **`ALL PASS`** (`max_diff = 4.77e-07` to `7.63e-06`); Qwen4 `v1.1` MoE (`qwen4_v5_e8p12.strata`) plain decode **`110.50 tok/s`**.
-- **Commits:** None across `OctaQuanta`, `Strata-odce8`, or `octaquanta-llama.cpp`.
+- **Commits:** Folded into the T-031 commits and local fast-forward merges across `OctaQuanta`, `Strata-odce8`, and `octaquanta-llama.cpp` (see Round 5 summary below).
 
 ---
 
@@ -254,7 +254,8 @@ Binary & `ODCE8_PROFILE` analysis of Meta's official INT4 QAT release (`14.60 Gi
 - **`S4_K` (`13.77 GiB`, `37.02 tok/s`):** Pinned at the RX 9070 XT's ~550 GB/s HBM bandwidth ceiling, effectively matching Meta `INT4-Q4_K` (`37.68 tok/s`) while being **`0.83 GiB` smaller** and **`-0.0680` better PPL** (`6.7764` vs `6.8444`).
 - **`E8P12` (`7.95 GiB`, `43.99 tok/s` 1-GPU / `39.26 tok/s` 2-GPU, `1,182.10 tok/s` `pp512`):** Beats Meta `INT4-Q4_K` on decode by **`+16.7%` (1-GPU)** and **`+25.8%` (2-GPU)** at nearly half the file size (**`-6.65 GiB`**).
 - **QTIP variants (`qtip30`, `qtip_mix`, `qtip25`):** Reached **`1,009–1,017 tok/s` `pp512`** (`+30–31%` vs Round 2) while saving **`3.74–5.19 GiB`** vs Meta `INT4-Q4_K`. Their single-GPU decode (`23.21–28.44 tok/s`) is ALU-bound by trellis/hash unpacking rather than HBM bandwidth.
-- **Commits:** None across `OctaQuanta`, `Strata-odce8`, or `octaquanta-llama.cpp`.
+- **Post-Round-5 CodeRabbit `uint2` LDS alignment fix:** Replacing misaligned 16-byte `uint4` LDS accesses on 72-byte rows with 8-byte aligned `uint2` pairs eliminated `gfx11` UB and lifted `octaquanta-llama.cpp` `muse15_e8p12` to `pp512 = 1,250.50 tok/s`, `tg128 = 44.16 tok/s`, and `Strata-odce8` `muse15_e8p12` to `pp512 = 715.82 tok/s`, `tg128 = 35.24 tok/s` (matching the 200 DPI charts below).
+- **Commits:** Committed and locally fast-forward merged across `OctaQuanta` (`main`), `Strata-odce8` (`odce8-q4lite`), and `octaquanta-llama.cpp` (`octaquanta`) with zero Qwen4 `v1.1` MoE edits.
 
 ---
 

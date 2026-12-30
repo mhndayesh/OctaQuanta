@@ -20,8 +20,8 @@ Strict Rules:
   - For `.strata v1.1` / `.strata v2` (`schema_version=2`): use https://github.com/mhndayesh/octaquanta-Strata (branch `odce8-q4lite`).
   - For `.gguf`: use https://github.com/mhndayesh/octaquanta-llama.cpp (branch `octaquanta`).
   - For quantizing/exporting models (any supported Dense, MoE, or DeepSeek MLA model): use https://github.com/mhndayesh/OctaQuanta (branch `main`, CLI `octaquanta-quantize`).
-- Supported architectures (`T-028`, Block-256 RHT & GeGLU automatic):
-  - Dense: `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`.
+- Supported architectures (`T-028`/`T-031`, Block-256 RHT & GeGLU automatic):
+  - Dense: `llama`, `mistral`, `qwen2`, `smollm3`, `qwen3`, `gemma2`, `gemma3`, `muse_glimmer` (`Muse-Glimmer-1.5-30B`).
   - Generic MoE: `qwen3_moe`, `mixtral`.
   - DeepSeek MLA: `deepseek_v2`, `deepseek_v3`.
   - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
@@ -72,6 +72,7 @@ Strict Rules:
   - **Windows WDDM VRAM cliff protection (`T-026`):** auto reserve `min(1920 MiB, 12% VRAM)` (`STRATA_WIN_WDDM_RESERVE_MB=0` or `--vram-reserve` to override), Windows 16 GB MTP default chunk `512`, and auto-`--kv k8v4` at `--max-ctx >= 16384` on `<= 18 GiB` GPUs.
   - **RDNA4 fast prefill & signed `q4_0` KV WMMA fix (`T-029`, `v0.4.1`):** `STRATA_Q4_PF_I8=2` (1-slice INT8 prefill), `gdn_wmma_scan_y16`, fused `k_odce8_{rht,moe_act}_split_i8`, and signed `block_q4_0.d` `fabsf(...)` fix in `qsa_prompt_attn.cu`.
   - **Async PLE prefetch & compact `Q4_0` GPU dequant (`T-030`, `v0.4.2`):** `STRATA_Q4_PLE_ASYNC=1` & `STRATA_Q4_PLE_RAW=1` (7.11× smaller H2D payload, pageable double buffers, zero-event `N < 32` decode fast path, `hint_next` in 2×/MTP loops) — up to `5,548 t/s` `pp512` / `3,944 t/s` 8K prefill / `195.8 t/s` MTP (`e8p12`).
+  - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA & Persistent AutoTune v3 (`T-031`, `v0.5.0`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`48.4 TFLOPS` WMMA, zero-LDS direct decode, `5/5 graph_parity_64`, `muse15_e8p12` `715.8 / 35.2 t/s`).
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
@@ -79,6 +80,7 @@ Strict Rules:
   - `ODCE8_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `1.65x` faster) — **auto ON** (`0` to disable).
   - `ODCE8_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head, `1.86x` faster) — **auto ON** (`0` to disable).
   - **All 10 valid Flash Attention KV pairs (`T-026`):** `-fa 1 -ctk/-ctv` verified for `f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, and `q8_0-f16`.
+  - **Dense Block-256 GPU RHT, `64×128` WMMA, Fused Dense FFN & Persistent AutoTune v3 (`T-031`, `v0.5.0`):** `ODCE8_AUTOTUNE=auto|0|force`, `ODCE8_FUSED_DENSE_FFN=1`, `OCTAQUANTA_CACHE_DIR`, zero-LDS direct decode (`muse15_s4k` `13.77 GiB` PPL `6.7764` beating Meta `INT4-Q4_K` `6.8444`, `muse15_e8p12` `7.95 GiB` `1,250.5 / 44.2 t/s`).
   - Async D2D `h_nextn` MTP persistence, per-`buft` multi-GPU `-sm layer` RHT signs, and automatic Windows ROCm multi-GPU HIP Graph safety (`ODCE8_FORCE_MULTIGPU_GRAPHS=1` to override) — always ON.
 
 ### Optional Overrides (Only If Needed)
@@ -161,4 +163,6 @@ octaquanta-quantize --src <path/to/hf-model> --out-dir ./out --codec qtip25 --fo
 - **Windows ROCm DLL not found:** Prepend `<ROCM_VENV>\_rocm_sdk_core\bin` to `PATH`.
 - **Stale CMake cache after moving folders:** Delete `<build_dir>\CMakeCache.txt` and `<build_dir>\build.ninja`, then reconfigure.
 - **Intel Arc or Apple Silicon user running `octaquanta-llama.cpp`:** It intentionally falls back to CPU (`-ngl 0 --no-repack`) because Metal/SYCL ODCE8 kernels live in **`octaquanta-Strata`**.
+- **Windows 16 GB WDDM dense 30B GGUF prefill collapse:** Always pass **`-ub 512`** (`-ub 1024` triggers WDDM eviction and collapses `pp2048`).
+- **AutoTune cache reset after GPU/driver change:** Re-run with `ODCE8_AUTOTUNE=force` (`octaquanta-llama.cpp`) or `STRATA_V2_AUTOTUNE=force` (`octaquanta-Strata`).
 - **Verify zero-config `OctaQuanta` CPU math:** `HIP_VISIBLE_DEVICES=-1 python -c "from tests.test_verify import test_cpu_unit_regressions; test_cpu_unit_regressions()"`.
