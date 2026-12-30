@@ -1488,8 +1488,9 @@ def refine_scales_hessian_e8p(
     H_rot: torch.Tensor,
     scale_format: str = "strata_u8",
     sweeps: int = 2,
+    tile_groups: int = 16,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """2-pass Gauss-Seidel Hessian scale refit over frozen S2_E8P codes.
+    """2-pass blocked-G Gauss-Seidel Hessian scale refit over frozen S2_E8P codes.
     Returns `(Q_rot_new, c_scale_new, inv_scale_eff)`.
     """
     M, N = W_rot.shape
@@ -1499,30 +1500,46 @@ def refine_scales_hessian_e8p(
     W_f = W_rot.to(device=W_rot.device, dtype=torch.float32)
     P = (Q_rot * c_scale_2d.repeat_interleave(gs, dim=1)).contiguous()
     inv_sc = (1.0 / c_scale_2d.clamp(min=1e-12)).clone()
-    Q_cur = Q_rot.clone()
-    G = torch.mm(Q_cur - W_f, H_c)
+    G = torch.mm(Q_rot - W_f, H_c)
+    tg = max(1, int(tile_groups))
 
     for _ in range(max(1, int(sweeps))):
-        for g in range(n_grp):
-            j0 = g * gs
-            j1 = j0 + gs
-            P_g = P[:, j0:j1]
-            G_g = G[:, j0:j1]
-            H_gg = H_c[j0:j1, j0:j1]
-            num = (P_g * G_g).sum(dim=1)
-            den = (torch.mm(P_g, H_gg) * P_g).sum(dim=1).clamp(min=1e-12)
-            s_old = inv_sc[:, g]
-            s_new = (s_old - num / den).clamp(min=1e-7)
-            ds = s_new - s_old
-            dL = ds * (2.0 * num + ds * den)
-            acc = torch.where(dL < -1e-12, ds, torch.zeros_like(ds))
-            inv_sc[:, g] = s_old + acc
-            Q_cur[:, j0:j1] = P_g * inv_sc[:, g : g + 1]
-            G.addmm_(P_g * acc.unsqueeze(1), H_c[j0:j1, :], beta=1.0, alpha=1.0)
+        for g_start in range(0, n_grp, tg):
+            g_end = min(n_grp, g_start + tg)
+            t0 = g_start * gs
+            t1 = g_end * gs
+            G_tile = G[:, t0:t1].clone()
+            D_tile = torch.zeros((M, t1 - t0), device=W_f.device, dtype=torch.float32)
+            for g in range(g_start, g_end):
+                j0 = g * gs
+                j1 = j0 + gs
+                loc0 = j0 - t0
+                loc1 = loc0 + gs
+                P_g = P[:, j0:j1]
+                G_g = G_tile[:, loc0:loc1]
+                H_gg = H_c[j0:j1, j0:j1]
+                num = (P_g * G_g).sum(dim=1)
+                den = (torch.mm(P_g, H_gg) * P_g).sum(dim=1).clamp(min=1e-12)
+                s_old = inv_sc[:, g]
+                s_new = (s_old - num / den).clamp(min=1e-7)
+                ds = s_new - s_old
+                dL = ds * (2.0 * num + ds * den)
+                acc = torch.where(dL < -1e-12, ds, torch.zeros_like(ds))
+                inv_sc[:, g] = s_old + acc
+                D_g = P_g * acc.unsqueeze(1)
+                D_tile[:, loc0:loc1] = D_g
+                G_tile.addmm_(D_g, H_c[j0:j1, t0:t1], beta=1.0, alpha=1.0)
+            if t0 > 0:
+                G[:, :t0].addmm_(D_tile, H_c[t0:t1, :t0], beta=1.0, alpha=1.0)
+            if t1 < N:
+                G[:, t1:].addmm_(D_tile, H_c[t0:t1, t1:], beta=1.0, alpha=1.0)
+            G[:, t0:t1].copy_(G_tile)
 
+    del G
     inv_eff = _round_inv_scales_e8p(inv_sc, scale_format)
     c_new = (1.0 / inv_eff.clamp(min=1e-12)).contiguous()
     Q_out = (P * inv_eff.repeat_interleave(gs, dim=1)).contiguous()
+    del P
     return Q_out, c_new, inv_eff
 
 
@@ -1809,8 +1826,9 @@ def gptq_e8p12_pack_2bit_hip(
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
 
+    del W_work, Err_scaled, U_diag_inv, U_c
     if H_rot is not None and cd_sweeps > 0:
-        H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
+        H_c = H_rot.to(device=Q_rot.device, dtype=torch.float32).contiguous()
         H_inv8 = _preinvert_h_diag8(H_c)
         _run_cd_sweeps_e8p12(Q_rot, W_rot, packed_out, c_2d, H_c, H_inv8, cd_sweeps)
     return Q_rot, packed_out
@@ -1825,14 +1843,21 @@ def pack_e8p12_2bit_opt_hip(
     cd_sweeps: int = 2,
     scale_format: str = "strata_u8",
     alt_rounds: int = 2,
+    release_u: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Unified optimal-scale + exact 65,536-pt QuIP# E8P12 GPTQ + CD + alternating Hessian scale refit."""
-    H_c = H_rot.to(device=W_rot.device, dtype=torch.float32).contiguous()
-    h_diag = H_c.diagonal().clamp(min=1e-12)
+    h_diag = H_rot.diagonal().to(device=W_rot.device, dtype=torch.float32).clamp(min=1e-12)
     c_init = opt_scale_e8p12_2bit_hip(W_rot, h_diag, group_size=group_size)
-    Q_rot, pk_u8 = gptq_e8p12_pack_2bit_hip(W_rot, U, c_init, H_rot=H_c, cd_sweeps=cd_sweeps)
-    c_cur = c_init
+    Q_rot, pk_u8 = gptq_e8p12_pack_2bit_hip(W_rot, U, c_init, H_rot=None, cd_sweeps=0)
+    if release_u and U.is_cuda:
+        U.untyped_storage().resize_(0)
+    if W_rot.shape[1] >= 12288 and W_rot.is_cuda:
+        torch.cuda.empty_cache()
+    H_c = H_rot.to(device=W_rot.device, dtype=torch.float32).contiguous()
     H_inv8 = _preinvert_h_diag8(H_c) if cd_sweeps > 0 else None
+    if cd_sweeps > 0 and H_inv8 is not None:
+        _run_cd_sweeps_e8p12(Q_rot, W_rot, pk_u8, c_init, H_c, H_inv8, cd_sweeps)
+    c_cur = c_init
     n_alt = max(1, int(alt_rounds))
     for _ in range(n_alt):
         Q_rot, c_cur, inv_eff = refine_scales_hessian_e8p(

@@ -15,6 +15,7 @@ from octaquanta.arch_adapters import (
     GemmaAdapter,
     LlamaAdapter,
     MixtralAdapter,
+    MuseGlimmerAdapter,
     Qwen3Adapter,
     Qwen3MoEAdapter,
     _apply_rope_interleaved,
@@ -214,7 +215,7 @@ def test_real_hf_layer0_parity() -> None:
         sd = snaps[-1]
         cfg = json.loads((sd / "config.json").read_text(encoding="utf-8"))
         ad = detect_adapter(cfg)
-        model = AutoModelForCausalLM.from_pretrained(str(sd), dtype=torch.float32, device_map="cpu")
+        model = AutoModelForCausalLM.from_pretrained(str(sd), dtype=torch.float32, device_map="cpu", local_files_only=True)  # nosec B615
         model.eval()
         torch.manual_seed(7)
         x = torch.randn((2, 16, ad.spec.hidden_size), dtype=torch.float32) * 0.1
@@ -562,6 +563,235 @@ def test_review_fix_validations() -> None:
     print("  PASS: all CodeRabbit fix validations passed")
 
 
+def test_muse_glimmer_adapter() -> None:
+    print("[10/10] Muse Glimmer 1.5 adapter, norm shifts, RoPE permute & calib parity ...")
+    real_cfg_p = Path(r"C:\projects\ODC OCTAQUANTA ENHANCMENT\checkpoints\Muse-Glimmer-1.5-30B\config.json")
+    if real_cfg_p.exists():
+        cfg = json.loads(real_cfg_p.read_text(encoding="utf-8"))
+    else:
+        cfg = {
+            "model_type": "muse_glimmer",
+            "text_config": {
+                "model_type": "muse_glimmer_text",
+                "hidden_size": 6656,
+                "intermediate_size": 19968,
+                "num_hidden_layers": 52,
+                "num_attention_heads": 32,
+                "num_key_value_heads": 2,
+                "head_dim": 128,
+                "sliding_window": 2048,
+                "layer_types": ["sliding_attention", "sliding_attention", "sliding_attention", "full_attention"] * 13,
+                "layer_rope_theta": [500000.0, 500000.0, 500000.0, 0] * 13,
+                "rms_norm_eps": 1e-5,
+                "post_norm_eps": 1e-8,
+                "qk_scale_factor": 3.87,
+                "output_multiplier": 0.19611613513818404,
+                "final_logit_softcapping": 20.0,
+                "vocab_size": 202048,
+                "tie_word_embeddings": False,
+                "bos_token_id": 200000,
+                "eos_token_id": 200001,
+            },
+        }
+    ad = detect_adapter(cfg)
+    assert isinstance(ad, MuseGlimmerAdapter)
+    s = ad.spec
+    assert s.family == "muse_glimmer" and s.n_layers == 52 and s.hidden_size == 6656
+    assert s.embed_norm is True and s.attn_gate is True
+    assert s.final_norm_plus1 is False and s.qk_norm_plus1 is False
+    assert abs(s.post_norm_eps - 1e-8) < 1e-12 and abs(s.rms_norm_eps - 1e-5) < 1e-12
+    assert abs(s.final_logit_softcap - 20.0) < 1e-6 and abs(s.logit_scale - 0.19611613513818404) < 1e-6
+    assert ad.layer_has_sliding_window(0) is True and ad.layer_has_sliding_window(3) is False
+    assert 0 not in s.no_rope_layers and 3 in s.no_rope_layers and len(s.no_rope_layers) == 13
+
+    projs = {p.gguf_name: p for p in ad.layer_projections(0)}
+    assert len(projs) == 8
+    assert projs["blk.0.attn_q.weight"].quantizable is True
+    assert projs["blk.0.attn_gate.weight"].quantizable is True
+    assert projs["blk.0.attn_output.weight"].quantizable is True
+    assert projs["blk.0.ffn_gate.weight"].quantizable is True
+    assert projs["blk.0.ffn_up.weight"].quantizable is True
+    assert projs["blk.0.ffn_down.weight"].quantizable is True
+    assert projs["blk.0.attn_k.weight"].quantizable is False, "tiny kv_dim=256 k_proj must stay Q8/S8_K"
+    assert projs["blk.0.attn_v.weight"].quantizable is False, "tiny kv_dim=256 v_proj must stay Q8/S8_K"
+
+    # Norm transforms (+1 on layer norms only, NOT on output_norm)
+    t = torch.tensor([0.25, -0.5])
+    assert torch.allclose(ad.gguf_norm_transform(t, "model.layers.0.input_layernorm.weight"), t + 1.0)
+    assert torch.allclose(ad.gguf_norm_transform(t, "model.layers.0.post_feedforward_layernorm.weight"), t + 1.0)
+    assert torch.allclose(ad.gguf_norm_transform(t, "output_norm.weight"), t)
+    sn = ad.synthesized_layer_norms(0)
+    assert torch.allclose(sn["model.layers.0.self_attn.q_norm.weight"][1], torch.full((128,), 3.87))
+    assert torch.allclose(sn["model.layers.0.self_attn.k_norm.weight"][1], torch.ones(128))
+
+    # RoPE permute / unpermute: explicit layout check (cannot pass with identity) + round-trip
+    wq_small = torch.arange(s.n_heads * s.head_dim * 2, dtype=torch.float32).view(s.n_heads * s.head_dim, 2)
+    wq_perm = ad.gguf_rope_permute(projs["blk.0.attn_q.weight"], wq_small)
+    hd = s.head_dim
+    # First head: row 0 -> 0, row 1 -> hd//2, row 2 -> 1, row 3 -> hd//2 + 1
+    assert torch.equal(wq_perm[0], wq_small[0])
+    assert torch.equal(wq_perm[1], wq_small[hd // 2])
+    assert torch.equal(wq_perm[2], wq_small[1])
+    assert torch.equal(wq_perm[3], wq_small[hd // 2 + 1])
+    assert not torch.equal(wq_perm, wq_small)
+    assert torch.equal(ad.gguf_rope_unpermute(projs["blk.0.attn_q.weight"], wq_perm), wq_small)
+
+    wk_small = torch.arange(s.n_kv_heads * s.head_dim * 2, dtype=torch.float32).view(s.n_kv_heads * s.head_dim, 2)
+    wk_perm = ad.gguf_rope_permute(projs["blk.0.attn_k.weight"], wk_small)
+    assert torch.equal(wk_perm[1], wk_small[hd // 2])
+    assert not torch.equal(wk_perm, wk_small)
+    assert torch.equal(ad.gguf_rope_unpermute(projs["blk.0.attn_k.weight"], wk_perm), wk_small)
+
+    # Tiny synthetic Muse Glimmer layer 0 (sliding+RoPE) and layer 3 (global+NoPE) vs independent reference
+    def _ref_rmsnorm_p1(x: torch.Tensor, w: torch.Tensor, eps: float) -> torch.Tensor:
+        xf = x.float()
+        return (xf * torch.rsqrt(xf.pow(2).mean(dim=-1, keepdim=True) + eps) * (1.0 + w.float())).to(x.dtype)
+
+    def _ref_muse_layer(
+        h_in: torch.Tensor,
+        ws: dict[str, torch.Tensor],
+        prefix: str,
+        *,
+        use_rope: bool,
+        sliding_window: int,
+        nh: int = 4,
+        nkv: int = 2,
+        hdim: int = 64,
+        rms_eps: float = 1e-5,
+        post_eps: float = 1e-8,
+        qk_scale: float = 3.87,
+        rope_theta: float = 500000.0,
+        rope_factor: float = 1.0,
+    ) -> torch.Tensor:
+        bsz, seq, _ = h_in.shape
+        x = _ref_rmsnorm_p1(h_in, ws[f"{prefix}.input_layernorm.weight"], rms_eps)
+        q = (x @ ws[f"{prefix}.self_attn.q_proj.weight"].T).view(bsz, seq, nh, hdim)
+        k = (x @ ws[f"{prefix}.self_attn.k_proj.weight"].T).view(bsz, seq, nkv, hdim)
+        v = (x @ ws[f"{prefix}.self_attn.v_proj.weight"].T).view(bsz, seq, nkv, hdim)
+        gate = x @ ws[f"{prefix}.self_attn.gate_proj.weight"].T
+        qf = q.float()
+        q = (qf * torch.rsqrt(qf.pow(2).mean(dim=-1, keepdim=True) + rms_eps) * qk_scale).to(h_in.dtype)
+        kf = k.float()
+        k = (kf * torch.rsqrt(kf.pow(2).mean(dim=-1, keepdim=True) + rms_eps)).to(h_in.dtype)
+        q, k, v = q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
+        if use_rope:
+            inv_freq = 1.0 / (rope_theta ** (torch.arange(0, hdim, 2, dtype=torch.float32) / hdim))
+            pos = torch.arange(seq, dtype=torch.float32) / rope_factor
+            freqs = torch.outer(pos, inv_freq)
+            c, sn_ = torch.cos(freqs)[None, None, :, :], torch.sin(freqs)[None, None, :, :]
+            q1, q2 = q[..., : hdim // 2], q[..., hdim // 2 :]
+            k1, k2 = k[..., : hdim // 2], k[..., hdim // 2 :]
+            q = torch.cat([q1 * c - q2 * sn_, q1 * sn_ + q2 * c], dim=-1)
+            k = torch.cat([k1 * c - k2 * sn_, k1 * sn_ + k2 * c], dim=-1)
+        rep = nh // nkv
+        k = k.repeat_interleave(rep, dim=1)
+        v = v.repeat_interleave(rep, dim=1)
+        scores = torch.matmul(q.float(), k.float().transpose(-2, -1)) / (hdim ** 0.5)
+        qi = torch.arange(seq)[:, None]
+        ki = torch.arange(seq)[None, :]
+        mask = ki > qi
+        if sliding_window > 0:
+            mask = mask | ((qi - ki) >= sliding_window)
+        scores = scores.masked_fill(mask[None, None, :, :], float("-inf"))
+        attn = torch.matmul(torch.softmax(scores, dim=-1), v.float()).to(h_in.dtype)
+        attn = attn.transpose(1, 2).contiguous().view(bsz, seq, nh * hdim) * torch.sigmoid(gate)
+        o = _ref_rmsnorm_p1(attn @ ws[f"{prefix}.self_attn.o_proj.weight"].T, ws[f"{prefix}.post_attention_layernorm.weight"], post_eps)
+        h_mid = h_in + o
+        xm = _ref_rmsnorm_p1(h_mid, ws[f"{prefix}.pre_feedforward_layernorm.weight"], rms_eps)
+        ffn = (torch.nn.functional.silu(xm @ ws[f"{prefix}.mlp.gate_proj.weight"].T) * (xm @ ws[f"{prefix}.mlp.up_proj.weight"].T)) @ ws[f"{prefix}.mlp.down_proj.weight"].T
+        return h_mid + _ref_rmsnorm_p1(ffn, ws[f"{prefix}.post_feedforward_layernorm.weight"], post_eps)
+
+    small_cfg = {
+        "model_type": "muse_glimmer",
+        "text_config": {
+            "model_type": "muse_glimmer_text",
+            "hidden_size": 256,
+            "intermediate_size": 512,
+            "num_hidden_layers": 4,
+            "num_attention_heads": 4,
+            "num_key_value_heads": 2,
+            "head_dim": 64,
+            "sliding_window": 4,
+            "layer_types": ["sliding_attention", "sliding_attention", "sliding_attention", "full_attention"],
+            "layer_rope_theta": [500000.0, 500000.0, 500000.0, 0],
+            "rms_norm_eps": 1e-5,
+            "post_norm_eps": 1e-8,
+            "qk_scale_factor": 3.87,
+        },
+    }
+    ad_s = detect_adapter(small_cfg)
+    torch.manual_seed(0)
+    h = torch.randn(1, 6, 256)
+    base_ws = {
+        "input_layernorm.weight": torch.randn(256) * 0.1,
+        "post_attention_layernorm.weight": torch.randn(256) * 0.1,
+        "pre_feedforward_layernorm.weight": torch.randn(256) * 0.1,
+        "post_feedforward_layernorm.weight": torch.randn(256) * 0.1,
+        "self_attn.q_proj.weight": torch.randn(256, 256) * 0.05,
+        "self_attn.k_proj.weight": torch.randn(128, 256) * 0.05,
+        "self_attn.v_proj.weight": torch.randn(128, 256) * 0.05,
+        "self_attn.gate_proj.weight": torch.randn(256, 256) * 0.05,
+        "self_attn.o_proj.weight": torch.randn(256, 256) * 0.05,
+        "mlp.gate_proj.weight": torch.randn(512, 256) * 0.05,
+        "mlp.up_proj.weight": torch.randn(512, 256) * 0.05,
+        "mlp.down_proj.weight": torch.randn(256, 512) * 0.05,
+    }
+    outs: dict[int, torch.Tensor] = {}
+    for il, use_r, sw_l in ((0, True, 4), (3, False, 0)):
+        p = f"model.layers.{il}"
+        ws = {f"{p}.{k}": v for k, v in base_ws.items()}
+        out, h_in = ad_s.forward_layer_calib(il, h, ws)
+        ref = _ref_muse_layer(h, ws, p, use_rope=use_r, sliding_window=sw_l)
+        assert out.shape == h.shape and torch.isfinite(out).all()
+        assert torch.allclose(out, ref, atol=1e-4, rtol=1e-4), f"L{il} max_diff={(out - ref).abs().max().item()}"
+        assert set(h_in.keys()) == {"x_attn", "x_o", "x_mlp", "x_dn"}
+        outs[il] = out
+    assert not torch.allclose(outs[0], outs[3], atol=1e-3), "L0 (sliding+RoPE) must differ from L3 (global+NoPE)"
+
+    # Verify default global-NoPE fallback when layer_types and layer_rope_theta are omitted,
+    # AND linear RoPE scaling propagation into Muse calibration.
+    omitted_cfg = {
+        "model_type": "muse_glimmer",
+        "text_config": {
+            "model_type": "muse_glimmer_text",
+            "hidden_size": 256,
+            "intermediate_size": 512,
+            "num_hidden_layers": 8,
+            "num_attention_heads": 4,
+            "num_key_value_heads": 2,
+            "head_dim": 64,
+            "sliding_window": 4,
+            "rope_scaling": {"type": "linear", "factor": 2.0},
+            "rms_norm_eps": 1e-5,
+            "post_norm_eps": 1e-8,
+            "qk_scale_factor": 3.87,
+        },
+    }
+    ad_o = detect_adapter(omitted_cfg)
+    assert ad_o.spec.no_rope_layers == [3, 7], f"Expected [3, 7], got {ad_o.spec.no_rope_layers}"
+    ws0 = {f"model.layers.0.{k}": v for k, v in base_ws.items()}
+    out_scaled, _ = ad_o.forward_layer_calib(0, h, ws0)
+    ref_scaled = _ref_muse_layer(h, ws0, "model.layers.0", use_rope=True, sliding_window=4, rope_factor=2.0)
+    assert torch.allclose(out_scaled, ref_scaled, atol=1e-4, rtol=1e-4), f"scaled max_diff={(out_scaled - ref_scaled).abs().max().item()}"
+    assert not torch.allclose(out_scaled, outs[0], atol=1e-4), "RoPE linear scaling must change L0 output"
+
+    # Check packaged Q4_K / Q6_K packers directly from octaquanta.kquant_pack
+    from octaquanta.kquant_pack import GGML_TYPE_Q4_K, GGML_TYPE_Q6_K, pack_q4_k_np, pack_q6_k_np
+    w_test = np.random.RandomState(0).randn(4, 256).astype(np.float32) * 0.1
+    assert GGML_TYPE_Q4_K == 12 and pack_q4_k_np(w_test).shape == (4, 144)
+    assert GGML_TYPE_Q6_K == 14 and pack_q6_k_np(w_test).shape == (4, 210)
+
+    # Check StreamingSafetensorsReader prefix alias on real downloaded Muse-Glimmer-1.5-30B dir if present
+    real_dir = real_cfg_p.parent
+    if real_cfg_p.exists() and (real_dir / "model.safetensors.index.json").exists():
+        rdr = StreamingSafetensorsReader(real_dir)
+        assert rdr.has("model.embed_tokens.weight")
+        assert rdr.has("model.norm.weight")
+        assert rdr.has("model.layers.0.self_attn.gate_proj.weight")
+        assert rdr.has("model.layers.51.mlp.down_proj.weight")
+    print("  PASS: Muse Glimmer 1.5 adapter, alias, norms, RoPE & calib forward verified")
+
+
 def main() -> None:
     test_adapter_detection_and_fallbacks()
     test_block_rht_weight_roundtrip()
@@ -572,6 +802,7 @@ def main() -> None:
     test_strata_v2_moe_roundtrip()
     test_moe_and_deepseek_calib_forward()
     test_review_fix_validations()
+    test_muse_glimmer_adapter()
     print("\nALL ARCH ADAPTER TESTS PASSED.")
 
 

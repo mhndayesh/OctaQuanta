@@ -94,21 +94,30 @@ def _pack_strata_tier2_hdr(inv_scale_64: np.ndarray, payload: np.ndarray, sb_byt
     return out.reshape(-1)
 
 
-def _gptq_u_from_h_inv(H_rot: torch.Tensor, damp_rel: float = 0.01) -> Tuple[torch.Tensor, torch.Tensor]:
+def _gptq_u_from_h_inv(H_rot: torch.Tensor, damp_rel: float = 0.01, release_input: bool = False) -> Tuple[torch.Tensor, torch.Tensor]:
     """Build damped symmetric Hessian Hs and upper Cholesky factor U of Hs^-1 (matches _prep_hessian_rot)."""
     Hs = 0.5 * (H_rot + H_rot.T)
+    if release_input and H_rot.is_cuda:
+        H_rot.untyped_storage().resize_(0)
     diag_mean = float(Hs.diag().mean().item())
     damp = max(1e-6, damp_rel * max(diag_mean, 1e-6))
-    Hs = Hs.clone()
     Hs.diagonal().add_(damp)
+    big_cpu_stage = Hs.is_cuda and Hs.numel() >= (12288 * 12288)
     try:
         L = torch.linalg.cholesky(Hs)
     except RuntimeError:
         Hs.diagonal().add_(damp * 10.0 + 1e-3)
         L = torch.linalg.cholesky(Hs)
-    H_inv = torch.cholesky_inverse(L)
-    U = torch.linalg.cholesky(0.5 * (H_inv + H_inv.T), upper=True).contiguous()
-    return Hs, U
+    Hs_out = Hs.cpu() if big_cpu_stage else Hs
+    if big_cpu_stage:
+        del Hs
+        torch.cuda.empty_cache()
+    H_inv = torch.cholesky_inverse(L, out=L)
+    H_sym = 0.5 * (H_inv + H_inv.T)
+    del H_inv
+    U = torch.linalg.cholesky(H_sym, upper=True).contiguous()
+    del H_sym
+    return Hs_out, U
 
 
 def pack_odce8_e8p12_gguf(
@@ -335,16 +344,21 @@ def pack_q8_0(w_f32: np.ndarray) -> np.ndarray:
     orig = w_f32.shape
     K = orig[-1]
     assert K % 32 == 0
-    x = np.ascontiguousarray(w_f32, dtype=np.float32).reshape(-1, K // 32, 32)
-    amax = np.max(np.abs(x), axis=2)
-    d = (amax / 127.0).astype(np.float16)
-    d_f32 = d.astype(np.float32)
-    id_ = np.zeros_like(d_f32)
-    np.divide(1.0, d_f32, out=id_, where=d_f32 != 0)
-    qs = np.clip(np.rint(x * id_[..., None]), -127, 127).astype(np.int8)
-    out = np.empty((x.shape[0], x.shape[1], 34), dtype=np.uint8)
-    out[..., :2] = d.view(np.uint8).reshape(x.shape[0], x.shape[1], 2)
-    out[..., 2:] = qs.view(np.uint8)
+    x_all = np.ascontiguousarray(w_f32, dtype=np.float32).reshape(-1, K // 32, 32)
+    n_rows, n_blk, _ = x_all.shape
+    out = np.empty((n_rows, n_blk, 34), dtype=np.uint8)
+    row_chunk = 8192
+    for r0 in range(0, n_rows, row_chunk):
+        r1 = min(n_rows, r0 + row_chunk)
+        x = x_all[r0:r1]
+        amax = np.max(np.abs(x), axis=2)
+        d = (amax / 127.0).astype(np.float16)
+        d_f32 = d.astype(np.float32)
+        id_ = np.zeros_like(d_f32)
+        np.divide(1.0, d_f32, out=id_, where=d_f32 != 0)
+        qs = np.clip(np.rint(x * id_[..., None]), -127, 127).astype(np.int8)
+        out[r0:r1, :, :2] = d.view(np.uint8).reshape(r1 - r0, n_blk, 2)
+        out[r0:r1, :, 2:] = qs.view(np.uint8)
     return out.reshape(-1)
 
 

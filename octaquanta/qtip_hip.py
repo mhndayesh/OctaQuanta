@@ -506,8 +506,9 @@ def refine_scales_hessian_qtip(
     H_rot: torch.Tensor,
     scale_format: str = "strata_u8",
     sweeps: int = 2,
+    tile_groups: int = 16,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """2-pass Gauss-Seidel exact Hessian scale refit over frozen QTIP trellis codes."""
+    """2-pass blocked-G Gauss-Seidel exact Hessian scale refit over frozen QTIP trellis codes."""
     M, N = W_rot.shape
     n_grp = c_scale_2d.size(1)
     gs = N // n_grp
@@ -515,30 +516,46 @@ def refine_scales_hessian_qtip(
     W_f = W_rot.to(device=W_rot.device, dtype=torch.float32)
     P = (Q_rot * c_scale_2d.repeat_interleave(gs, dim=1)).contiguous()
     inv_sc = (1.0 / c_scale_2d.clamp(min=1e-12)).clone()
-    Q_cur = Q_rot.clone()
-    G = torch.mm(Q_cur - W_f, H_c)
+    G = torch.mm(Q_rot - W_f, H_c)
+    tg = max(1, int(tile_groups))
 
     for _ in range(max(1, int(sweeps))):
-        for g in range(n_grp):
-            j0 = g * gs
-            j1 = j0 + gs
-            P_g = P[:, j0:j1]
-            G_g = G[:, j0:j1]
-            H_gg = H_c[j0:j1, j0:j1]
-            num = (P_g * G_g).sum(dim=1)
-            den = (torch.mm(P_g, H_gg) * P_g).sum(dim=1).clamp(min=1e-12)
-            s_old = inv_sc[:, g]
-            s_new = (s_old - num / den).clamp(min=1e-7)
-            ds = s_new - s_old
-            dL = ds * (2.0 * num + ds * den)
-            acc = torch.where(dL < -1e-12, ds, torch.zeros_like(ds))
-            inv_sc[:, g] = s_old + acc
-            Q_cur[:, j0:j1] = P_g * inv_sc[:, g : g + 1]
-            G.addmm_(P_g * acc.unsqueeze(1), H_c[j0:j1, :], beta=1.0, alpha=1.0)
+        for g_start in range(0, n_grp, tg):
+            g_end = min(n_grp, g_start + tg)
+            t0 = g_start * gs
+            t1 = g_end * gs
+            G_tile = G[:, t0:t1].clone()
+            D_tile = torch.zeros((M, t1 - t0), device=W_f.device, dtype=torch.float32)
+            for g in range(g_start, g_end):
+                j0 = g * gs
+                j1 = j0 + gs
+                loc0 = j0 - t0
+                loc1 = loc0 + gs
+                P_g = P[:, j0:j1]
+                G_g = G_tile[:, loc0:loc1]
+                H_gg = H_c[j0:j1, j0:j1]
+                num = (P_g * G_g).sum(dim=1)
+                den = (torch.mm(P_g, H_gg) * P_g).sum(dim=1).clamp(min=1e-12)
+                s_old = inv_sc[:, g]
+                s_new = (s_old - num / den).clamp(min=1e-7)
+                ds = s_new - s_old
+                dL = ds * (2.0 * num + ds * den)
+                acc = torch.where(dL < -1e-12, ds, torch.zeros_like(ds))
+                inv_sc[:, g] = s_old + acc
+                D_g = P_g * acc.unsqueeze(1)
+                D_tile[:, loc0:loc1] = D_g
+                G_tile.addmm_(D_g, H_c[j0:j1, t0:t1], beta=1.0, alpha=1.0)
+            if t0 > 0:
+                G[:, :t0].addmm_(D_tile, H_c[t0:t1, :t0], beta=1.0, alpha=1.0)
+            if t1 < N:
+                G[:, t1:].addmm_(D_tile, H_c[t0:t1, t1:], beta=1.0, alpha=1.0)
+            G[:, t0:t1].copy_(G_tile)
 
+    del G
     inv_eff = _round_inv_scales_qtip(inv_sc, scale_format)
     c_new = (1.0 / inv_eff.clamp(min=1e-12)).contiguous()
     Q_out = (P * inv_eff.repeat_interleave(gs, dim=1)).contiguous()
+    del P
     return Q_out, c_new, inv_eff
 
 
@@ -551,26 +568,46 @@ def _run_cd_sweeps_qtip(
     H_c: torch.Tensor,
     K: int,
     cd_sweeps: int,
+    tile_sbs: int = 4,
 ) -> None:
     if cd_sweeps <= 0:
         return
     M, N = W_rot.shape
+    n_sb = N // 256
     h_diag = H_c.diagonal().clamp(min=1e-12)
     G = torch.mm(Q_rot - W_rot.to(device=W_rot.device, dtype=torch.float32), H_c)
+    tsb = max(1, int(tile_sbs))
     for _ in range(int(cd_sweeps)):
-        for sb, j0 in enumerate(range(0, N, 256)):
-            j1 = j0 + 256
-            hd_sb = h_diag[j0:j1]
-            X_cand = Q_rot[:, j0:j1] - G[:, j0:j1] / hd_sb.unsqueeze(0)
-            Q_cand, pk_cand = _viterbi_sb256(X_cand, hd_sb, c_scale_2d, K, N, j0)
-            D = Q_cand - Q_rot[:, j0:j1]
-            H_sub = H_c[j0:j1, j0:j1]
-            dL = (D * (2.0 * G[:, j0:j1] + torch.mm(D, H_sub))).sum(dim=1)
-            mask = (dL < -1e-12).unsqueeze(1)
-            D_acc = torch.where(mask, D, torch.zeros_like(D))
-            Q_rot[:, j0:j1] = torch.where(mask, Q_cand, Q_rot[:, j0:j1])
-            packed_out[:, sb, :] = torch.where(mask, pk_cand, packed_out[:, sb, :])
-            G.addmm_(D_acc, H_c[j0:j1, :], beta=1.0, alpha=1.0)
+        for sb_start in range(0, n_sb, tsb):
+            sb_end = min(n_sb, sb_start + tsb)
+            t0 = sb_start * 256
+            t1 = sb_end * 256
+            G_tile = G[:, t0:t1].clone()
+            D_tile = torch.zeros((M, t1 - t0), device=W_rot.device, dtype=torch.float32)
+            for sb in range(sb_start, sb_end):
+                j0 = sb * 256
+                j1 = j0 + 256
+                loc0 = j0 - t0
+                loc1 = loc0 + 256
+                hd_sb = h_diag[j0:j1]
+                G_sb = G_tile[:, loc0:loc1]
+                X_cand = Q_rot[:, j0:j1] - G_sb / hd_sb.unsqueeze(0)
+                Q_cand, pk_cand = _viterbi_sb256(X_cand, hd_sb, c_scale_2d, K, N, j0)
+                D = Q_cand - Q_rot[:, j0:j1]
+                H_sub = H_c[j0:j1, j0:j1]
+                dL = (D * (2.0 * G_sb + torch.mm(D, H_sub))).sum(dim=1)
+                mask = (dL < -1e-12).unsqueeze(1)
+                D_acc = torch.where(mask, D, torch.zeros_like(D))
+                Q_rot[:, j0:j1] = torch.where(mask, Q_cand, Q_rot[:, j0:j1])
+                packed_out[:, sb, :] = torch.where(mask, pk_cand, packed_out[:, sb, :])
+                D_tile[:, loc0:loc1] = D_acc
+                G_tile.addmm_(D_acc, H_c[j0:j1, t0:t1], beta=1.0, alpha=1.0)
+            if t0 > 0:
+                G[:, :t0].addmm_(D_tile, H_c[t0:t1, :t0], beta=1.0, alpha=1.0)
+            if t1 < N:
+                G[:, t1:].addmm_(D_tile, H_c[t0:t1, t1:], beta=1.0, alpha=1.0)
+            G[:, t0:t1].copy_(G_tile)
+    del G
 
 
 @torch.no_grad()
@@ -584,6 +621,7 @@ def pack_qtip_opt_hip(
     scale_format: str = "strata_u8",
     use_gptq: bool = True,
     alt_rounds: int = 2,
+    release_u: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Unified QTIP Block-256 GPTQ + Hessian Block CD + alternating Gauss-Seidel scale refit.
     When `use_gptq=False` (or `U`/`H_rot` is None), runs the identity-Hessian fast path
@@ -623,7 +661,6 @@ def pack_qtip_opt_hip(
         Q_rot = (P * inv_eff.unsqueeze(-1)).reshape(M, N).contiguous()
         return Q_rot, packed_out, inv_eff
 
-    H_c = H_rot.to(device=W_work.device, dtype=torch.float32).contiguous()
     U_c = U.to(device=W_work.device, dtype=torch.float32).contiguous()
     W_work = W_work.clone()
     I_256 = torch.eye(256, device=W_work.device, dtype=torch.float32)
@@ -639,6 +676,15 @@ def pack_qtip_opt_hip(
             U_inv = torch.linalg.solve_triangular(U_sub, I_256, upper=True)
             Err_s = torch.mm(W_work[:, j0:j1] - Q_sb, U_inv)
             W_work[:, j1:].addmm_(Err_s, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
+
+    del W_work, I_256
+    if release_u and U_c.is_cuda:
+        U_c.untyped_storage().resize_(0)
+    del U_c
+    if N >= 12288 and W_rot.is_cuda:
+        torch.cuda.empty_cache()
+
+    H_c = H_rot.to(device=W_rot.device, dtype=torch.float32).contiguous()
 
     if cd_sweeps > 0:
         _run_cd_sweeps_qtip(Q_rot, W_rot, packed_out, c_init, H_c, K, cd_sweeps)

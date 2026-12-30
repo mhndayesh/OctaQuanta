@@ -206,6 +206,7 @@ def compute_qep_target(
     alpha_qep: float = 0.5,
     damp_rel: float = 0.05,
     max_rel_shift: float = 0.25,
+    release_inputs: bool = False,
 ) -> torch.Tensor:
     """Damped Quantization Error Propagation (QEP) target weight correction.
 
@@ -215,17 +216,35 @@ def compute_qep_target(
     if alpha_qep <= 0.0:
         return W_orig
     W_f = W_orig.float()
-    H_d = 0.5 * (H_q.float() + H_q.float().T)
+    if release_inputs and H_q.is_cuda:
+        H_d = torch.empty_like(H_q, dtype=torch.float32)
+        H_d.copy_(H_q)
+        H_d.add_(H_q.T).mul_(0.5)
+        H_q.untyped_storage().resize_(0)
+    else:
+        H_d = 0.5 * (H_q.float() + H_q.float().T)
     diag_mean = float(H_d.diag().mean().item())
     damp = max(1e-6, damp_rel * max(diag_mean, 1e-6))
     H_d.diagonal().add_(damp)
-    try:
-        L = torch.linalg.cholesky(H_d)
-        delta_P = torch.cholesky_solve(C_diff.float().T, L).T
-    except RuntimeError:
+    L, info = torch.linalg.cholesky_ex(H_d)
+    if int(info.item()) != 0:
         H_d.diagonal().add_(damp * 10.0 + 1e-3)
-        delta_P = torch.linalg.solve(H_d, C_diff.float().T).T
+        L = torch.linalg.cholesky(H_d)
+    if release_inputs and H_d.is_cuda:
+        H_d.untyped_storage().resize_(0)
+    del H_d
+    if release_inputs and C_diff.is_cuda:
+        B_rhs = C_diff.T.contiguous()
+        C_diff.untyped_storage().resize_(0)
+        delta_P = torch.cholesky_solve(B_rhs, L).T.contiguous()
+        del B_rhs
+    else:
+        delta_P = torch.cholesky_solve(C_diff.float().T, L).T
+    del L
+    if release_inputs and C_diff.is_cuda:
+        C_diff.untyped_storage().resize_(0)
     shift = W_f @ delta_P * float(alpha_qep)
+    del delta_P
     # Clamp shift norm for numerical safety on ill-conditioned layers
     w_norm = float(W_f.norm().item())
     s_norm = float(shift.norm().item())

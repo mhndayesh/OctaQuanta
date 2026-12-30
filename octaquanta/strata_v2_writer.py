@@ -65,20 +65,22 @@ def pack_s8k_strata(w: torch.Tensor | np.ndarray) -> bytes:
     assert wf.ndim == 2 and (wf.shape[1] % 256) == 0, f"S8_K expects 2D cols%256==0, got {wf.shape}"
     rows, cols = wf.shape
     n_sb = cols // 256
-    g64 = wf.reshape(rows, n_sb, 4, 64)
-    amax = np.abs(g64).max(axis=-1)  # [rows, n_sb, 4]
-    s64 = np.maximum(amax / 127.0, 1e-12)
-    D_f32 = s64.max(axis=-1)  # [rows, n_sb]
-    D_f16 = D_f32.astype(np.float16)
-    D_rt = np.maximum(D_f16.astype(np.float32), 1e-12)
-    u8 = np.clip(np.rint(255.0 * s64 / D_rt[..., None]), 1.0, 255.0).astype(np.uint8)
-    eff = D_rt[..., None] * (u8.astype(np.float32) / 255.0)
-    q = np.clip(np.rint(g64 / eff[..., None]), -127.0, 127.0).astype(np.int8)
-
     out = np.empty((rows, n_sb, 262), dtype=np.uint8)
-    out[:, :, 0:2] = D_f16.view(np.uint8).reshape(rows, n_sb, 2)
-    out[:, :, 2:6] = u8
-    out[:, :, 6:262] = q.view(np.uint8).reshape(rows, n_sb, 256)
+    row_chunk = 8192
+    for r0 in range(0, rows, row_chunk):
+        r1 = min(rows, r0 + row_chunk)
+        g64 = wf[r0:r1].reshape(r1 - r0, n_sb, 4, 64)
+        amax = np.abs(g64).max(axis=-1)
+        s64 = np.maximum(amax / 127.0, 1e-12)
+        D_f32 = s64.max(axis=-1)
+        D_f16 = D_f32.astype(np.float16)
+        D_rt = np.maximum(D_f16.astype(np.float32), 1e-12)
+        u8 = np.clip(np.rint(255.0 * s64 / D_rt[..., None]), 1.0, 255.0).astype(np.uint8)
+        eff = D_rt[..., None] * (u8.astype(np.float32) / 255.0)
+        q = np.clip(np.rint(g64 / eff[..., None]), -127.0, 127.0).astype(np.int8)
+        out[r0:r1, :, 0:2] = D_f16.view(np.uint8).reshape(r1 - r0, n_sb, 2)
+        out[r0:r1, :, 2:6] = u8
+        out[r0:r1, :, 6:262] = q.view(np.uint8).reshape(r1 - r0, n_sb, 256)
     return out.tobytes()
 
 

@@ -305,7 +305,7 @@ def pack_s4k_opt_hip(
     assert N % QK_S4K_SB == 0, f"S4_K requires N % 256 == 0, got {N}"
     assert group_size == S4K_GROUP_SIZE
 
-    H_diag = H_rot.float().diagonal() if H_rot is not None else torch.ones(N, device=Wf.device, dtype=torch.float32)
+    H_diag = H_rot.diagonal().to(device=Wf.device, dtype=torch.float32) if H_rot is not None else torch.ones(N, device=Wf.device, dtype=torch.float32)
     eff = opt_scale_s4k_hip(Wf, H_diag, group_size=group_size)
     eff_q, _, _ = quantize_s4k_strata_subscales_f32(eff)
 

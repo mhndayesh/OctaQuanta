@@ -56,6 +56,7 @@ from .export_odce8_qwen4_gguf import (
 )
 from .odc_e8_runtime import (
     make_rht_signs_for_dim,
+    rht_block_forward,
     rht_block_inverse,
     rotate_weight_block_rht,
 )
@@ -138,40 +139,39 @@ class StreamingSafetensorsReader:
                         raw_map[k] = sf
         self.weight_map = dict(raw_map)
         self._alias_map: dict[str, str] = {}
-        # Alias multimodal prefixes (e.g. Gemma 3 `language_model.model.*`) when bare `model.*` is absent
+        # Alias multimodal prefixes (e.g. Muse Glimmer `model.language_model.*`, Gemma 3 `language_model.model.*`)
         for k, sf in raw_map.items():
-            if k.startswith("language_model."):
+            alias = None
+            if k.startswith("model.language_model."):
+                alias = "model." + k[len("model.language_model."):]
+            elif k.startswith("language_model."):
                 alias = k[len("language_model."):]
-                if alias not in self.weight_map:
-                    self.weight_map[alias] = sf
-                    self._alias_map[alias] = k
+            if alias is not None and alias not in self.weight_map:
+                self.weight_map[alias] = sf
+                self._alias_map[alias] = k
         self._handles: dict[Path, Any] = {}
 
     def has(self, key: str) -> bool:
         return key in self.weight_map
 
     def _handle(self, path: Path):
-        h = self._handles.get(path)
-        if h is None:
-            # Keep at most 2 open shards to bound memory-mapped address space
-            if len(self._handles) >= 2:
-                self._handles.clear()
-            h = safe_open(str(path), framework="pt", device="cpu")
-            self._handles[path] = h
-        return h
+        return safe_open(str(path), framework="pt", device="cpu")
 
     def get_tensor(self, key: str, dequant_fp8: bool = True) -> torch.Tensor:
         if key not in self.weight_map:
             raise KeyError(f"Tensor not found in {self.src_dir}: {key}")
         raw_key = self._alias_map.get(key, key)
-        w = self._handle(self.weight_map[key]).get_tensor(raw_key)
+        with safe_open(str(self.weight_map[key]), framework="pt", device="cpu") as f:
+            w = f.get_tensor(raw_key).clone()
         if dequant_fp8 and w.dtype in (torch.float8_e4m3fn, torch.float8_e4m3fnuz):
             sc_key = f"{key}_scale_inv"
             raw_sc_key = f"{raw_key}_scale_inv"
             if sc_key in self.weight_map:
-                sc = self._handle(self.weight_map[sc_key]).get_tensor(self._alias_map.get(sc_key, sc_key))
+                with safe_open(str(self.weight_map[sc_key]), framework="pt", device="cpu") as fsc:
+                    sc = fsc.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
             elif raw_sc_key in self.weight_map:
-                sc = self._handle(self.weight_map[raw_sc_key]).get_tensor(raw_sc_key)
+                with safe_open(str(self.weight_map[raw_sc_key]), framework="pt", device="cpu") as fsc:
+                    sc = fsc.get_tensor(raw_sc_key).clone()
             else:
                 raise KeyError(
                     f"FP8 weight {key!r} is missing required scale tensor {sc_key!r} "
@@ -182,10 +182,37 @@ class StreamingSafetensorsReader:
 
     def load_layer_weights(self, layer_idx: int) -> dict[str, torch.Tensor]:
         prefix = f"model.layers.{layer_idx}."
+        keys = [k for k in self.weight_map if k.startswith(prefix) and not k.endswith("_scale_inv")]
+        by_shard: dict[Path, list[str]] = {}
+        for k in keys:
+            by_shard.setdefault(self.weight_map[k], []).append(k)
         out: dict[str, torch.Tensor] = {}
-        for k in list(self.weight_map.keys()):
-            if k.startswith(prefix) and not k.endswith("_scale_inv"):
-                out[k] = self.get_tensor(k, dequant_fp8=True)
+        for shard_path, shard_keys in by_shard.items():
+            with safe_open(str(shard_path), framework="pt", device="cpu") as f:
+                for k in shard_keys:
+                    raw_key = self._alias_map.get(k, k)
+                    w = f.get_tensor(raw_key).clone()
+                    if w.dtype in (torch.float8_e4m3fn, torch.float8_e4m3fnuz):
+                        sc_key = f"{k}_scale_inv"
+                        raw_sc_key = f"{raw_key}_scale_inv"
+                        if sc_key in self.weight_map and self.weight_map[sc_key] == shard_path:
+                            sc = f.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
+                        elif sc_key in self.weight_map:
+                            with safe_open(str(self.weight_map[sc_key]), framework="pt", device="cpu") as fsc:
+                                sc = fsc.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
+                        elif raw_sc_key in self.weight_map and self.weight_map[raw_sc_key] == shard_path:
+                            sc = f.get_tensor(raw_sc_key).clone()
+                        elif raw_sc_key in self.weight_map:
+                            with safe_open(str(self.weight_map[raw_sc_key]), framework="pt", device="cpu") as fsc:
+                                sc = fsc.get_tensor(raw_sc_key).clone()
+                        else:
+                            raise KeyError(
+                                f"FP8 weight {k!r} is missing required scale tensor {sc_key!r} "
+                                f"(refusing to return unscaled raw FP8 values)"
+                            )
+                        out[k] = _dequant_fp8_block(w, sc, self.fp8_block_size)
+                    else:
+                        out[k] = w
         return out
 
 
@@ -234,6 +261,11 @@ def _get_template_kvs(
 
 
 def _pack_raw_tensor_gguf(w_f32: np.ndarray, embed_type: str) -> tuple[np.ndarray, int]:
+    if w_f32.ndim == 2 and (w_f32.shape[1] % 256) == 0 and embed_type in ("q4_k", "q6_k"):
+        from .kquant_pack import GGML_TYPE_Q4_K, GGML_TYPE_Q6_K, pack_q4_k_np, pack_q6_k_np
+        if embed_type == "q4_k":
+            return pack_q4_k_np(w_f32), GGML_TYPE_Q4_K
+        return pack_q6_k_np(w_f32), GGML_TYPE_Q6_K
     if w_f32.ndim == 2 and embed_type == "q8_0" and (w_f32.shape[1] % 32) == 0:
         return pack_q8_0(w_f32), GGML_TYPE_Q8_0
     return np.ascontiguousarray(w_f32, dtype=np.float16), GGML_TYPE_F16
@@ -266,32 +298,52 @@ def _quantize_linear_tier2(
     alt_rounds: int,
     damp_rel: float,
     device: torch.device,
+    low_vram: bool = False,
 ) -> tuple[bytes, torch.Tensor, float]:
     """Quantize a single 2D matrix with Block-256 RHT + Tier 2 codec.
 
     Returns `(raw_sb_bytes, W_q_unrotated_f32, w_rel)`.
     """
-    Wd = W_f32.to(device=device, dtype=torch.float32)
-    Hd = H_f32.to(device=device, dtype=torch.float32)
     s_in_d = s_in.to(device=device)
     s_out_d = s_out.to(device=device)
 
+    big_h = W_f32.shape[1] >= 12288 and device.type == "cuda"
+    low_vram_h = big_h and low_vram
+    if low_vram_h:
+        H_in = rht_block_forward(H_f32.float(), s_in.cpu(), 256)
+        H_rot = rht_block_forward(H_in.T.contiguous(), s_in.cpu(), 256).T.contiguous()
+        del H_in
+        Hs, U_cpu = _gptq_u_from_h_inv(H_rot, damp_rel=damp_rel, release_input=False)
+        del H_rot
+        U = U_cpu.to(device=device, dtype=torch.float32)
+        del U_cpu
+    else:
+        Hd = H_f32.to(device=device, dtype=torch.float32)
+        H_in = rht_block_forward(Hd, s_in_d, 256)
+        del Hd
+        H_rot = rht_block_forward(H_in.T.contiguous(), s_in_d, 256).T.contiguous()
+        del H_in
+        Hs, U = _gptq_u_from_h_inv(H_rot, damp_rel=damp_rel, release_input=big_h)
+        del H_rot
+        if big_h:
+            Hs = Hs.cpu()
+            torch.cuda.empty_cache()
+
+    Wd = W_f32.to(device=device, dtype=torch.float32)
     W_rot = rotate_weight_block_rht(Wd, s_in_d, s_out_d, 256)
-    H_rot = rotate_weight_block_rht(Hd, s_in_d, s_in_d, 256)
-    H_rot = 0.5 * (H_rot + H_rot.T)
-    Hs, U = _gptq_u_from_h_inv(H_rot, damp_rel=damp_rel)
+    del Wd
 
     if codec == "e8p12":
         Q_rot, pk, eff = pack_e8p12_2bit_opt_hip(
-            W_rot, U, Hs, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds
+            W_rot, U, Hs, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds, release_u=big_h
         )
     elif codec == "qtip25":
         Q_rot, pk, eff = pack_qtip_opt_hip(
-            W_rot, U, Hs, bits=2.5, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds
+            W_rot, U, Hs, bits=2.5, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds, release_u=big_h
         )
     elif codec == "qtip30":
         Q_rot, pk, eff = pack_qtip_opt_hip(
-            W_rot, U, Hs, bits=3.0, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds
+            W_rot, U, Hs, bits=3.0, group_size=64, cd_sweeps=cd_sweeps, scale_format="strata_u8", alt_rounds=alt_rounds, release_u=big_h
         )
     elif codec == "s4k":
         Q_rot, pk, eff = pack_s4k_opt_hip(
@@ -300,17 +352,23 @@ def _quantize_linear_tier2(
     else:
         raise ValueError(f"Unsupported uniform codec: {codec!r}")
 
+    del Hs, U, W_rot
     raw_bytes = pack_strata_sb_bytes(pk, eff, codec)
     W_q = rht_block_inverse(
         rht_block_inverse(Q_rot.float(), s_in_d, 256).T.contiguous(),
         s_out_d,
         256,
     ).T.contiguous()
-    w_rel = float((Wd - W_q).norm().item() / max(1e-12, Wd.norm().item()))
+    del Q_rot, pk, eff
+    Wd_chk = W_f32.to(device=device, dtype=torch.float32)
+    w_rel = float((Wd_chk - W_q).norm().item() / max(1e-12, Wd_chk.norm().item()))
+    del Wd_chk
+    if big_h:
+        torch.cuda.empty_cache()
     return raw_bytes, W_q, w_rel
 
 
-def _pick_codec_for_proj(codec_mode: str, proj: ProjSpec) -> str:
+def _pick_codec_for_proj(codec_mode: str, proj: ProjSpec, layer_idx: int = 0, n_layers: int = 0) -> str:
     if codec_mode in CODEC_META:
         return codec_mode
     is_dn = proj.role in ("attn_o", "ffn_down") or (
@@ -320,6 +378,11 @@ def _pick_codec_for_proj(codec_mode: str, proj: ProjSpec) -> str:
         return "s4k" if is_dn else "e8p12"
     if codec_mode == "mix_e8p12_qtip30":
         return "qtip30" if is_dn else "e8p12"
+    if codec_mode == "qtip_mix":
+        is_edge = n_layers > 0 and (layer_idx < 4 or layer_idx >= n_layers - 4)
+        if is_edge or is_dn or proj.role in ("attn_qkv", "attn_o"):
+            return "qtip30"
+        return "qtip25"
     raise ValueError(f"Unsupported codec mode: {codec_mode!r}")
 
 
@@ -330,6 +393,8 @@ def _pick_moe_codecs(codec_mode: str) -> tuple[str, str]:
         return "e8p12", "s4k"
     if codec_mode == "mix_e8p12_qtip30":
         return "e8p12", "qtip30"
+    if codec_mode == "qtip_mix":
+        return "qtip25", "qtip30"
     raise ValueError(f"Unsupported codec mode: {codec_mode!r}")
 
 
@@ -353,7 +418,7 @@ def _build_gguf_kvs(
 def _load_calib_ids(src_dir: Path, n_seqs: int, seq_len: int) -> torch.Tensor:
     from transformers import AutoTokenizer
 
-    tok = AutoTokenizer.from_pretrained(str(src_dir), trust_remote_code=False)
+    tok = AutoTokenizer.from_pretrained(str(src_dir), trust_remote_code=False, local_files_only=True)  # nosec B615
     ids = build_diverse_calib_ids(tok, n_seqs=n_seqs, seq_len=seq_len)
     if isinstance(ids, torch.Tensor):
         return ids.long()
@@ -368,10 +433,21 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
     name = args.name or f"{src_dir.name}_odce8_{args.codec}"
 
     enforce_ram_cap(args.ram_cap_gb)
+    cpu_threads = int(getattr(args, "cpu_threads", 9))
+    if cpu_threads > 0:
+        torch.set_num_threads(cpu_threads)
+        try:
+            torch.set_num_interop_threads(min(4, cpu_threads))
+        except RuntimeError:
+            pass
     hw = detect_hardware(args.device)
     apply_hardware_env(hw)
     device = torch.device("cuda" if hw.vendor in ("amd_rocm", "nvidia_cuda") and torch.cuda.is_available() else "cpu")
-    print(f"[OctaQuanta] src={src_dir.name} codec={args.codec} fmt={args.format} device={device} ({hw.vendor}/{hw.arch})")
+    vram_cap_frac = float(getattr(args, "vram_cap_frac", 0.78))
+    low_vram = device.type == "cuda" and 0.0 < vram_cap_frac <= 0.50
+    if device.type == "cuda" and 0.0 < vram_cap_frac < 1.0:
+        torch.cuda.set_per_process_memory_fraction(vram_cap_frac, device=0)
+    print(f"[OctaQuanta] src={src_dir.name} codec={args.codec} fmt={args.format} device={device} ({hw.vendor}/{hw.arch}) vram_cap={vram_cap_frac:.2f} ram_cap={args.ram_cap_gb:.1f}GB")
 
     config = json.loads((src_dir / "config.json").read_text(encoding="utf-8"))
     adapter: ArchAdapter = detect_adapter(config)
@@ -405,9 +481,11 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
     g_map = adapter.global_tensors()
     emb_w = reader.get_tensor(g_map["embed_tokens"], dequant_fp8=True).float()
     h_cur = torch.nn.functional.embedding(calib_ids, emb_w).to(torch.float32)
+    if spec.embed_norm:
+        h_cur = h_cur * torch.rsqrt(h_cur.pow(2).mean(dim=-1, keepdim=True) + spec.rms_norm_eps)
     if spec.embed_scale != 1.0:
         h_cur = h_cur * spec.embed_scale
-    print(f"[OctaQuanta] calib={tuple(calib_ids.shape)} embed={tuple(emb_w.shape)} embed_scale={spec.embed_scale:.4f}")
+    print(f"[OctaQuanta] calib={tuple(calib_ids.shape)} embed={tuple(emb_w.shape)} embed_scale={spec.embed_scale:.4f} embed_norm={spec.embed_norm}")
 
     # Initialize writers
     do_gguf = args.format in ("gguf", "both")
@@ -447,6 +525,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
             emb_raw, emb_fmt = _pack_raw_tensor_strata(emb_w, "S8_K")
             strata_writer.add_trunk_tensor(g_map["embed_tokens"], emb_fmt, list(emb_w.shape), emb_raw)
         del emb_w
+        gc.collect()
 
         # Layer-by-layer closed-loop streaming quantization
         layer_reports: list[dict[str, Any]] = []
@@ -459,12 +538,20 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
             x_mlp_chunks: list[torch.Tensor] = []
             is_moe_layer = adapter.is_layer_moe(il)
             expert_h_acc: dict[str, Any] | None = {"x_chunks": {}, "a_chunks": {}, "n": {}} if is_moe_layer else None
-            chunk_bs = 2 if max(spec.intermediate_size, spec.moe_intermediate_size) >= 12288 else max(1, min(8, h_cur.shape[0]))
+            use_bf16_calib = device.type == "cuda" and max(spec.intermediate_size, spec.hidden_size) >= 12288 and not is_moe_layer
+            chunk_bs = 4 if use_bf16_calib else (2 if max(spec.intermediate_size, spec.moe_intermediate_size) >= 12288 else max(1, min(8, h_cur.shape[0])))
+            if use_bf16_calib:
+                layer_w_gpu = {
+                    k: (v.to(device=device, dtype=torch.bfloat16) if v.ndim >= 2 else v.to(device=device, dtype=torch.float32))
+                    for k, v in layer_w.items()
+                }
+            else:
+                layer_w_gpu = layer_w
             with torch.no_grad():
                 for bi in range(0, h_cur.shape[0], chunk_bs):
-                    hb = h_cur[bi : bi + chunk_bs].to(device=device, dtype=torch.float32)
+                    hb = h_cur[bi : bi + chunk_bs].to(device=device, dtype=(torch.bfloat16 if use_bf16_calib else torch.float32))
                     _, h_in = adapter.forward_layer_calib(
-                        il, hb, layer_w, quant_linears=None, expert_h_acc=expert_h_acc
+                        il, hb, layer_w_gpu, quant_linears=None, expert_h_acc=expert_h_acc
                     )
                     for hk, xv in h_in.items():
                         xf = xv.to(device=device, dtype=torch.float32)
@@ -476,6 +563,9 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                             n_acc[hk] += xf.shape[0]
                         if (not is_moe_layer) and args.qep_alpha > 0.0 and hk == "x_mlp":
                             x_mlp_chunks.append(xf.to(dtype=torch.bfloat16).cpu())
+            del layer_w_gpu
+            if use_bf16_calib:
+                torch.cuda.empty_cache()
             H_map: dict[str, torch.Tensor] = {
                 hk: (0.5 * (hm + hm.T) / float(max(1, n_acc[hk]))).cpu() for hk, hm in h_acc.items()
             }
@@ -484,6 +574,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                 torch.cuda.empty_cache()
 
             quant_linears: dict[str, Callable[[torch.Tensor], torch.Tensor]] = {}
+            quant_w_cpu: dict[str, torch.Tensor] = {}
             proj_stats: dict[str, float] = {}
             gate_hf = f"model.layers.{il}.mlp.gate_proj.weight"
             up_hf = f"model.layers.{il}.mlp.up_proj.weight"
@@ -615,7 +706,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                     continue
 
                 if pr.quantizable:
-                    c_use = _pick_codec_for_proj(args.codec, pr)
+                    c_use = _pick_codec_for_proj(args.codec, pr, il, spec.n_layers)
                     gg_t, st_fmt, _ = CODEC_META[c_use]
                     W_for_quant = W
                     H_for_quant = H_map[pr.h_key]
@@ -631,25 +722,29 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                         and gate_hf in layer_w
                         and up_hf in layer_w
                     ):
-                        W_gate_fp = layer_w[gate_hf].to(device=device, dtype=torch.float32)
-                        W_up_fp = layer_w[up_hf].to(device=device, dtype=torch.float32)
+                        H_map.pop("x_dn", None)
+                        qep_dtype = torch.bfloat16 if use_bf16_calib else torch.float32
+                        W_gate_fp = layer_w[gate_hf].to(device=device, dtype=qep_dtype)
+                        W_up_fp = layer_w[up_hf].to(device=device, dtype=qep_dtype)
+                        W_gate_q_dev = quant_w_cpu[gate_hf].to(device=device, dtype=qep_dtype) if (use_bf16_calib and gate_hf in quant_w_cpu) else None
+                        W_up_q_dev = quant_w_cpu[up_hf].to(device=device, dtype=qep_dtype) if (use_bf16_calib and up_hf in quant_w_cpu) else None
                         use_geglu = "geglu" in spec.ffn_type
                         H_q_dn: torch.Tensor | None = None
                         C_diff: torch.Tensor | None = None
                         n_qep = 0
                         with torch.no_grad():
                             for xc_cpu in x_mlp_chunks:
-                                xc = xc_cpu.to(device=device, dtype=torch.float32)
+                                xc = xc_cpu.to(device=device, dtype=qep_dtype)
                                 g_fp = F.linear(xc, W_gate_fp)
                                 u_fp = F.linear(xc, W_up_fp)
-                                g_q = quant_linears[gate_hf](xc)
-                                u_q = quant_linears[up_hf](xc)
+                                g_q = F.linear(xc, W_gate_q_dev) if W_gate_q_dev is not None else quant_linears[gate_hf](xc)
+                                u_q = F.linear(xc, W_up_q_dev) if W_up_q_dev is not None else quant_linears[up_hf](xc)
                                 if use_geglu:
-                                    a_fp = F.gelu(g_fp, approximate="tanh") * u_fp
-                                    a_q = F.gelu(g_q, approximate="tanh") * u_q
+                                    a_fp = (F.gelu(g_fp, approximate="tanh") * u_fp).float()
+                                    a_q = (F.gelu(g_q, approximate="tanh") * u_q).float()
                                 else:
-                                    a_fp = F.silu(g_fp) * u_fp
-                                    a_q = F.silu(g_q) * u_q
+                                    a_fp = (F.silu(g_fp) * u_fp).float()
+                                    a_q = (F.silu(g_q) * u_q).float()
                                 diff = a_fp - a_q
                                 if H_q_dn is None:
                                     H_q_dn = a_q.T @ a_q
@@ -658,21 +753,26 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                                     H_q_dn.add_(a_q.T @ a_q)
                                     C_diff.add_(diff.T @ a_q)
                                 n_qep += xc.shape[0]
+                        del W_gate_fp, W_up_fp, W_gate_q_dev, W_up_q_dev
+                        if device.type == "cuda":
+                            torch.cuda.empty_cache()
                         if H_q_dn is not None and C_diff is not None and n_qep > 0:
                             inv_n = 1.0 / float(n_qep)
                             H_q_dn.mul_(inv_n)
                             C_diff.mul_(inv_n)
+                            H_for_quant = (0.5 * (H_q_dn + H_q_dn.T)).cpu()
+                            qep_dev = torch.device("cpu") if (low_vram and W.shape[1] >= 12288) else device
                             W_for_quant = compute_qep_target(
-                                W.to(device=device, dtype=torch.float32),
-                                H_q_dn,
-                                C_diff,
+                                W.to(device=qep_dev, dtype=torch.float32),
+                                H_q_dn.to(device=qep_dev),
+                                C_diff.to(device=qep_dev),
                                 alpha_qep=args.qep_alpha,
                                 damp_rel=0.05,
                                 max_rel_shift=0.25,
+                                release_inputs=(not low_vram and W.shape[1] >= 12288 and device.type == "cuda"),
                             ).cpu()
-                            H_for_quant = (0.5 * (H_q_dn + H_q_dn.T)).cpu()
                             used_qep = True
-                        del W_gate_fp, W_up_fp, H_q_dn, C_diff
+                        del H_q_dn, C_diff
                         if device.type == "cuda":
                             torch.cuda.empty_cache()
 
@@ -717,6 +817,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                             alt_rounds=args.alt_rounds,
                             damp_rel=args.damp,
                             device=device,
+                            low_vram=low_vram,
                         )
                         if gguf_writer is not None:
                             gguf_writer.add_tensor(pr.gguf_name, tuple(reversed(W.shape)), gg_t, np.frombuffer(raw_sb, dtype=np.uint8))
@@ -724,9 +825,16 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                             strata_writer.add_trunk_tensor(pr.strata_name, st_fmt, list(W.shape), raw_sb)
                     if used_qep:
                         w_rel = float((W - W_q.cpu()).norm().item() / max(1e-12, W.norm().item()))
+                        del H_for_quant
+                        gc.collect()
                     proj_stats[pr.gguf_name] = round(w_rel * 100.0, 3)
-                    W_q_dev = W_q.to(device=device, dtype=torch.float32)
-                    quant_linears[pr.hf_name] = _make_linear_fn(W_q_dev)
+                    if max(spec.intermediate_size, spec.hidden_size) >= 12288:
+                        W_q_store = W_q.to(dtype=torch.bfloat16).cpu()
+                        quant_w_cpu[pr.hf_name] = W_q_store
+                    else:
+                        W_q_store = W_q.to(device=device, dtype=torch.float32)
+                    del W_q
+                    quant_linears[pr.hf_name] = _make_linear_fn(W_q_store)
                 else:
                     if gguf_writer is not None:
                         W_gg = adapter.gguf_rope_permute(pr, W)
@@ -746,26 +854,47 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
 
             del x_mlp_chunks
 
-            # Norms (apply Gemma +1 transform only to GGUF; .strata v2 stores raw HF weights)
+            # Norms (apply Gemma/Muse +1 transform only to GGUF; .strata v2 stores raw HF weights)
             for hf_n, gg_n in adapter.layer_norms(il).items():
                 if hf_n not in layer_w:
                     continue
                 nw = layer_w[hf_n].float()
                 if gguf_writer is not None:
-                    nw_g = adapter.gguf_norm_transform(nw)
+                    nw_g = adapter.gguf_norm_transform(nw, name=hf_n)
                     gguf_writer.add_tensor(gg_n, list(nw_g.shape), GGML_TYPE_F32, nw_g.numpy().astype(np.float32))
                 if strata_writer is not None:
                     strata_writer.add_trunk_tensor(hf_n, "F32", list(nw.shape), nw.numpy().astype(np.float32).tobytes())
 
+            # Synthesized norms (e.g. Muse Glimmer QK-norm with folded qk_scale_factor)
+            for hf_n, (gg_n, synth_w) in adapter.synthesized_layer_norms(il).items():
+                sw_f32 = synth_w.float().cpu()
+                if gguf_writer is not None:
+                    gguf_writer.add_tensor(gg_n, list(sw_f32.shape), GGML_TYPE_F32, sw_f32.numpy().astype(np.float32))
+                if strata_writer is not None:
+                    strata_writer.add_trunk_tensor(hf_n, "F32", list(sw_f32.shape), sw_f32.numpy().astype(np.float32).tobytes())
+
             # Closed-loop propagation to next layer using quantized weights
+            if use_bf16_calib:
+                layer_w_prop = {
+                    k: (v.to(device=device, dtype=torch.bfloat16) if v.ndim >= 2 and k not in quant_w_cpu else v.to(device=device, dtype=torch.float32))
+                    for k, v in layer_w.items()
+                    if k not in quant_w_cpu
+                }
+                q_gpu_stage = {k: v.to(device=device, dtype=torch.bfloat16) for k, v in quant_w_cpu.items()}
+                quant_linears_prop = {k: _make_linear_fn(w) for k, w in q_gpu_stage.items()}
+            else:
+                layer_w_prop = layer_w
+                q_gpu_stage = {}
+                quant_linears_prop = quant_linears
             h_next_chunks: list[torch.Tensor] = []
             with torch.no_grad():
                 for bi in range(0, h_cur.shape[0], chunk_bs):
-                    hb = h_cur[bi : bi + chunk_bs].to(device=device, dtype=torch.float32)
-                    hn, _ = adapter.forward_layer_calib(il, hb, layer_w, quant_linears=quant_linears)
-                    h_next_chunks.append(hn.cpu())
+                    hb = h_cur[bi : bi + chunk_bs].to(device=device, dtype=(torch.bfloat16 if use_bf16_calib else torch.float32))
+                    hn, _ = adapter.forward_layer_calib(il, hb, layer_w_prop, quant_linears=quant_linears_prop)
+                    h_next_chunks.append(hn.to(dtype=torch.bfloat16).cpu() if use_bf16_calib else hn.cpu())
             h_cur = torch.cat(h_next_chunks, dim=0)
-            del layer_w, H_map, quant_linears
+            del layer_w, H_map, quant_linears, quant_w_cpu, quant_linears_prop, q_gpu_stage, layer_w_prop
+            gc.collect()
             if device.type == "cuda":
                 torch.cuda.empty_cache()
             mean_rel = float(np.mean(list(proj_stats.values()))) if proj_stats else 0.0
@@ -786,7 +915,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
                     spec.rope_high_freq_factor,
                 )
                 gguf_writer.add_tensor("rope_freqs.weight", [rf.shape[0]], GGML_TYPE_F32, rf.numpy().astype(np.float32))
-            on_g = adapter.gguf_norm_transform(out_norm)
+            on_g = adapter.gguf_norm_transform(out_norm, name="output_norm.weight")
             gguf_writer.add_tensor("output_norm.weight", list(on_g.shape), GGML_TYPE_F32, on_g.numpy().astype(np.float32))
         if strata_writer is not None:
             strata_writer.add_trunk_tensor(g_map["output_norm"], "F32", list(out_norm.shape), out_norm.numpy().astype(np.float32).tobytes())
@@ -795,7 +924,10 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
         if not spec.tie_word_embeddings and reader.has(g_map["lm_head"]):
             lm_w = reader.get_tensor(g_map["lm_head"], dequant_fp8=True).float()
             if gguf_writer is not None:
-                arr, gt = _pack_raw_tensor_gguf(lm_w.numpy(), args.embed_type)
+                lm_type = getattr(args, "lm_head_type", "same")
+                if lm_type == "same":
+                    lm_type = args.embed_type
+                arr, gt = _pack_raw_tensor_gguf(lm_w.numpy(), lm_type)
                 gguf_writer.add_tensor("output.weight", tuple(reversed(lm_w.shape)), gt, arr)
             if strata_writer is not None:
                 raw_t, st_fmt = _pack_raw_tensor_strata(lm_w, "S8_K")
@@ -809,6 +941,8 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
         if tok_cfg_p.exists():
             tcfg = json.loads(tok_cfg_p.read_text(encoding="utf-8"))
             chat_tmpl = tcfg.get("chat_template") if isinstance(tcfg.get("chat_template"), str) else None
+        if not chat_tmpl and (src_dir / "chat_template.jinja").exists():
+            chat_tmpl = (src_dir / "chat_template.jinja").read_text(encoding="utf-8")
 
         if gguf_writer is not None:
             gguf_writer.finalize()
@@ -852,9 +986,10 @@ def main() -> None:
     ap.add_argument("--src", required=True, help="Path to local Hugging Face model directory")
     ap.add_argument("--out-dir", required=True, help="Output directory for .gguf / .strata")
     ap.add_argument("--name", default=None, help="Output stem name")
-    ap.add_argument("--codec", default="qtip25", choices=["e8p12", "qtip25", "qtip30", "s4k", "fast_mix", "mix_e8p12_qtip30"])
+    ap.add_argument("--codec", default="qtip25", choices=["e8p12", "qtip25", "qtip30", "s4k", "fast_mix", "mix_e8p12_qtip30", "qtip_mix"])
     ap.add_argument("--format", default="both", choices=["gguf", "strata", "both"])
-    ap.add_argument("--embed-type", default="q8_0", choices=["q8_0", "f16"])
+    ap.add_argument("--embed-type", default="q4_k", choices=["q8_0", "q6_k", "q4_k", "f16"])
+    ap.add_argument("--lm-head-type", default="same", choices=["same", "q8_0", "q6_k", "q4_k", "f16"])
     ap.add_argument("--calib-seqs", type=int, default=64)
     ap.add_argument("--calib-len", type=int, default=512)
     ap.add_argument("--cd-sweeps", type=int, default=2)
@@ -864,7 +999,9 @@ def main() -> None:
     ap.add_argument("--src-gguf", default=None, help="Optional reference GGUF for metadata/tokenizer")
     ap.add_argument("--llama-dir", default=None, help="Path to octaquanta-llama.cpp for vocab-only metadata")
     ap.add_argument("--device", default="auto")
-    ap.add_argument("--ram-cap-gb", type=float, default=40.0)
+    ap.add_argument("--ram-cap-gb", type=float, default=20.0)
+    ap.add_argument("--cpu-threads", type=int, default=9, help="Max PyTorch CPU threads per worker (0 leaves default)")
+    ap.add_argument("--vram-cap-frac", type=float, default=0.78, help="PyTorch per-process VRAM fraction cap (0 disables)")
     args = ap.parse_args()
     quantize_model(args)
 

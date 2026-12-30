@@ -56,6 +56,12 @@ class ArchSpec:
     norm_type: str = "rmsnorm"  # rmsnorm | rmsnorm_plus1
     post_norm: bool = False
     qk_norm: bool = False
+    embed_norm: bool = False
+    post_norm_eps: float = 0.0
+    final_norm_plus1: bool = True
+    qk_norm_plus1: bool = True
+    attn_gate: bool = False
+    logit_scale: float = 1.0
     embed_scale: float = 1.0
     attn_scale: float = 0.0  # 0 -> 1/sqrt(head_dim)
     attn_logit_softcap: float = 0.0
@@ -459,9 +465,13 @@ class ArchAdapter(ABC):
             "lm_head": "lm_head.weight",
         }
 
-    def gguf_norm_transform(self, w_f32: torch.Tensor) -> torch.Tensor:
+    def gguf_norm_transform(self, w_f32: torch.Tensor, name: str = "") -> torch.Tensor:
         """Transform a 1D norm weight when exporting to GGUF (Gemma adds +1.0)."""
         return w_f32
+
+    def synthesized_layer_norms(self, layer_idx: int) -> dict[str, tuple[str, torch.Tensor]]:
+        """Return optional synthesized per-layer norm tensors `{hf_strata_name: (gguf_name, fp32_tensor)}`."""
+        return {}
 
     def gguf_rope_permute(self, proj: ProjSpec, w: torch.Tensor) -> torch.Tensor:
         """Permute HF split-half RoPE q/k rows to llama.cpp interleaved layout when needed."""
@@ -889,7 +899,7 @@ class GemmaAdapter(ArchAdapter):
             **rs,
         )
 
-    def gguf_norm_transform(self, w_f32: torch.Tensor) -> torch.Tensor:
+    def gguf_norm_transform(self, w_f32: torch.Tensor, name: str = "") -> torch.Tensor:
         return w_f32 + 1.0
 
     def layer_projections(self, layer_idx: int) -> list[ProjSpec]:
@@ -1358,6 +1368,247 @@ class DeepSeekAdapter(ArchAdapter):
         return h_next, h_inputs
 
 
+class MuseGlimmerAdapter(ArchAdapter):
+    """Meta Muse Glimmer 1.5 (30B Dense + Vision) adapter.
+
+    Features:
+      - Scaleless embed_norm (eps=1e-5)
+      - Pre/post attn & FFN RMSNorm with (1 + w); post-norms use post_norm_eps (1e-8)
+      - Final output_norm without +1 shift (eps=1e-5)
+      - Scaleless QK-norm with qk_scale_factor folded into synthesized q_norm (k_norm = 1.0)
+      - 3:1 sliding window (2048) + RoPE (500k) / full global NoPE attention pattern
+      - Attention output gate: attn_out * sigmoid(self_attn.gate_proj @ attn_inp) before o_proj
+      - Interleaved RoPE permutation for GGUF q_proj / k_proj (matches muse-glimmer.cpp)
+      - Final logit multiplier + tanh softcap
+      - High-precision protection: tiny k_proj/v_proj (kv_dim <= 512) stay Q8_0/S8_K
+    """
+
+    def _build_spec(self, config: dict[str, Any]) -> ArchSpec:
+        tc = _text_cfg(config)
+        mt = str(tc.get("model_type", config.get("model_type", "muse_glimmer_text"))).lower()
+        H = int(tc["hidden_size"])
+        nh = int(tc["num_attention_heads"])
+        nkv = int(tc["num_key_value_heads"])
+        hd = int(tc.get("head_dim", H // nh))
+        sw = int(tc.get("sliding_window") or 2048)
+        n_layers = int(tc["num_hidden_layers"])
+        layer_types = tc.get("layer_types") if isinstance(tc.get("layer_types"), list) else []
+        layer_rope_theta = tc.get("layer_rope_theta") if isinstance(tc.get("layer_rope_theta"), list) else []
+        sw_period = 4
+        if layer_types and len(layer_types) >= 4:
+            full_indices = [i for i, lt in enumerate(layer_types) if lt == "full_attention"]
+            if full_indices:
+                sw_period = full_indices[0] + 1
+        if layer_rope_theta:
+            no_rope = [i for i, th in enumerate(layer_rope_theta) if not th]
+        elif layer_types:
+            no_rope = [i for i, lt in enumerate(layer_types) if lt == "full_attention"]
+        else:
+            no_rope = [i for i in range(n_layers) if (i + 1) % sw_period == 0]
+        self._qk_scale_factor = float(tc.get("qk_scale_factor", 1.0))
+        rs = _parse_rope_scaling(tc)
+        return ArchSpec(
+            family="muse_glimmer",
+            model_type=mt,
+            is_moe=False,
+            attn_type="gqa",
+            ffn_type="dense_swiglu",
+            norm_type="rmsnorm_plus1",
+            post_norm=True,
+            qk_norm=True,
+            embed_norm=True,
+            post_norm_eps=float(tc.get("post_norm_eps", 1e-8)),
+            final_norm_plus1=False,
+            qk_norm_plus1=False,
+            attn_gate=True,
+            logit_scale=float(tc.get("output_multiplier", 1.0)),
+            final_logit_softcap=float(tc.get("final_logit_softcapping") or 0.0),
+            sliding_window=sw,
+            sliding_window_pattern="every_n",
+            sliding_window_period=sw_period,
+            rope_theta=_rope_theta(tc, 500000.0),
+            rope_dim=hd,
+            n_layers=int(tc["num_hidden_layers"]),
+            hidden_size=H,
+            n_heads=nh,
+            n_kv_heads=nkv,
+            head_dim=hd,
+            intermediate_size=int(tc["intermediate_size"]),
+            rms_norm_eps=float(tc.get("rms_norm_eps", 1e-5)),
+            tie_word_embeddings=bool(tc.get("tie_word_embeddings", False)),
+            vocab_size=int(tc.get("vocab_size", 0)),
+            bos_token_id=_first_int(tc.get("bos_token_id", 200000)),
+            eos_token_id=_first_int(tc.get("eos_token_id", 200001)),
+            no_rope_layers=no_rope,
+            **rs,
+        )
+
+    def layer_projections(self, layer_idx: int) -> list[ProjSpec]:
+        s = self.spec
+        p = f"model.layers.{layer_idx}"
+        q_dim = s.n_heads * s.head_dim
+        kv_dim = s.n_kv_heads * s.head_dim
+        kv_quant = _is_odce8_quantizable("attn_kv", s.hidden_size, kv_dim) and kv_dim > 512
+        items = [
+            ("self_attn.q_proj", f"blk.{layer_idx}.attn_q", "attn_qkv", "x_attn", s.hidden_size, q_dim, _is_odce8_quantizable("attn_qkv", s.hidden_size, q_dim)),
+            ("self_attn.k_proj", f"blk.{layer_idx}.attn_k", "attn_kv", "x_attn", s.hidden_size, kv_dim, kv_quant),
+            ("self_attn.v_proj", f"blk.{layer_idx}.attn_v", "attn_kv", "x_attn", s.hidden_size, kv_dim, kv_quant),
+            ("self_attn.gate_proj", f"blk.{layer_idx}.attn_gate", "attn_qkv", "x_attn", s.hidden_size, q_dim, _is_odce8_quantizable("attn_qkv", s.hidden_size, q_dim)),
+            ("self_attn.o_proj", f"blk.{layer_idx}.attn_output", "attn_o", "x_o", q_dim, s.hidden_size, _is_odce8_quantizable("attn_o", q_dim, s.hidden_size)),
+            ("mlp.gate_proj", f"blk.{layer_idx}.ffn_gate", "ffn_gate_up", "x_mlp", s.hidden_size, s.intermediate_size, _is_odce8_quantizable("ffn_gate_up", s.hidden_size, s.intermediate_size)),
+            ("mlp.up_proj", f"blk.{layer_idx}.ffn_up", "ffn_gate_up", "x_mlp", s.hidden_size, s.intermediate_size, _is_odce8_quantizable("ffn_gate_up", s.hidden_size, s.intermediate_size)),
+            ("mlp.down_proj", f"blk.{layer_idx}.ffn_down", "ffn_down", "x_dn", s.intermediate_size, s.hidden_size, _is_odce8_quantizable("ffn_down", s.intermediate_size, s.hidden_size)),
+        ]
+        return [
+            ProjSpec(
+                hf_name=f"{p}.{hf}.weight",
+                gguf_name=f"{gg}.weight",
+                strata_name=f"{p}.{hf}.weight",
+                role=role,
+                h_key=h_key,
+                in_dim=in_d,
+                out_dim=out_d,
+                quantizable=q_ok,
+            )
+            for hf, gg, role, h_key, in_d, out_d, q_ok in items
+        ]
+
+    def layer_norms(self, layer_idx: int) -> dict[str, str]:
+        p = f"model.layers.{layer_idx}"
+        return {
+            f"{p}.input_layernorm.weight": f"blk.{layer_idx}.attn_norm.weight",
+            f"{p}.post_attention_layernorm.weight": f"blk.{layer_idx}.post_attention_norm.weight",
+            f"{p}.pre_feedforward_layernorm.weight": f"blk.{layer_idx}.ffn_norm.weight",
+            f"{p}.post_feedforward_layernorm.weight": f"blk.{layer_idx}.post_ffw_norm.weight",
+        }
+
+    def synthesized_layer_norms(self, layer_idx: int) -> dict[str, tuple[str, torch.Tensor]]:
+        p = f"model.layers.{layer_idx}"
+        hd = self.spec.head_dim
+        return {
+            f"{p}.self_attn.q_norm.weight": (
+                f"blk.{layer_idx}.attn_q_norm.weight",
+                torch.full((hd,), self._qk_scale_factor, dtype=torch.float32),
+            ),
+            f"{p}.self_attn.k_norm.weight": (
+                f"blk.{layer_idx}.attn_k_norm.weight",
+                torch.ones((hd,), dtype=torch.float32),
+            ),
+        }
+
+    def gguf_norm_transform(self, w_f32: torch.Tensor, name: str = "") -> torch.Tensor:
+        return (w_f32 + 1.0) if name.endswith("layernorm.weight") else w_f32
+
+    def gguf_rope_permute(self, proj: ProjSpec, w: torch.Tensor) -> torch.Tensor:
+        """Invert HF rotate_half layout to llama.cpp interleaved (NORM) RoPE on q_proj / k_proj."""
+        if proj.gguf_name.endswith(".attn_q.weight"):
+            nh = self.spec.n_heads
+        elif proj.gguf_name.endswith(".attn_k.weight"):
+            nh = self.spec.n_kv_heads
+        else:
+            return w
+        hd = self.spec.head_dim
+        if w.ndim == 2 and w.shape[0] == nh * hd:
+            return w.view(nh, 2, hd // 2, w.shape[1]).transpose(1, 2).contiguous().view(nh * hd, w.shape[1])
+        if w.ndim == 1 and w.shape[0] == nh * hd:
+            return w.view(nh, 2, hd // 2).transpose(1, 2).contiguous().view(nh * hd)
+        return w
+
+    def gguf_rope_unpermute(self, proj: ProjSpec, w: torch.Tensor) -> torch.Tensor:
+        """Inverse of `gguf_rope_permute` (interleaved -> HF split-half)."""
+        if proj.gguf_name.endswith(".attn_q.weight"):
+            nh = self.spec.n_heads
+        elif proj.gguf_name.endswith(".attn_k.weight"):
+            nh = self.spec.n_kv_heads
+        else:
+            return w
+        hd = self.spec.head_dim
+        if w.ndim == 2 and w.shape[0] == nh * hd:
+            return w.view(nh, hd // 2, 2, w.shape[1]).transpose(1, 2).contiguous().view(nh * hd, w.shape[1])
+        if w.ndim == 1 and w.shape[0] == nh * hd:
+            return w.view(nh, hd // 2, 2).transpose(1, 2).contiguous().view(nh * hd)
+        return w
+
+    def forward_layer_calib(
+        self,
+        layer_idx: int,
+        h: torch.Tensor,
+        weights: dict[str, torch.Tensor],
+        quant_linears: dict[str, Callable[[torch.Tensor], torch.Tensor]] | None = None,
+        expert_h_acc: dict[str, Any] | None = None,
+    ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
+        s = self.spec
+        p = f"model.layers.{layer_idx}"
+        post_eps = s.post_norm_eps if s.post_norm_eps > 0.0 else s.rms_norm_eps
+        h_inputs: dict[str, torch.Tensor] = {}
+
+        # Pre-attention norm (1 + w, eps = rms_norm_eps)
+        x_attn = _rmsnorm(h, weights[f"{p}.input_layernorm.weight"].to(h.device), s.rms_norm_eps, plus1=True)
+        h_inputs["x_attn"] = x_attn.detach().reshape(-1, x_attn.shape[-1])
+
+        B, T, _ = h.shape
+        q = _linear_fn(f"{p}.self_attn.q_proj.weight", x_attn, weights, None, quant_linears)
+        k = _linear_fn(f"{p}.self_attn.k_proj.weight", x_attn, weights, None, quant_linears)
+        v = _linear_fn(f"{p}.self_attn.v_proj.weight", x_attn, weights, None, quant_linears)
+        attn_gate = _linear_fn(f"{p}.self_attn.gate_proj.weight", x_attn, weights, None, quant_linears)
+
+        q = q.view(B, T, s.n_heads, s.head_dim)
+        k = k.view(B, T, s.n_kv_heads, s.head_dim)
+        v = v.view(B, T, s.n_kv_heads, s.head_dim)
+
+        # Scaleless QK-norm with qk_scale_factor folded into Q
+        qf = q.float()
+        q = (qf * torch.rsqrt(qf.pow(2).mean(dim=-1, keepdim=True) + s.rms_norm_eps) * self._qk_scale_factor).to(h.dtype)
+        kf = k.float()
+        k = (kf * torch.rsqrt(kf.pow(2).mean(dim=-1, keepdim=True) + s.rms_norm_eps)).to(h.dtype)
+
+        q = q.transpose(1, 2)  # [B, nh, T, hd]
+        k = k.transpose(1, 2)  # [B, nkv, T, hd]
+        v = v.transpose(1, 2)  # [B, nkv, T, hd]
+
+        if layer_idx not in s.no_rope_layers:
+            rdim = s.rope_dim if s.rope_dim > 0 else s.head_dim
+            l_theta, l_stype = self.layer_rope_params(layer_idx)
+            cos, sin = build_rope_cos_sin(
+                T,
+                rdim,
+                l_theta,
+                h.device,
+                scaling_type=l_stype,
+                factor=s.rope_scaling_factor,
+                orig_max_pos=s.rope_orig_max_pos,
+                low_freq_factor=s.rope_low_freq_factor,
+                high_freq_factor=s.rope_high_freq_factor,
+                beta_fast=s.rope_yarn_beta_fast,
+                beta_slow=s.rope_yarn_beta_slow,
+            )
+            q = _apply_rope(q, cos, sin, rdim)
+            k = _apply_rope(k, cos, sin, rdim)
+
+        sw = s.sliding_window if self.layer_has_sliding_window(layer_idx) else 0
+        attn_out = _gqa_attention(q, k, v, scale=1.0 / math.sqrt(s.head_dim), sliding_window=sw)
+        attn_out = attn_out.transpose(1, 2).contiguous().view(B, T, s.n_heads * s.head_dim)
+        attn_out = attn_out * torch.sigmoid(attn_gate)
+        h_inputs["x_o"] = attn_out.detach().reshape(-1, attn_out.shape[-1])
+
+        o = _linear_fn(f"{p}.self_attn.o_proj.weight", attn_out, weights, None, quant_linears)
+        o = _rmsnorm(o, weights[f"{p}.post_attention_layernorm.weight"].to(h.device), post_eps, plus1=True)
+        h_mid = h + o
+
+        # Pre-FFN norm (1 + w, eps = rms_norm_eps)
+        x_mlp = _rmsnorm(h_mid, weights[f"{p}.pre_feedforward_layernorm.weight"].to(h.device), s.rms_norm_eps, plus1=True)
+        h_inputs["x_mlp"] = x_mlp.detach().reshape(-1, x_mlp.shape[-1])
+
+        fg = _linear_fn(f"{p}.mlp.gate_proj.weight", x_mlp, weights, None, quant_linears)
+        fu = _linear_fn(f"{p}.mlp.up_proj.weight", x_mlp, weights, None, quant_linears)
+        act = F.silu(fg) * fu
+        h_inputs["x_dn"] = act.detach().reshape(-1, act.shape[-1])
+
+        dn = _linear_fn(f"{p}.mlp.down_proj.weight", act, weights, None, quant_linears)
+        dn = _rmsnorm(dn, weights[f"{p}.post_feedforward_layernorm.weight"].to(h.device), post_eps, plus1=True)
+        return h_mid + dn, h_inputs
+
+
 def detect_adapter(config: dict[str, Any]) -> ArchAdapter:
     """Instantiate the matching `ArchAdapter` for a Hugging Face `config.json` dict."""
     mt = str(config.get("model_type", _text_cfg(config).get("model_type", ""))).lower()
@@ -1367,6 +1618,8 @@ def detect_adapter(config: dict[str, Any]) -> ArchAdapter:
         return Qwen3Adapter(config)
     if mt in ("gemma2", "gemma3", "gemma3_text"):
         return GemmaAdapter(config)
+    if mt in ("muse_glimmer", "muse_glimmer_text"):
+        return MuseGlimmerAdapter(config)
     if mt == "qwen3_moe":
         return Qwen3MoEAdapter(config)
     if mt == "mixtral":
