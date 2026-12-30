@@ -792,6 +792,28 @@ def test_muse_glimmer_adapter() -> None:
     print("  PASS: Muse Glimmer 1.5 adapter, alias, norms, RoPE & calib forward verified")
 
 
+def test_embed_fallback_and_qep_non_spd() -> None:
+    from octaquanta.calib_utils import compute_qep_target
+    from octaquanta.quantize_model import _pack_raw_tensor_gguf
+
+    # q4_k/q6_k fallback: cols % 256 != 0 and cols % 32 == 0 -> Q8_0 (8), not F16 (1)
+    _, gt_960_q4k = _pack_raw_tensor_gguf(np.zeros((4, 960), dtype=np.float32), "q4_k")
+    assert gt_960_q4k == 8, f"Expected GGML_TYPE_Q8_0 (8), got {gt_960_q4k}"
+    _, gt_960_f16 = _pack_raw_tensor_gguf(np.zeros((4, 960), dtype=np.float32), "f16")
+    assert gt_960_f16 == 1, f"Expected GGML_TYPE_F16 (1), got {gt_960_f16}"
+    _, gt_256_q4k = _pack_raw_tensor_gguf(np.zeros((4, 256), dtype=np.float32), "q4_k")
+    assert gt_256_q4k == 12, f"Expected GGML_TYPE_Q4_K (12), got {gt_256_q4k}"
+
+    # Non-SPD Hessian that stays indefinite even after 10x damp + 1e-3 falls back to linalg.solve
+    torch.manual_seed(0)
+    W = torch.randn(4, 8, dtype=torch.float32) * 0.1
+    H_non_spd = torch.diag(torch.tensor([-5.0, -3.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0], dtype=torch.float32))
+    C_diff = torch.randn(8, 8, dtype=torch.float32) * 0.01
+    out = compute_qep_target(W, H_non_spd, C_diff, alpha_qep=0.5)
+    assert out.shape == W.shape and torch.isfinite(out).all()
+    print("  PASS: embed q4_k->q8_0 odd-dim fallback & QEP non-SPD linalg.solve fallback verified")
+
+
 def main() -> None:
     test_adapter_detection_and_fallbacks()
     test_block_rht_weight_roundtrip()

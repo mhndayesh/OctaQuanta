@@ -227,20 +227,36 @@ def compute_qep_target(
     damp = max(1e-6, damp_rel * max(diag_mean, 1e-6))
     H_d.diagonal().add_(damp)
     L, info = torch.linalg.cholesky_ex(H_d)
+    use_solve = False
     if int(info.item()) != 0:
         H_d.diagonal().add_(damp * 10.0 + 1e-3)
-        L = torch.linalg.cholesky(H_d)
-    if release_inputs and H_d.is_cuda:
-        H_d.untyped_storage().resize_(0)
-    del H_d
-    if release_inputs and C_diff.is_cuda:
-        B_rhs = C_diff.T.contiguous()
-        C_diff.untyped_storage().resize_(0)
-        delta_P = torch.cholesky_solve(B_rhs, L).T.contiguous()
-        del B_rhs
+        L, info2 = torch.linalg.cholesky_ex(H_d)
+        if int(info2.item()) != 0:
+            use_solve = True
+    if use_solve:
+        del L
+        if release_inputs and C_diff.is_cuda:
+            B_rhs = C_diff.T.contiguous()
+            C_diff.untyped_storage().resize_(0)
+            delta_P = torch.linalg.solve(H_d, B_rhs).T.contiguous()
+            del B_rhs
+        else:
+            delta_P = torch.linalg.solve(H_d, C_diff.float().T).T
+        if release_inputs and H_d.is_cuda:
+            H_d.untyped_storage().resize_(0)
+        del H_d
     else:
-        delta_P = torch.cholesky_solve(C_diff.float().T, L).T
-    del L
+        if release_inputs and H_d.is_cuda:
+            H_d.untyped_storage().resize_(0)
+        del H_d
+        if release_inputs and C_diff.is_cuda:
+            B_rhs = C_diff.T.contiguous()
+            C_diff.untyped_storage().resize_(0)
+            delta_P = torch.cholesky_solve(B_rhs, L).T.contiguous()
+            del B_rhs
+        else:
+            delta_P = torch.cholesky_solve(C_diff.float().T, L).T
+        del L
     if release_inputs and C_diff.is_cuda:
         C_diff.untyped_storage().resize_(0)
     shift = W_f @ delta_P * float(alpha_qep)

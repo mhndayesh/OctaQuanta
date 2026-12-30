@@ -266,7 +266,7 @@ def _pack_raw_tensor_gguf(w_f32: np.ndarray, embed_type: str) -> tuple[np.ndarra
         if embed_type == "q4_k":
             return pack_q4_k_np(w_f32), GGML_TYPE_Q4_K
         return pack_q6_k_np(w_f32), GGML_TYPE_Q6_K
-    if w_f32.ndim == 2 and embed_type == "q8_0" and (w_f32.shape[1] % 32) == 0:
+    if w_f32.ndim == 2 and embed_type in ("q8_0", "q6_k", "q4_k") and (w_f32.shape[1] % 32) == 0:
         return pack_q8_0(w_f32), GGML_TYPE_Q8_0
     return np.ascontiguousarray(w_f32, dtype=np.float16), GGML_TYPE_F16
 
