@@ -24,6 +24,7 @@ audits/*
 *.log
 !audits/unsloth_q4_compare/**/*.log
 !audits/t026_logs/**/*.log
+benchmarks/t031_muse15_logs/
 *.tmp
 *.bak
 .hip_cache/

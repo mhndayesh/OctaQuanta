@@ -1,0 +1,6725 @@
+{
+  "ticket": "T-031",
+  "model": "meta-models/Muse-Glimmer-1.5-30B",
+  "hardware": "2x AMD Radeon RX 9070 XT (16 GB GDDR6, gfx1201, Windows ROCm)",
+  "file_sizes": {
+    "e8p12": {
+      "gguf_bytes": 9897075136,
+      "gguf_gb_dec": 9.897,
+      "gguf_gib": 9.217,
+      "strata_bytes": 9777545216,
+      "strata_gb_dec": 9.778,
+      "strata_gib": 9.106
+    },
+    "qtip25": {
+      "gguf_bytes": 11458732480,
+      "gguf_gb_dec": 11.459,
+      "gguf_gib": 10.672,
+      "strata_bytes": 11339202560,
+      "strata_gb_dec": 11.339,
+      "strata_gib": 10.56
+    },
+    "qtip_mix": {
+      "gguf_bytes": 12289401280,
+      "gguf_gb_dec": 12.289,
+      "gguf_gib": 11.445,
+      "strata_bytes": 12169871360,
+      "strata_gb_dec": 12.17,
+      "strata_gib": 11.334
+    },
+    "qtip30": {
+      "gguf_bytes": 13020389824,
+      "gguf_gb_dec": 13.02,
+      "gguf_gib": 12.126,
+      "strata_bytes": 12900859904,
+      "strata_gb_dec": 12.901,
+      "strata_gib": 12.015
+    },
+    "s4k": {
+      "gguf_bytes": 16143704512,
+      "gguf_gb_dec": 16.144,
+      "gguf_gib": 15.035,
+      "strata_bytes": 16024174592,
+      "strata_gb_dec": 16.024,
+      "strata_gib": 14.924
+    }
+  },
+  "quant_reports": {
+    "e8p12": {
+      "mean_w_rel": null,
+      "elapsed_s": null
+    },
+    "qtip25": {
+      "mean_w_rel": null,
+      "elapsed_s": null
+    },
+    "qtip_mix": {
+      "mean_w_rel": null,
+      "elapsed_s": null
+    },
+    "qtip30": {
+      "mean_w_rel": null,
+      "elapsed_s": null
+    },
+    "s4k": {
+      "mean_w_rel": null,
+      "elapsed_s": null
+    }
+  },
+  "bf16_ref": {
+    "ppl": 6.6908,
+    "stderr": 0.13967,
+    "mean_ppl_base": 6.681759,
+    "mean_ppl_base_stderr": 0.139035
+  },
+  "kld_ppl_top1": {
+    "s4k": {
+      "mean_ppl_q": 6.764812,
+      "mean_ppl_q_stderr": 0.141084,
+      "ln_ppl_ratio": 0.012353,
+      "ln_ppl_ratio_stderr": 0.002374,
+      "ppl_corr": 99.35,
+      "mean_kld": 0.027295,
+      "mean_kld_stderr": 0.000775,
+      "max_kld": 3.405139,
+      "median_kld": 0.007567,
+      "same_top_p": 93.614,
+      "same_top_p_stderr": 0.198
+    },
+    "qtip30": {
+      "mean_ppl_q": 6.934879,
+      "mean_ppl_q_stderr": 0.144671,
+      "ln_ppl_ratio": 0.037182,
+      "ln_ppl_ratio_stderr": 0.003627,
+      "ppl_corr": 98.48,
+      "mean_kld": 0.063781,
+      "mean_kld_stderr": 0.001676,
+      "max_kld": 8.663066,
+      "median_kld": 0.018863,
+      "same_top_p": 90.693,
+      "same_top_p_stderr": 0.235
+    },
+    "qtip_mix": {
+      "mean_ppl_q": 7.026438,
+      "mean_ppl_q_stderr": 0.146647,
+      "ln_ppl_ratio": 0.050299,
+      "ln_ppl_ratio_stderr": 0.004315,
+      "ppl_corr": 97.86,
+      "mean_kld": 0.085887,
+      "mean_kld_stderr": 0.002013,
+      "max_kld": 6.522951,
+      "median_kld": 0.026158,
+      "same_top_p": 88.98,
+      "same_top_p_stderr": 0.253
+    },
+    "qtip25": {
+      "mean_ppl_q": 7.237102,
+      "mean_ppl_q_stderr": 0.151513,
+      "ln_ppl_ratio": 0.07984,
+      "ln_ppl_ratio_stderr": 0.00509,
+      "ppl_corr": 97.03,
+      "mean_kld": 0.124117,
+      "mean_kld_stderr": 0.002728,
+      "max_kld": 7.766646,
+      "median_kld": 0.039359,
+      "same_top_p": 86.993,
+      "same_top_p_stderr": 0.272
+    },
+    "e8p12": {
+      "mean_ppl_q": 8.060382,
+      "mean_ppl_q_stderr": 0.169077,
+      "ln_ppl_ratio": 0.18758,
+      "ln_ppl_ratio_stderr": 0.007722,
+      "ppl_corr": 93.17,
+      "mean_kld": 0.270531,
+      "mean_kld_stderr": 0.004793,
+      "max_kld": 12.834393,
+      "median_kld": 0.096346,
+      "same_top_p": 80.229,
+      "same_top_p_stderr": 0.322
+    }
+  },
+  "quality_20_of_20": {
+    "e8p12": {
+      "llama_cpp": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. The exact 5 values from the memo are:\n\n- Project codename: **HELIOS-742**\n- Thermal cap: **83.5 C**\n- Ring buffer size: **4096 KB**\n- Fail-safe timeout: **17.5 ms**\n- Checksum salt: **NOVA-9183**\n\n2. Executive summary:\n\nThe memo reports nominal operating margins across the primary dispatch queue, with steady memory ",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.054,
+                "shared_gb": 0.16
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.855,
+                "shared_gb": 2.013
+              }
+            },
+            "max_adapter_ded_gb": 11.855,
+            "max_adapter_shared_gb": 2.013,
+            "wall_s": 22.41
+          }
+        },
+        "memo_8k": {
+          "rc": 0,
+          "hits": [
+            "ORION-881",
+            "79.2",
+            "8192 KB",
+            "14.2 ms",
+            "VORTEX-4041"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. The exact 5 values from the memo are:\n\n- Project codename: **ORION-881**\n- Thermal cap: **79.2 C**\n- Ring buffer size: **8192 KB**\n- Fail-safe timeout: **14.2 ms**\n- Checksum salt: **VORTEX-4041**\n\n2. Executive summary:\n\nThe memo reports nominal operating margins across the primary dispatch queue, with steady memory",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.101,
+                "shared_gb": 0.166
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.431,
+                "shared_gb": 2.013
+              }
+            },
+            "max_adapter_ded_gb": 11.431,
+            "max_adapter_shared_gb": 2.013,
+            "wall_s": 30.58
+          }
+        },
+        "coding": {
+          "rc": 0,
+          "pass": true
+        }
+      },
+      "strata_v2": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "assistant to=selfWe need to answer questions. List exact 5 values from memo for: project codename, thermal cap, ring buffer size, fail-safe timeout, and checksum salt.\n\nWe have:\n\nImportant Program Note: The internal project codename is HELIOS-742.\nHardware Safety Constraint: The continuous thermal cap must never exceed",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.83,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 12.648,
+                "shared_gb": 2.022
+              }
+            },
+            "max_adapter_ded_gb": 12.648,
+            "max_adapter_shared_gb": 2.022,
+            "wall_s": 32.56
+          }
+        }
+      }
+    },
+    "qtip25": {
+      "llama_cpp": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. **Exact values from the memo:**\n   - **Project codename:** HELIOS-742\n   - **Thermal cap:** 83.5 C\n   - **Ring buffer size:** 4096 KB\n   - **Fail-safe timeout:** 17.5 ms\n   - **Checksum salt:** NOVA-9183\n\n2. **Executive summary:**\n   The memo reports nominal operating margins across the primary dispatch queue, with ",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.512,
+                "shared_gb": 0.16
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.171,
+                "shared_gb": 0.462
+              }
+            },
+            "max_adapter_ded_gb": 11.171,
+            "max_adapter_shared_gb": 0.462,
+            "wall_s": 31.03
+          }
+        },
+        "memo_8k": {
+          "rc": 0,
+          "hits": [
+            "ORION-881",
+            "79.2",
+            "8192 KB",
+            "14.2 ms",
+            "VORTEX-4041"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. **Exact values from the memo:**\n   - **Project codename:** ORION-881\n   - **Thermal cap:** 79.2 C\n   - **Ring buffer size:** 8192 KB\n   - **Fail-safe timeout:** 14.2 ms\n   - **Checksum salt:** VORTEX-4041\n\n2. **Executive summary:**\n   The memo reports nominal operating margins across the primary dispatch queue, with",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.558,
+                "shared_gb": 0.166
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 12.342,
+                "shared_gb": 1.772
+              }
+            },
+            "max_adapter_ded_gb": 12.342,
+            "max_adapter_shared_gb": 1.772,
+            "wall_s": 41.19
+          }
+        },
+        "coding": {
+          "rc": 0,
+          "pass": true
+        }
+      },
+      "strata_v2": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "assistant to=selfWe need to answer questions. List exact 5 values from memo for: project codename, thermal cap, ring buffer size, fail-safe timeout, and checksum salt.\n\nWe have:\n\nImportant Program Note: The internal project codename is HELIOS-742.\nHardware Safety Constraint: The continuous thermal cap must never exceed",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.289,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.596,
+                "shared_gb": 0.277
+              }
+            },
+            "max_adapter_ded_gb": 11.596,
+            "max_adapter_shared_gb": 0.277,
+            "wall_s": 41.31
+          }
+        }
+      }
+    },
+    "qtip30": {
+      "llama_cpp": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. **Exact values from the memo:**\n   - Project codename: **HELIOS-742**\n   - Thermal cap: **83.5 C**\n   - Ring buffer size: **4096 KB**\n   - Fail-safe timeout: **17.5 ms**\n   - Checksum salt: **NOVA-9183**\n\n2. **Executive summary:**\n   The memo reports nominal operating margins across the primary dispatch queue, with ",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.957,
+                "shared_gb": 0.159
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.719,
+                "shared_gb": 1.763
+              }
+            },
+            "max_adapter_ded_gb": 11.957,
+            "max_adapter_shared_gb": 1.763,
+            "wall_s": 36.06
+          }
+        },
+        "memo_8k": {
+          "rc": 0,
+          "hits": [
+            "ORION-881",
+            "79.2",
+            "8192 KB",
+            "14.2 ms",
+            "VORTEX-4041"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. **Exact values from the memo:**\n\n- **Project codename:** ORION-881\n- **Thermal cap:** 79.2 C\n- **Ring buffer size:** 8192 KB\n- **Fail-safe timeout:** 14.2 ms\n- **Checksum salt:** VORTEX-4041\n\n2. **Executive summary:**\n\nThe memo reports nominal operating margins across the primary dispatch queue, with steady memory c",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 12.003,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.361,
+                "shared_gb": 0.237
+              }
+            },
+            "max_adapter_ded_gb": 12.003,
+            "max_adapter_shared_gb": 0.237,
+            "wall_s": 41.28
+          }
+        },
+        "coding": {
+          "rc": 0,
+          "pass": true
+        }
+      },
+      "strata_v2": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "assistant to=selfWe need to answer questions. List exact 5 values from memo for: project codename, thermal cap, ring buffer size, fail-safe timeout, and checksum salt.\n\nFrom memo:\n\nImportant Program Note: The internal project codename is HELIOS-742.\nHardware Safety Constraint: The continuous thermal cap must never exce",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.749,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.77,
+                "shared_gb": 2.004
+              }
+            },
+            "max_adapter_ded_gb": 11.77,
+            "max_adapter_shared_gb": 2.004,
+            "wall_s": 44.78
+          }
+        }
+      }
+    },
+    "s4k": {
+      "llama_cpp": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "**1. Values from the memo**\n\n- **Project codename:** HELIOS-742\n- **Thermal cap:** 83.5 C\n- **Ring buffer size:** 4096 KB\n- **Fail-safe timeout:** 17.5 ms\n- **Checksum salt:** NOVA-9183\n\n**2. Executive summary**\n\nThe memo reports nominal operating margins across all primary dispatch queues, memory controllers, firmware",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.871,
+                "shared_gb": 0.159
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.595,
+                "shared_gb": 0.237
+              }
+            },
+            "max_adapter_ded_gb": 14.871,
+            "max_adapter_shared_gb": 0.237,
+            "wall_s": 29.11
+          }
+        },
+        "memo_8k": {
+          "rc": 0,
+          "hits": [
+            "ORION-881",
+            "79.2",
+            "8192 KB",
+            "14.2 ms",
+            "VORTEX-4041"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "**1. Values from the memo**\n\n- **Project codename:** ORION-881\n- **Thermal cap:** 79.2 C\n- **Ring buffer size:** 8192 KB\n- **Fail-safe timeout:** 14.2 ms\n- **Checksum salt:** VORTEX-4041\n\n**2. Executive summary**\n\nThe memo reports nominal operating margins across the primary dispatch queue, with steady memory controlle",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.917,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 13.244,
+                "shared_gb": 0.487
+              }
+            },
+            "max_adapter_ded_gb": 14.917,
+            "max_adapter_shared_gb": 0.487,
+            "wall_s": 37.11
+          }
+        },
+        "coding": {
+          "rc": 0,
+          "pass": true
+        }
+      },
+      "strata_v2": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "assistant to=selfWe need to answer questions. List exact 5 values from memo for: project codename, thermal cap, ring buffer size, fail-safe timeout, and checksum salt.\n\nFrom memo:\n\nImportant Program Note: The internal project codename is HELIOS-742.\n\nHardware Safety Constraint: The continuous thermal cap must never exc",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.659,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 11.628,
+                "shared_gb": 2.013
+              }
+            },
+            "max_adapter_ded_gb": 14.659,
+            "max_adapter_shared_gb": 2.013,
+            "wall_s": 40.3
+          }
+        }
+      }
+    },
+    "qtip_mix": {
+      "llama_cpp": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. Exact values from the memo:\n- Project codename: **HELIOS-742**\n- Thermal cap: **83.5 C**\n- Ring buffer size: **4096 KB**\n- Fail-safe timeout: **17.5 ms**\n- Checksum salt: **NOVA-9183**\n\n2. Executive summary:\nThe memo reports nominal operating margins across the primary dispatch queue, with steady memory controller u",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.287,
+                "shared_gb": 0.16
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.341,
+                "shared_gb": 0.176
+              }
+            },
+            "max_adapter_ded_gb": 11.287,
+            "max_adapter_shared_gb": 0.176,
+            "wall_s": 30.25
+          }
+        },
+        "memo_8k": {
+          "rc": 0,
+          "hits": [
+            "ORION-881",
+            "79.2",
+            "8192 KB",
+            "14.2 ms",
+            "VORTEX-4041"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "1. **Exact values from the memo:**\n   - Project codename: **ORION-881**\n   - Thermal cap: **79.2 C**\n   - Ring buffer size: **8192 KB**\n   - Fail-safe timeout: **14.2 ms**\n   - Checksum salt: **VORTEX-4041**\n\n2. **Executive summary:**\n   The memo reports nominal operating margins across the primary dispatch queue, with",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.333,
+                "shared_gb": 0.166
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.303,
+                "shared_gb": 0.176
+              }
+            },
+            "max_adapter_ded_gb": 11.333,
+            "max_adapter_shared_gb": 0.176,
+            "wall_s": 42.38
+          }
+        },
+        "coding": {
+          "rc": 0,
+          "pass": true
+        }
+      },
+      "strata_v2": {
+        "memo_3k": {
+          "rc": 0,
+          "hits": [
+            "HELIOS-742",
+            "83.5",
+            "4096 KB",
+            "17.5 ms",
+            "NOVA-9183"
+          ],
+          "hit_count": 5,
+          "total_needles": 5,
+          "loop": false,
+          "echo": false,
+          "pass": true,
+          "sample": "assistant to=selfWe need to answer questions. List exact 5 values from memo for: project codename, thermal cap, ring buffer size, fail-safe timeout, and checksum salt.\n\nFrom memo:\n\nImportant Program Note: The internal project codename is HELIOS-742.\n\nHardware Safety Constraint: The continuous thermal cap must never exc",
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.066,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.176
+              }
+            },
+            "max_adapter_ded_gb": 11.066,
+            "max_adapter_shared_gb": 0.176,
+            "wall_s": 36.34
+          }
+        }
+      }
+    }
+  },
+  "bench_1gpu_before": {
+    "e8p12": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 475.59,
+            "pp1024": 473.44,
+            "pp2048": 471.07,
+            "tg128": 42.12
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.464,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.34,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 9.464,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 34.28
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 459.14,
+            "tg64 @ d8192": 40.14
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.329,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.321,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 9.329,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 26.77
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.574,
+            "prefill_tps": 325.2,
+            "decode_n": 128,
+            "decode_s": 3.714,
+            "decode_tps": 34.19,
+            "ids": [
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.044
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.446,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.95
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.192,
+            "prefill_tps": 320.77,
+            "decode_n": 16,
+            "decode_s": 0.466,
+            "decode_tps": 32.16,
+            "ids": [
+              220,
+              30,
+              26,
+              33,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.31,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 8.09
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.238,
+            "prefill_tps": 282.96,
+            "decode_n": 64,
+            "decode_s": 2.215,
+            "decode_tps": 28.44,
+            "ids": [
+              298,
+              26,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.314,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.91
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.544,
+            "prefill_tps": 331.5,
+            "decode_n": 64,
+            "decode_s": 1.847,
+            "decode_tps": 34.11,
+            "ids": [
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.83,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.308,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.83,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 7.86
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip25": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 388.62,
+            "pp1024": 387.19,
+            "pp2048": 386.04,
+            "tg128": 23.05
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.922,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.316,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.922,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 45.75
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 378.45,
+            "tg64 @ d8192": 22.33
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.787,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.311,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.787,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 33.64
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.76,
+            "prefill_tps": 290.85,
+            "decode_n": 128,
+            "decode_s": 5.873,
+            "decode_tps": 21.63,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 18.64
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.615,
+            "prefill_tps": 283.23,
+            "decode_n": 16,
+            "decode_s": 0.73,
+            "decode_tps": 20.54,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.311,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 9.55
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 8.058,
+            "prefill_tps": 254.15,
+            "decode_n": 64,
+            "decode_s": 3.307,
+            "decode_tps": 19.05,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.302,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.62
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.761,
+            "prefill_tps": 290.75,
+            "decode_n": 64,
+            "decode_s": 2.912,
+            "decode_tps": 21.64,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.289,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.302,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.289,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.0
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip_mix": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 390.42,
+            "pp1024": 388.82,
+            "pp2048": 387.44,
+            "tg128": 21.53
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.697,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.328,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.697,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 46.83
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 380.37,
+            "tg64 @ d8192": 20.96
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.562,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.306,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.562,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 34.23
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.698,
+            "prefill_tps": 301.51,
+            "decode_n": 128,
+            "decode_s": 5.99,
+            "decode_tps": 21.2,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.319,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 19.75
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.497,
+            "prefill_tps": 292.84,
+            "decode_n": 16,
+            "decode_s": 0.74,
+            "decode_tps": 20.27,
+            "ids": [
+              3655,
+              220,
+              30,
+              26,
+              33,
+              26,
+              31,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.315,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 9.7
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.842,
+            "prefill_tps": 261.16,
+            "decode_n": 64,
+            "decode_s": 3.361,
+            "decode_tps": 18.74,
+            "ids": [
+              355,
+              220,
+              30,
+              26,
+              33,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.306,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.64
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.703,
+            "prefill_tps": 300.67,
+            "decode_n": 64,
+            "decode_s": 2.978,
+            "decode_tps": 21.15,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.066,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.319,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.066,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.09
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip30": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 391.5,
+            "pp1024": 389.86,
+            "pp2048": 388.89,
+            "tg128": 20.22
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 12.367,
+                "shared_gb": 0.299
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.306,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 12.367,
+            "max_adapter_shared_gb": 0.299,
+            "wall_s": 51.97
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 380.32,
+            "tg64 @ d8192": 19.74
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 12.232,
+                "shared_gb": 0.164
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.365,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 12.232,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 34.55
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.659,
+            "prefill_tps": 308.63,
+            "decode_n": 128,
+            "decode_s": 6.078,
+            "decode_tps": 20.9,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.326,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 20.7
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.42,
+            "prefill_tps": 299.43,
+            "decode_n": 16,
+            "decode_s": 0.746,
+            "decode_tps": 20.1,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.03
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.673,
+            "prefill_tps": 266.91,
+            "decode_n": 64,
+            "decode_s": 3.396,
+            "decode_tps": 18.55,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.94
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.665,
+            "prefill_tps": 307.55,
+            "decode_n": 64,
+            "decode_s": 3.015,
+            "decode_tps": 20.89,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.749,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.749,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.77
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        },
+        "ctx512_fp16_wmma0": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.865,
+            "prefill_tps": 132.46,
+            "decode_n": 64,
+            "decode_s": 3.017,
+            "decode_tps": 20.88,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 12.88
+          }
+        }
+      }
+    },
+    "s4k": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 416.57,
+            "pp1024": 414.98,
+            "pp2048": 413.56,
+            "tg128": 36.6
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.281,
+                "shared_gb": 0.299
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.281,
+            "max_adapter_shared_gb": 0.299,
+            "wall_s": 46.5
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 404.68,
+            "tg64 @ d8192": 34.51
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.146,
+                "shared_gb": 0.164
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.318,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.146,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 33.62
+          }
+        },
+        "all_gpu_spill": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 416.61,
+            "tg64": 36.39
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.115,
+                "shared_gb": 0.159
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.115,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.53
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.557,
+            "prefill_tps": 328.84,
+            "decode_n": 128,
+            "decode_s": 4.155,
+            "decode_tps": 30.57,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.318,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 20.62
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.238,
+            "prefill_tps": 316.21,
+            "decode_n": 16,
+            "decode_s": 0.523,
+            "decode_tps": 28.69,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.89
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.307,
+            "prefill_tps": 280.26,
+            "decode_n": 64,
+            "decode_s": 2.455,
+            "decode_tps": 25.67,
+            "ids": [
+              355,
+              769,
+              26,
+              220,
+              31,
+              26,
+              33,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.88
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.552,
+            "prefill_tps": 329.92,
+            "decode_n": 64,
+            "decode_s": 2.055,
+            "decode_tps": 30.66,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.659,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.659,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.83
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        },
+        "ctx512_fp16_wmma0": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.796,
+            "prefill_tps": 134.9,
+            "decode_n": 64,
+            "decode_s": 2.05,
+            "decode_tps": 30.73,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.305,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 12.94
+          }
+        }
+      }
+    }
+  },
+  "bench_2gpu_before_ts_bug": {
+    "e8p12": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 472.86,
+          "pp2048": 471.89,
+          "tg128": 42.06
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 9.452,
+              "shared_gb": 0.235
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.527,
+              "shared_gb": 0.313
+            }
+          },
+          "max_adapter_ded_gb": 9.452,
+          "max_adapter_shared_gb": 0.313,
+          "wall_s": 53.67
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 459.01,
+          "tg64 @ d8192": 40.05
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 9.329,
+              "shared_gb": 0.165
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.535,
+              "shared_gb": 0.32
+            }
+          },
+          "max_adapter_ded_gb": 9.329,
+          "max_adapter_shared_gb": 0.32,
+          "wall_s": 31.17
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 452.85,
+          "tg64 @ d16384": 39.65
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 9.396,
+              "shared_gb": 0.173
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.535,
+              "shared_gb": 0.328
+            }
+          },
+          "max_adapter_ded_gb": 9.396,
+          "max_adapter_shared_gb": 0.328,
+          "wall_s": 49.14
+        }
+      }
+    },
+    "qtip25": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 387.65,
+          "pp2048": 387.08,
+          "tg128": 23.0
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 10.909,
+              "shared_gb": 0.235
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.313
+            }
+          },
+          "max_adapter_ded_gb": 10.909,
+          "max_adapter_shared_gb": 0.313,
+          "wall_s": 72.69
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 378.44,
+          "tg64 @ d8192": 22.26
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 10.787,
+              "shared_gb": 0.165
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.527,
+              "shared_gb": 0.32
+            }
+          },
+          "max_adapter_ded_gb": 10.787,
+          "max_adapter_shared_gb": 0.32,
+          "wall_s": 39.62
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 373.95,
+          "tg64 @ d16384": 22.18
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 10.853,
+              "shared_gb": 0.173
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.328
+            }
+          },
+          "max_adapter_ded_gb": 10.853,
+          "max_adapter_shared_gb": 0.328,
+          "wall_s": 61.45
+        }
+      }
+    },
+    "qtip_mix": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 389.32,
+          "pp2048": 388.66,
+          "tg128": 21.55
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 11.684,
+              "shared_gb": 0.235
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.313
+            }
+          },
+          "max_adapter_ded_gb": 11.684,
+          "max_adapter_shared_gb": 0.313,
+          "wall_s": 75.94
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 379.93,
+          "tg64 @ d8192": 20.86
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 11.562,
+              "shared_gb": 0.165
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.527,
+              "shared_gb": 0.32
+            }
+          },
+          "max_adapter_ded_gb": 11.562,
+          "max_adapter_shared_gb": 0.32,
+          "wall_s": 40.28
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 376.02,
+          "tg64 @ d16384": 20.87
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 11.629,
+              "shared_gb": 0.173
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.328
+            }
+          },
+          "max_adapter_ded_gb": 11.629,
+          "max_adapter_shared_gb": 0.328,
+          "wall_s": 62.03
+        }
+      }
+    },
+    "qtip30": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 390.06,
+          "pp2048": 389.62,
+          "tg128": 20.27
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 12.354,
+              "shared_gb": 0.234
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.313
+            }
+          },
+          "max_adapter_ded_gb": 12.354,
+          "max_adapter_shared_gb": 0.313,
+          "wall_s": 76.74
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 380.37,
+          "tg64 @ d8192": 19.71
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 12.232,
+              "shared_gb": 0.164
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.527,
+              "shared_gb": 0.32
+            }
+          },
+          "max_adapter_ded_gb": 12.232,
+          "max_adapter_shared_gb": 0.32,
+          "wall_s": 41.05
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 376.09,
+          "tg64 @ d16384": 19.65
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 12.298,
+              "shared_gb": 0.172
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.54,
+              "shared_gb": 0.328
+            }
+          },
+          "max_adapter_ded_gb": 12.298,
+          "max_adapter_shared_gb": 0.328,
+          "wall_s": 62.83
+        }
+      }
+    },
+    "s4k": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 415.7,
+          "pp2048": 414.44,
+          "tg128": 36.41
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 15.268,
+              "shared_gb": 0.234
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.54,
+              "shared_gb": 0.313
+            }
+          },
+          "max_adapter_ded_gb": 15.268,
+          "max_adapter_shared_gb": 0.313,
+          "wall_s": 64.7
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 404.91,
+          "tg64 @ d8192": 34.71
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 15.146,
+              "shared_gb": 0.164
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.588,
+              "shared_gb": 0.321
+            }
+          },
+          "max_adapter_ded_gb": 15.146,
+          "max_adapter_shared_gb": 0.321,
+          "wall_s": 38.06
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 400.07,
+          "tg64 @ d16384": 34.51
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 15.213,
+              "shared_gb": 0.172
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 3.539,
+              "shared_gb": 0.329
+            }
+          },
+          "max_adapter_ded_gb": 15.213,
+          "max_adapter_shared_gb": 0.329,
+          "wall_s": 58.53
+        }
+      }
+    }
+  },
+  "bench_1gpu_after": {
+    "e8p12": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 475.16,
+            "pp1024": 473.01,
+            "pp2048": 471.25,
+            "tg128": 42.19
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.464,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 9.464,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 38.31
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 459.13,
+            "tg64 @ d8192": 40.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 9.329,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 9.329,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 27.19
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.471,
+            "prefill_tps": 348.17,
+            "decode_n": 128,
+            "decode_s": 3.695,
+            "decode_tps": 34.37,
+            "ids": [
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.12
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.148,
+            "prefill_tps": 325.29,
+            "decode_n": 16,
+            "decode_s": 0.462,
+            "decode_tps": 32.44,
+            "ids": [
+              220,
+              30,
+              26,
+              33,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 8.42
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.071,
+            "prefill_tps": 289.63,
+            "decode_n": 64,
+            "decode_s": 2.204,
+            "decode_tps": 28.58,
+            "ids": [
+              298,
+              26,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.931,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.931,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.95
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.48,
+            "prefill_tps": 345.96,
+            "decode_n": 64,
+            "decode_s": 1.841,
+            "decode_tps": 34.23,
+            "ids": [
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33,
+              26,
+              33
+            ],
+            "reported_vram_gb": 8.39561,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 8.83,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 8.83,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 7.97
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip25": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 388.64,
+            "pp1024": 387.15,
+            "pp2048": 385.79,
+            "tg128": 23.03
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.922,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.922,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 49.69
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 378.73,
+            "tg64 @ d8192": 22.29
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.787,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.787,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 33.58
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.754,
+            "prefill_tps": 291.94,
+            "decode_n": 128,
+            "decode_s": 5.843,
+            "decode_tps": 21.74,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 19.08
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.585,
+            "prefill_tps": 285.67,
+            "decode_n": 16,
+            "decode_s": 0.728,
+            "decode_tps": 20.61,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 9.55
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.96,
+            "prefill_tps": 257.29,
+            "decode_n": 64,
+            "decode_s": 3.299,
+            "decode_tps": 19.09,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.391,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.391,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.62
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.766,
+            "prefill_tps": 289.95,
+            "decode_n": 64,
+            "decode_s": 2.914,
+            "decode_tps": 21.62,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 9.95727,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 10.289,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.313,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 10.289,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 9.95
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip_mix": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 391.02,
+            "pp1024": 389.36,
+            "pp2048": 388.41,
+            "tg128": 21.52
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.697,
+                "shared_gb": 0.301
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.697,
+            "max_adapter_shared_gb": 0.301,
+            "wall_s": 51.53
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 379.94,
+            "tg64 @ d8192": 20.94
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.562,
+                "shared_gb": 0.165
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.562,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 34.16
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.679,
+            "prefill_tps": 304.92,
+            "decode_n": 128,
+            "decode_s": 5.982,
+            "decode_tps": 21.23,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 20.42
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.45,
+            "prefill_tps": 296.81,
+            "decode_n": 16,
+            "decode_s": 0.738,
+            "decode_tps": 20.31,
+            "ids": [
+              3655,
+              220,
+              30,
+              26,
+              33,
+              26,
+              31,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 9.98
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.684,
+            "prefill_tps": 266.52,
+            "decode_n": 64,
+            "decode_s": 3.355,
+            "decode_tps": 18.78,
+            "ids": [
+              355,
+              220,
+              30,
+              26,
+              33,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.167,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.167,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.67
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.693,
+            "prefill_tps": 302.4,
+            "decode_n": 64,
+            "decode_s": 2.966,
+            "decode_tps": 21.24,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 10.7879,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.066,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.066,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.22
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        }
+      }
+    },
+    "qtip30": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 391.62,
+            "pp1024": 389.91,
+            "pp2048": 388.85,
+            "tg128": 20.24
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 12.367,
+                "shared_gb": 0.299
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 12.367,
+            "max_adapter_shared_gb": 0.299,
+            "wall_s": 52.03
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 380.25,
+            "tg64 @ d8192": 19.74
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 12.232,
+                "shared_gb": 0.164
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 12.232,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 34.83
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.635,
+            "prefill_tps": 313.16,
+            "decode_n": 128,
+            "decode_s": 6.056,
+            "decode_tps": 20.97,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.075
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 20.64
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.368,
+            "prefill_tps": 304.08,
+            "decode_n": 16,
+            "decode_s": 0.744,
+            "decode_tps": 20.16,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.05
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.514,
+            "prefill_tps": 272.55,
+            "decode_n": 64,
+            "decode_s": 3.385,
+            "decode_tps": 18.61,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.8
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.653,
+            "prefill_tps": 309.78,
+            "decode_n": 64,
+            "decode_s": 3.012,
+            "decode_tps": 20.92,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.749,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.749,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.75
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        },
+        "ctx512_fp16_wmma0": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.836,
+            "prefill_tps": 133.49,
+            "decode_n": 64,
+            "decode_s": 3.013,
+            "decode_tps": 20.91,
+            "ids": [
+              28,
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 11.5189,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 11.851,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 11.851,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 12.88
+          }
+        }
+      }
+    },
+    "s4k": {
+      "llama_cpp": {
+        "fp16_std": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 416.41,
+            "pp1024": 415.14,
+            "pp2048": 413.62,
+            "tg128": 36.57
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.281,
+                "shared_gb": 0.299
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.281,
+            "max_adapter_shared_gb": 0.299,
+            "wall_s": 47.14
+          }
+        },
+        "q8kv_8k": {
+          "rc": 0,
+          "metrics": {
+            "pp512 @ d8192": 404.68,
+            "tg64 @ d8192": 34.71
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.146,
+                "shared_gb": 0.164
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.146,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 33.53
+          }
+        },
+        "all_gpu_spill": {
+          "rc": 0,
+          "metrics": {
+            "pp512": 416.57,
+            "tg64": 36.6
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 15.115,
+                "shared_gb": 0.159
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 15.115,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.5
+          }
+        }
+      },
+      "strata_v2": {
+        "ctx512_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.546,
+            "prefill_tps": 331.23,
+            "decode_n": 128,
+            "decode_s": 4.123,
+            "decode_tps": 30.8,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.294
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.294,
+            "wall_s": 20.62
+          }
+        },
+        "ctx1024_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.191,
+            "prefill_tps": 320.91,
+            "decode_n": 16,
+            "decode_s": 0.524,
+            "decode_tps": 28.64,
+            "ids": [
+              220,
+              30,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 11.05
+          }
+        },
+        "ctx2048_fp16_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 7.148,
+            "prefill_tps": 286.53,
+            "decode_n": 64,
+            "decode_s": 2.449,
+            "decode_tps": 25.72,
+            "ids": [
+              355,
+              769,
+              26,
+              220,
+              31,
+              26,
+              33,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26,
+              29,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 16.88
+          }
+        },
+        "ctx512_int8_wmma1": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 1.552,
+            "prefill_tps": 329.79,
+            "decode_n": 64,
+            "decode_s": 2.044,
+            "decode_tps": 30.82,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 112.2
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.659,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.659,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 10.89
+          }
+        },
+        "graph_parity_64": {
+          "match": true,
+          "rc_on": 0,
+          "rc_off": 0
+        },
+        "ctx512_fp16_wmma0": {
+          "rc": 0,
+          "metrics": {
+            "prefill_s": 3.763,
+            "prefill_tps": 136.08,
+            "decode_n": 64,
+            "decode_s": 2.039,
+            "decode_tps": 30.89,
+            "ids": [
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26,
+              28,
+              26
+            ],
+            "reported_vram_gb": 14.6422,
+            "kv_mib": 221.0
+          },
+          "vram": {
+            "adapters": {
+              "luid_0x00000000_0x0001922E_phys_0": {
+                "ded_gb": 14.761,
+                "shared_gb": 0.028
+              },
+              "luid_0x00000000_0x000191EB_phys_0": {
+                "ded_gb": 0.0,
+                "shared_gb": 0.0
+              },
+              "luid_0x00000000_0x00015D6B_phys_0": {
+                "ded_gb": 3.307,
+                "shared_gb": 0.177
+              }
+            },
+            "max_adapter_ded_gb": 14.761,
+            "max_adapter_shared_gb": 0.177,
+            "wall_s": 13.11
+          }
+        }
+      }
+    }
+  },
+  "bench_2gpu_after_ts_1_1": {
+    "e8p12": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 477.34,
+          "pp2048": 722.49,
+          "tg128": 33.71
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 4.159,
+              "shared_gb": 0.237
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.261,
+              "shared_gb": 0.324
+            }
+          },
+          "max_adapter_ded_gb": 9.261,
+          "max_adapter_shared_gb": 0.324,
+          "wall_s": 29.12
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 461.29,
+          "tg64 @ d8192": 30.12
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 3.98,
+              "shared_gb": 0.163
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.15,
+              "shared_gb": 0.337
+            }
+          },
+          "max_adapter_ded_gb": 9.15,
+          "max_adapter_shared_gb": 0.337,
+          "wall_s": 20.22
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 456.4,
+          "tg64 @ d16384": 29.71
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 4.013,
+              "shared_gb": 0.171
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.192,
+              "shared_gb": 0.345
+            }
+          },
+          "max_adapter_ded_gb": 9.192,
+          "max_adapter_shared_gb": 0.345,
+          "wall_s": 29.97
+        }
+      }
+    },
+    "qtip25": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 390.63,
+          "pp2048": 593.01,
+          "tg128": 19.29
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 4.901,
+              "shared_gb": 0.237
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.961,
+              "shared_gb": 0.324
+            }
+          },
+          "max_adapter_ded_gb": 9.961,
+          "max_adapter_shared_gb": 0.324,
+          "wall_s": 38.67
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 380.66,
+          "tg64 @ d8192": 18.65
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 4.737,
+              "shared_gb": 0.163
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.856,
+              "shared_gb": 0.337
+            }
+          },
+          "max_adapter_ded_gb": 9.856,
+          "max_adapter_shared_gb": 0.337,
+          "wall_s": 25.08
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 374.87,
+          "tg64 @ d16384": 18.44
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 4.769,
+              "shared_gb": 0.171
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 9.891,
+              "shared_gb": 0.345
+            }
+          },
+          "max_adapter_ded_gb": 9.891,
+          "max_adapter_shared_gb": 0.345,
+          "wall_s": 36.88
+        }
+      }
+    },
+    "qtip_mix": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 393.15,
+          "pp2048": 596.64,
+          "tg128": 18.38
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.3,
+              "shared_gb": 0.237
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.334,
+              "shared_gb": 0.323
+            }
+          },
+          "max_adapter_ded_gb": 10.334,
+          "max_adapter_shared_gb": 0.323,
+          "wall_s": 40.66
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 382.24,
+          "tg64 @ d8192": 17.84
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.136,
+              "shared_gb": 0.163
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.223,
+              "shared_gb": 0.337
+            }
+          },
+          "max_adapter_ded_gb": 10.223,
+          "max_adapter_shared_gb": 0.337,
+          "wall_s": 25.56
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 376.57,
+          "tg64 @ d16384": 17.65
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.17,
+              "shared_gb": 0.171
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.265,
+              "shared_gb": 0.345
+            }
+          },
+          "max_adapter_ded_gb": 10.265,
+          "max_adapter_shared_gb": 0.345,
+          "wall_s": 37.47
+        }
+      }
+    },
+    "qtip30": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 394.27,
+          "pp2048": 597.66,
+          "tg128": 17.83
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.616,
+              "shared_gb": 0.235
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.648,
+              "shared_gb": 0.323
+            }
+          },
+          "max_adapter_ded_gb": 10.648,
+          "max_adapter_shared_gb": 0.323,
+          "wall_s": 40.72
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 382.66,
+          "tg64 @ d8192": 17.12
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.452,
+              "shared_gb": 0.162
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.537,
+              "shared_gb": 0.336
+            }
+          },
+          "max_adapter_ded_gb": 10.537,
+          "max_adapter_shared_gb": 0.336,
+          "wall_s": 26.12
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 378.06,
+          "tg64 @ d16384": 17.24
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 5.484,
+              "shared_gb": 0.169
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 10.579,
+              "shared_gb": 0.344
+            }
+          },
+          "max_adapter_ded_gb": 10.579,
+          "max_adapter_shared_gb": 0.344,
+          "wall_s": 37.75
+        }
+      }
+    },
+    "s4k": {
+      "std": {
+        "rc": 0,
+        "metrics": {
+          "pp512": 418.59,
+          "pp2048": 633.81,
+          "tg128": 30.35
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 7.129,
+              "shared_gb": 0.235
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 12.049,
+              "shared_gb": 0.323
+            }
+          },
+          "max_adapter_ded_gb": 12.049,
+          "max_adapter_shared_gb": 0.323,
+          "wall_s": 37.47
+        }
+      },
+      "ctx8k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d8192": 407.13,
+          "tg64 @ d8192": 27.82
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 6.965,
+              "shared_gb": 0.162
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 11.938,
+              "shared_gb": 0.336
+            }
+          },
+          "max_adapter_ded_gb": 11.938,
+          "max_adapter_shared_gb": 0.336,
+          "wall_s": 25.52
+        }
+      },
+      "ctx16k_q8kv": {
+        "rc": 0,
+        "metrics": {
+          "pp512 @ d16384": 402.26,
+          "tg64 @ d16384": 28.12
+        },
+        "vram": {
+          "adapters": {
+            "luid_0x00000000_0x0001922E_phys_0": {
+              "ded_gb": 6.998,
+              "shared_gb": 0.169
+            },
+            "luid_0x00000000_0x000191EB_phys_0": {
+              "ded_gb": 0.0,
+              "shared_gb": 0.0
+            },
+            "luid_0x00000000_0x00015D6B_phys_0": {
+              "ded_gb": 11.98,
+              "shared_gb": 0.344
+            }
+          },
+          "max_adapter_ded_gb": 11.98,
+          "max_adapter_shared_gb": 0.344,
+          "wall_s": 36.73
+        }
+      }
+    }
+  },
+  "qwen4_moe_regression_before": {
+    "rc": 0,
+    "pass": true,
+    "vram": {
+      "adapters": {
+        "luid_0x00000000_0x0001922E_phys_0": {
+          "ded_gb": 13.69,
+          "shared_gb": 0.657
+        },
+        "luid_0x00000000_0x000191EB_phys_0": {
+          "ded_gb": 0.0,
+          "shared_gb": 0.0
+        },
+        "luid_0x00000000_0x00015D6B_phys_0": {
+          "ded_gb": 3.305,
+          "shared_gb": 0.177
+        }
+      },
+      "max_adapter_ded_gb": 13.69,
+      "max_adapter_shared_gb": 0.657,
+      "wall_s": 35.64
+    },
+    "tail": [
+      "strata-q4-lite: note: Windows WDDM VRAM headroom +1920 MiB (reserve now 3139 MiB; override with --vram-reserve or STRATA_WIN_WDDM_RESERVE_MB=0)",
+      "q4lite: tiered lm_head active: hot=32768 S8, cold=215040 Q4_G64, tail=512 S8 (305.3 MiB vs 515.3 MiB full S8)",
+      "q4lite mtp: Q4_G64 draft head active (65536 / 248320 rows, 72.0 MiB)",
+      "strata: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); STRATA_HIP_WMMA=1 turns it on (gfx1201)"
+    ]
+  },
+  "qwen4_moe_regression_after": {
+    "rc": 0,
+    "pass": true,
+    "vram": {
+      "adapters": {
+        "luid_0x00000000_0x0001922E_phys_0": {
+          "ded_gb": 13.69,
+          "shared_gb": 0.657
+        },
+        "luid_0x00000000_0x000191EB_phys_0": {
+          "ded_gb": 0.0,
+          "shared_gb": 0.0
+        },
+        "luid_0x00000000_0x00015D6B_phys_0": {
+          "ded_gb": 3.305,
+          "shared_gb": 0.177
+        }
+      },
+      "max_adapter_ded_gb": 13.69,
+      "max_adapter_shared_gb": 0.657,
+      "wall_s": 34.88
+    },
+    "tail": [
+      "strata-q4-lite: note: Windows WDDM VRAM headroom +1920 MiB (reserve now 3139 MiB; override with --vram-reserve or STRATA_WIN_WDDM_RESERVE_MB=0)",
+      "q4lite: tiered lm_head active: hot=32768 S8, cold=215040 Q4_G64, tail=512 S8 (305.3 MiB vs 515.3 MiB full S8)",
+      "q4lite mtp: Q4_G64 draft head active (65536 / 248320 rows, 72.0 MiB)",
+      "strata: the prompt attention on matrix cores is off by default on Windows (opt-in until tested on Windows); STRATA_HIP_WMMA=1 turns it on (gfx1201)"
+    ]
+  }
+}
