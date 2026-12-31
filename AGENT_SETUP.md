@@ -26,15 +26,15 @@ Strict Rules:
   - DeepSeek MLA: `deepseek_v2`, `deepseek_v3`.
   - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
 - Vendor routing (`T-032` 4-vendor GPU support — **honest verification status:** AMD RDNA4 `gfx1201` live-verified on RX 9070 XT; NVIDIA IMMA, Apple Metal, and Intel SYCL are host-emulated math-parity verified & 4-vendor CI-wired, awaiting community hardware validation):
-  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` & `.strata v2` files). Live published benchmarks are from **AMD RX 9070 XT (`gfx1201`)**. Prefer `octaquanta-Strata` for peak Qwen4 speed (up to `5,548 t/s` `pp512` / `195.8 t/s` MTP / `175.3 t/s` @ 16K) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention KV / Muse 1.5 Dense (`1,252.6 t/s` `pp512` / `44.2 t/s` `tg32` on `e8p12`).
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` & `.strata v2` files). Live published benchmarks are from **AMD RX 9070 XT (`gfx1201`)**. Prefer `octaquanta-Strata` for peak Qwen4 speed (up to `5,548 t/s` `pp512` / `195.8 t/s` MTP / `175.3 t/s` @ 16K) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention KV / Muse 1.5 Dense (`1,247.1 t/s` `pp512` / `42.4 t/s` `tg128` on `e8p12`).
   - NVIDIA CUDA (`sm_60..sm_120`): BOTH forks have native CUDA kernels **plus Tensor Core INT8 IMMA (`m16n8k32` on `sm_80+`, `4× m8n8k16` on `sm_75`)** prefill for `.strata v2` / Dense GGUF (host-emulated bit-exact parity verified, CI-wired; `ODCE8_CUDA_IMMA=0` in `octaquanta-llama.cpp` or `STRATA_V2_CUDA_IMMA=0` in `octaquanta-Strata` forces portable `dp4a`).
   - Intel Arc (SYCL / oneAPI 2026.1): BOTH forks have native SYCL kernels — `octaquanta-Strata` (codes `9..13` + `.strata v2` via `q4_sy_v2.cpp`) and `octaquanta-llama.cpp` (`ggml-sycl/odce8.{hpp,cpp}`, all 7 types `44..50` + all 6 ops, SLM-tiled `32×32` GEMM). Host-emulated parity verified & CI-wired.
   - Apple Silicon (M1–M5 Metal): BOTH forks have native pure-MSL kernels — `octaquanta-Strata` (codes `9..13` + standalone `strata-v2-metal` / `v2_odce8.metal`) and `octaquanta-llama.cpp` (`ggml-metal/kernels/odce8.metal`, all 7 types `44..50` + `32×32` `simdgroup_float8x8` MM + all 6 ops). Host-emulated parity verified & CI-wired.
   - CPU-only (x86-64 AVX2/AVX-512, ARM64 NEON): either fork works (`-ngl 0 --no-repack` in `octaquanta-llama.cpp`).
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
   - **Muse-Glimmer-1.5-30B (Dense 30B, single-file `e4l4` GGUF / `.strata v2`):**
-    - GGUF: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-GGUF (all 5 fit **100% in 1x 16 GB VRAM**; always pass `-ub 512` on Windows 16 GB WDDM! `muse15_s4k.gguf` `13.78 GiB` beats Meta `INT4-Q4_K` PPL `6.7764` vs `6.8444`; `muse15_e8p12.gguf` `7.96 GiB` is fastest at `1,250.5 / 44.2 t/s`; optional `Muse-Glimmer-1.5-30B-mmproj-F16.gguf` for vision).
-    - Strata v2: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata (`9.11–14.92 GiB`, `5/5 graph_parity_64: True`).
+    - GGUF: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-GGUF (all 5 fit **100% in 1x 16 GB VRAM**; always pass `-ub 512` on Windows 16 GB WDDM! `muse15_s4k.gguf` `13.78 GiB` beats Meta `INT4-Q4_K` PPL `6.7764` vs `6.8444`; `muse15_e8p12.gguf` `7.96 GiB` is fastest at `1,247.1 / 42.4 t/s`; optional `Muse-Glimmer-1.5-30B-mmproj-F16.gguf` for vision).
+    - Strata v2: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata (`9.11–14.92 GiB`, `5/5 graph_parity_64: True`, up to `980.7 / 35.2 t/s` on `muse15_e8p12`; full SHA-256 check via `--info --verify` or `STRATA_VERIFY_SHA256=1`).
   - **Qwen4-35B-A3B (MoE 35B-A3B):**
     - Single 16 GB GPU (Strata): `qwen4_v5_e8p12.strata` (`5,548` `pp512` / `195.8 t/s` MTP / `175.3` @ 16K, smallest), `qwen4_v5_fast_mix.strata` (`5,135` plain `pp512` / `167.3 t/s` MTP `q4_0` / `143.1` @ 16K), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.3119` PPL), or `qwen4_v5_qtip25.strata` (`7.2809` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
     - Single 16 GB GPU (GGUF): `qwen4_v5_fast_mix` (`102.5` plain / `86.1` @ 16K, fastest 1x 16 GB MTP2 `109.9 t/s`), `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12`, or `qwen4_v5_qtip25` (`_mtp25` saves `-283 MB` VRAM).
@@ -76,7 +76,7 @@ Strict Rules:
   - **Windows WDDM VRAM cliff protection (`T-026`):** auto reserve `min(1920 MiB, 12% VRAM)` (`STRATA_WIN_WDDM_RESERVE_MB=0` or `--vram-reserve` to override), Windows 16 GB MTP default chunk `512`, and auto-`--kv k8v4` at `--max-ctx >= 16384` on `<= 18 GiB` GPUs.
   - **RDNA4 fast prefill & signed `q4_0` KV WMMA fix (`T-029`, `v0.4.1`):** `STRATA_Q4_PF_I8=2` (1-slice INT8 prefill), `gdn_wmma_scan_y16`, fused `k_odce8_{rht,moe_act}_split_i8`, and signed `block_q4_0.d` `fabsf(...)` fix in `qsa_prompt_attn.cu`.
   - **Async PLE prefetch & compact `Q4_0` GPU dequant (`T-030`, `v0.4.2`):** `STRATA_Q4_PLE_ASYNC=1` & `STRATA_Q4_PLE_RAW=1` (7.11× smaller H2D payload, pageable double buffers, zero-event `N < 32` decode fast path, `hint_next` in 2×/MTP loops) — up to `5,548 t/s` `pp512` / `3,944 t/s` 8K prefill / `195.8 t/s` MTP (`e8p12`).
-  - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA & Persistent AutoTune v3 (`T-031`, `v0.5.0`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`48.4 TFLOPS` WMMA, zero-LDS direct decode, `5/5 graph_parity_64`, `muse15_e8p12` `715.8 / 35.2 t/s`).
+  - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA, SHA-256 Verify & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`strata_v2_v4_*.cfg`, planar `uint4` WMMA up to `48.4 TFLOPS`, 3-barrier warp `FWHT-256`, `BS=512` pair-LUT QTIP decode `dmode=5`, `S8_K` Tensor Core prefill, Windows WDDM `<= 18 GiB` clamp `chunk=512, max_ctx=4096`, `--info --verify` / `STRATA_VERIFY_SHA256=1`, `5/5 graph_parity_64`, `muse15_e8p12` `980.7 / 35.2 t/s`).
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
@@ -84,7 +84,7 @@ Strict Rules:
   - `ODCE8_TIERED_HEAD=32768` (`S-004` tiered `lm_head`, `1.65x` faster) — **auto ON** (`0` to disable).
   - `ODCE8_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head, `1.86x` faster) — **auto ON** (`0` to disable).
   - **All 10 valid Flash Attention KV pairs (`T-026`):** `-fa 1 -ctk/-ctv` verified for `f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, and `q8_0-f16`.
-  - **Dense Block-256 GPU RHT, `64×128` WMMA, Fused Dense FFN & Persistent AutoTune v3 (`T-031`, `v0.5.0`):** `ODCE8_AUTOTUNE=auto|0|force`, `ODCE8_FUSED_DENSE_FFN=1`, `OCTAQUANTA_CACHE_DIR`, zero-LDS direct decode (`muse15_s4k` `13.77 GiB` PPL `6.7764` beating Meta `INT4-Q4_K` `6.8444`, `muse15_e8p12` `7.95 GiB` `1,250.5 / 44.2 t/s`).
+  - **Dense Block-256 GPU RHT, `64×128` WMMA, Fused Dense FFN & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `ODCE8_AUTOTUNE=auto|0|force`, `ODCE8_FUSED_DENSE_FFN=1`, `OCTAQUANTA_CACHE_DIR` (`llama_odce8_v4_*.cfg`), pure 32-bit `__funnelshift_r` QTIP & `BS=512` persistent pair-LUT decode (`dmode=5`) (`muse15_s4k` `13.78 GiB` PPL `6.7764` beating Meta `INT4-Q4_K` `6.8444`, `muse15_e8p12` `7.96 GiB` `1,247.1 / 42.4 t/s`).
   - Async D2D `h_nextn` MTP persistence, per-`buft` multi-GPU `-sm layer` RHT signs, and automatic Windows ROCm multi-GPU HIP Graph safety (`ODCE8_FORCE_MULTIGPU_GRAPHS=1` to override) — always ON.
 
 ### Optional Overrides (Only If Needed)
@@ -155,6 +155,9 @@ cmake --build build-metal --target strata-v2-metal -j
 
 # Launch .strata v2 (e.g., Muse-Glimmer-1.5-30B — no --ple-gguf needed)
 ./build-q4lite-<backend>/strata-q4-lite --model muse15_e8p12.strata --kv int8 --serve
+
+# Optional full SHA-256 integrity verification on any .strata file
+./build-q4lite-<backend>/strata-q4-lite --model muse15_e8p12.strata --info --verify
 
 # Launch (replace <backend> with hip, cuda, or sycl; omit --pack-s8 on sycl/port)
 # Note: --serve speaks the stdio engine protocol (use terminal/serve/server.py for HTTP /health)

@@ -259,7 +259,34 @@ Binary & `ODCE8_PROFILE` analysis of Meta's official INT4 QAT release (`14.60 Gi
 
 ---
 
-## Visual Benchmark Charts (200 DPI, Round 5 Verified)
+## T-035 Addendum — Planar `uint4` WMMA, Warp `FWHT-256`, `BS=512` Pair-LUT QTIP & AutoTune v4
+
+Measured live on AMD Radeon RX 9070 XT 16 GB (`gfx1201`) with `T-035` AutoTune v4 (`llama_odce8_v4_*.cfg` / `strata_v2_v4_*.cfg`, zero Qwen4 `v1.1` MoE edits): pure 32-bit `__funnelshift_r` QTIP extractors, `BS=512` persistent pair-LUT decode (`dmode=5`), planar `uint4` RDNA3/4 Dense INT8 WMMA, 3-barrier warp-register `FWHT-256`, and `S8_K` Tensor Core prefill (`g_tc_min_n = 16`).
+
+### `octaquanta-llama.cpp` (`e4l4` GGUF, `-ngl 99 -fa 1 -ub 512 -r 2`)
+
+| Variant (`e4l4`) | Size (GiB) | WikiText-2 `60×512` PPL | 1-GPU `pp512 / tg128` | 2-GPU `pp2048 / tg128` (`-sm layer -ts 1/1`) |
+| --- | :---: | :---: | :---: | :---: |
+| **Meta Official `INT4-Q4_K`** | `14.60` | `6.8444` | `1,494.0 / 37.7` | `2,173.2 / 31.2` |
+| **`muse15_s4k`** | `13.78` | **`6.7764`** *(beats Meta)* | `1,176.7 / 37.0` | `1,751.4 / 35.6` |
+| **`muse15_qtip30`** | `10.87` | `6.9520` | `1,038.6 / 29.3` *(+26.2%)* | `1,547.9 / 28.5` *(+37.3%)* |
+| **`muse15_qtip_mix`** | `10.19` | `7.0435` | `1,033.4 / 28.6` | `1,538.8 / 26.1` |
+| **`muse15_qtip25`** | `9.42` | `7.2505` | `1,023.3 / 28.6` | `1,524.4 / 27.4` |
+| **`muse15_e8p12`** | **`7.96`** | `8.0740` | **`1,247.1 / 42.4`** *(+12.5%)* | `1,850.3 / 41.9` *(+34.2%)* |
+
+### `Strata-odce8 v2` (`.strata v2`, 1-GPU RX 9070 XT)
+
+| Variant (`.strata v2`) | Size (GiB) | WikiText-2 `60×512` PPL | `pp512` (tok/s) | `pp2048` (tok/s) | `tg128` (tok/s) |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| **`muse15_e8p12`** | **`9.11`** | `8.0740` | **`980.7`** *(+37.0%)* | **`804.2`** | **`35.2`** |
+| **`muse15_s4k`** | `14.92` | **`6.7764`** *(beats Meta)* | `921.0` *(+35.0%)* | `725.5` | `29.9` |
+| **`muse15_qtip30`** | `12.02` | `6.9520` | `850.9` *(+33.3%)* | `676.9` | `25.6` *(+22.9%)* |
+| **`muse15_qtip_mix`** | `11.33` | `7.0435` | `788.3` *(+27.5%)* | `656.9` | `25.0` *(+17.4%)* |
+| **`muse15_qtip25`** | `10.56` | `7.2505` | `846.6` *(+45.8%, 2.90× vs R1)* | `699.6` | `24.6` *(+12.0%)* |
+
+---
+
+## Visual Benchmark Charts (200 DPI, T-035 AutoTune v4 Verified)
 
 ![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](../assets/benchmarks/muse15_quality_vs_size.png)
 

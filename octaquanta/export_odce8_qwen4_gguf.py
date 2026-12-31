@@ -21,7 +21,6 @@ import json
 import os
 import shutil
 import struct
-import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -502,7 +501,7 @@ def build_engram_q4_0_if_missing(out_path: Path, n_total_tensors: int) -> None:
         return
     t0 = time.perf_counter()
     print(f"  [engram] streaming INT4-g64 -> Q4_0 GGUF: {out_path} ...")
-    eidx = json.loads((ENGRAM_INT4_DIR / "engram_index.json").read_text(encoding="utf-8"))
+    json.loads((ENGRAM_INT4_DIR / "engram_index.json").read_text(encoding="utf-8"))
     n_rows = 0
     for sid in range(128):
         with safe_open(str(ENGRAM_INT4_DIR / f"shard_{sid:03d}.safetensors"), framework="pt", device="cpu") as sf:
