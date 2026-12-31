@@ -108,6 +108,10 @@ Every upgrade below was verified by controlled A/B audits, [`audits/t025_all_mod
 - **Hardening, SHA-256 Integrity, Planar `uint4` WMMA & AutoTune v4 (`T-034` / `T-035`):**
   - `T-034`: Atomic `StreamingGGUFWriter.finalize()`, safe `kquant_pack.py` divides + `tests/test_bugfix_integrity.py` (`OctaQuanta`); FIPS 180-4 SHA-256 verification (`--info --verify` / `STRATA_VERIFY_SHA256=1`), Windows WDDM `<= 18 GiB` `.strata v2` default clamp (`chunk=512, max_ctx=4096`), Metal `.strata v2` & SYCL LUT mutex hardening (`Strata-odce8`); AutoTune `TILE=2` rejection, header validation, 8-iter warmup, atomic `.tmp` + rename, and Windows `hipblas.dll` discovery (`octaquanta-llama.cpp`).
   - `T-035`: Pure 32-bit `__funnelshift_r` QTIP extractors, `BS=512` persistent pair-LUT decode (`dmode=5`), and AutoTune v4 (`strata_v2_v4_*.cfg` / `llama_odce8_v4_*.cfg`) across both engines, plus planar `uint4` RDNA3/4 Dense WMMA, 3-barrier warp-register `FWHT-256`, and `S8_K` Tensor Core prefill (`g_tc_min_n = 16`) in `Strata-odce8 v2` (zero Qwen4 `v1.1` MoE edits).
+- **100% Lossless Speedup Stack — Bit-Plane `lm_head`, Default Suffix-Copy, `Tree16` & `DFlash-2` Auto-Detect (`T-037`):**
+  - Unlocked lossless Cauchy-Schwarz bit-plane `lm_head` (`vhead_bp`) on AMD HIP RDNA3/4 for both **Qwen4 `v1.1`** (`242.5 MiB`, in-place `lm_head` stream-pack, eliminates old `tiered_head` cold-token loop) and **Muse 1.5 `.strata v2`** (`722.4 MiB`, exact FP32 scale/softcap tie-preserving argmax, auto-skips on `s4k`).
+  - Enabled lossless **Suffix-Copy** speculative decode by default on both engines (`STRATA_Q4_SUFFIX=1`, `STRATA_V2_SUFFIX=1`), **1-Graph Zero-Doorbell MTP** + **49K BPE shortlist**, opt-in **`--tree 16`**, adaptive `1024`/`2048` Qwen4 prefill chunks, Windows Clang **AVX2+FMA+F16C** CPU MoE offload, and optional **`DFlash-2` companion auto-detect** (`*.dflash2.strata`) with silent Tier 1 fallback.
+  - Hardened with CodeRabbit CLI (16 findings → 2 → **0 remaining**, 128/128 bit-exact greedy parity). Verified on RX 9070 XT: Qwen4 `e8p12` **`105.8–107.4` plain / `196.6–198.5 t/s` MTP2** (and **`5,851 t/s`** plain / **`5,535 t/s`** MTP `pp2048`); Muse 1.5 `.strata v2` **`e8p12` `1,004.1 pp512` / `37.3` plain / `54.2` std / `83.6 t/s` repeating** (`2.24×–2.46×` across all 5 variants!).
 
 ## Visual Benchmarks (`Qwen4-35B-A3B` — Tier 2 `v5` vs. Official BF16 & FP8)
 
@@ -122,7 +126,7 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 ![Usable 8K and 16K Real-Context Benchmarks](assets/benchmarks/bench_context_8k_16k.png)
 
 ### Quick Variant Picker (`v5` — `v0.4.2` / `T-030` Strata & `T-026` `llama.cpp`, 9-Arch Fat Build)
-- **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (Strata **`5,166` plain `pp512`** / `103.9` plain / **`5,548 pp512`** MTP `int8` / **`195.8 t/s`** MTP `fp8` / **`3,944` 8K pf** / `177.0` @ 8K / **`175.3` @ 16K** `auto_16k`; `llama.cpp` `102.8` plain / `92.4` @ 8K / `88.6–90.5` @ 16K; **`7.4808`** WT2 PPL `q4_0`).
+- **`qwen4_v5_e8p12` (`11.86 GB` `.strata` / `12.49 GB` GGUF s1):** Fastest & smallest (Strata **`5,166` plain `pp512`** / `103.9` plain / **`5,548 pp512`** MTP `int8` / **`195.8 t/s`** MTP `fp8` / **`3,944` 8K pf** / `177.0` @ 8K / **`175.3` @ 16K** `auto_16k`; **`T-037` default `e8p12` verified `105.8–107.4` plain / `196.6–198.5 t/s` MTP2 / `5,851` `pp2048`**, bit-exact; `llama.cpp` `102.8` plain / `92.4` @ 8K / `88.6–90.5` @ 16K; **`7.4808`** WT2 PPL `q4_0`).
 - **`qwen4_v5_fast_mix` (`13.71 GB` / `14.06 GB` s1, `E8P12 + S4_K`, *promoted*):** Fastest 1× 16 GB all-around (Strata **`5,135` plain `pp512`** / `98.4` plain / **`167.3 t/s`** MTP `q4_0` / `2,488` 8K pf / `139.7` @ 8K / **`143.1` @ 16K** `q4_0`; `llama.cpp` `102.5` plain / `91.8` @ 8K / `86.1` @ 16K; **`7.3622`** WT2 PPL `q8v4`).
 - **`qwen4_v5_mix_e8p12_qtip30` (`13.71 GB` / `14.34 GB` s1):** Balanced 1× 16 GB all-rounder (Strata **`4,806` plain `pp512`** / `99.3` plain / **`152.6 t/s`** MTP `q4_0` / `2,405` 8K pf / `136.4` @ 8K / `121.1` @ 16K; `llama.cpp` `96.8` plain / `88.1` @ 8K / `83.6` @ 16K; **`7.3119`** WT2 PPL `q8v4`).
 - **`qwen4_v5_qtip25` (`13.88 GB` / `14.51 GB` s1):** Best 1× 16 GB perplexity (Strata **`4,443` plain `pp512`** / `95.4` plain / `125.9` MTP `q4_0` / `111.8` @ 8K / `108.4` @ 16K; `llama.cpp` `94.8` plain / `87.6` @ 8K / `83.9` @ 16K; **`7.2809`** WT2 PPL `q8_0`).
@@ -135,15 +139,15 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 
 Verified on `meta-models/Muse-Glimmer-1.5-30B` (27.85B Dense text LM, quantized directly from BF16 with `octaquanta-quantize` — no QAT). All 5 `e4l4` GGUFs fit **100% in 16 GB VRAM** (zero `-ot` CPU offload; use `-ub 512` on Windows 16 GB WDDM), pass **`20/20` needle/coding checks**, and pass **`5/5 graph_parity_64: True`**. `T-035` adds planar `uint4` Dense WMMA + 3-barrier warp FWHT-256 + `S8_K` Tensor Core prefill in `Strata-odce8 v2` and pure 32-bit `__funnelshift_r` QTIP + `BS=512` persistent pair-LUT decode (`dmode=5`) + AutoTune v4 across both engines. Full report: [`benchmarks/T031_MUSE15_REPORT.md`](benchmarks/T031_MUSE15_REPORT.md).
 
-| Variant | Size (GiB) | WikiText-2 `60×512` PPL (KLD / Top-1) | `octaquanta-llama.cpp` 1G (`pp512 / tg128`) | `octaquanta-llama.cpp` 2G (`pp2048 / tg128`) | `Strata-odce8 v2` 1G (`pp512 / tg128`) |
+| Variant | Size (GiB) | WikiText-2 `60×512` PPL (KLD / Top-1) | `octaquanta-llama.cpp` 1G (`pp512 / tg128`) | `octaquanta-llama.cpp` 2G (`pp2048 / tg128`) | `Strata-odce8 v2` 1G `T-037` (`pp512 / std / rep`) |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Meta BF16** | `51.90` | `6.6908` *(base)* | — | — | — |
 | **Meta Official `INT4-Q4_K`** | `14.60` | `6.8444` | `1,494.0 / 37.7` | `2,173.2 / 31.2` | — |
-| **`muse15_s4k` (`e4l4`)** | **`13.78`** (`-0.82`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,176.7 / 37.0` | `1,751.4 / 35.6` | `921.0 / 29.9` |
-| **`muse15_qtip30` (`e4l4`)** | `10.87` (`-3.73`) | `6.9520` (`0.064` / `90.7%`) | `1,038.6 / 29.3` | `1,547.9 / 28.5` | `850.9 / 25.6` |
-| **`muse15_qtip_mix` (`e4l4`)** | `10.19` (`-4.41`) | `7.0435` (`0.086` / `89.0%`) | `1,033.4 / 28.6` | `1,538.8 / 26.1` | `788.3 / 25.0` |
-| **`muse15_qtip25` (`e4l4`)** | `9.42` (`-5.18`) | `7.2505` (`0.124` / `87.0%`) | `1,023.3 / 28.6` | `1,524.4 / 27.4` | `846.6 / 24.6` |
-| **`muse15_e8p12` (`e4l4`)** | **`7.96`** (`-6.64`) | `8.0740` (`0.271` / `80.2%`) | **`1,247.1 / 42.4`** (`+12.5%` vs Meta) | `1,850.3 / 41.9` (`+34.2%` vs Meta) | **`980.7 / 35.2`** |
+| **`muse15_s4k` (`e4l4`)** | **`13.78`** (`-0.82`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,176.7 / 37.0` | `1,751.4 / 35.6` | `927.8 / 44.7 / 73.1` *(30.8 plain)* |
+| **`muse15_qtip30` (`e4l4`)** | `10.87` (`-3.73`) | `6.9520` (`0.064` / `90.7%`) | `1,038.6 / 29.3` | `1,547.9 / 28.5` | `849.6 / 33.8 / 60.5` *(26.4 plain)* |
+| **`muse15_qtip_mix` (`e4l4`)** | `10.19` (`-4.41`) | `7.0435` (`0.086` / `89.0%`) | `1,033.4 / 28.6` | `1,538.8 / 26.1` | `790.7 / 35.0 / 62.0` *(26.0 plain)* |
+| **`muse15_qtip25` (`e4l4`)** | `9.42` (`-5.18`) | `7.2505` (`0.124` / `87.0%`) | `1,023.3 / 28.6` | `1,524.4 / 27.4` | `846.4 / 36.3 / 63.0` *(25.6 plain)* |
+| **`muse15_e8p12` (`e4l4`)** | **`7.96`** (`-6.64`) | `8.0740` (`0.271` / `80.2%`) | **`1,247.1 / 42.4`** (`+12.5%` vs Meta) | `1,850.3 / 41.9` (`+34.2%` vs Meta) | **`1,004.1 / 54.2 / 83.6`** *(37.3 plain)* |
 
 ![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](assets/benchmarks/muse15_quality_vs_size.png)
 

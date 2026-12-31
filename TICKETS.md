@@ -12,6 +12,22 @@ _none_
 
 ## Closed
 
+### T-037 — Lossless Qwen4 `v1.1` & Muse 1.5 `.strata v2` Speedup Stack (Phases 1–6)
+- **Status:** CLOSED
+- **Opened:** 2026-12-31
+- **Closed:** 2026-12-31
+- **Area:** `Strata-odce8` (`84ff56c48`: `engine/src/q4lite/{q4_bw.hpp,q4_dflash2_bw.cu,q4_engine.{hpp,cu},q4_main.cpp,q4_mixers_fn.cu,q4_model.cu,q4_moe_cpu.cpp,q4_mtp.{hpp,cu},q4_mtp_bw.{hpp,cu},q4_vhead_bw.{hpp,cu}}`, `engine/src/v2/v2_engine.{hpp,cu}`, `README.md`, `assets/benchmarks/muse15_strata_speed.png`), `OctaQuanta` (`benchmarks/{bench_t031_muse15.py,gen_t031_muse15_charts.py,T031_MUSE15_REPORT.md}`, `assets/benchmarks/muse15_strata_speed.png`, `README.md`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - **Phase 1:** Unlocked lossless Cauchy-Schwarz bit-plane `lm_head` (`vhead_bp`) on AMD HIP RDNA3/4 for Qwen4 `v1.1` (`242.5 MiB`, in-place stream-pack, eliminates old `tiered_head` cold-token loop) and Muse 1.5 `.strata v2` (`722.4 MiB`, exact FP32 scale/softcap tie-preserving argmax, auto-skips on `s4k`).
+  - **Phase 2:** 1-Graph Zero-Doorbell MTP (`STRATA_Q4_MTP_1GRAPH=1`), packed-S8 `shortlist_q4` builder + `sudot4` + 49K BPE shortlist consumer guard; reverted regressed single-CTA router (`q4_router.cu` clean).
+  - **Phase 3:** Enabled lossless **Suffix-Copy** by default on both Qwen4 `v1.1` (`STRATA_Q4_SUFFIX=1`) and Muse 1.5 `.strata v2` (`STRATA_V2_SUFFIX=1`, `rewind_pos` `d_pos_` fix).
+  - **Phase 4:** Opt-in hybrid `Tree16` speculative verification (`--tree 16` / `STRATA_Q4_TREE16=1`, persistent `owned_tree16` lifetime, winning-path residual gather, accurate MTP per-step stats, `spec_finish` in linear fallback).
+  - **Phase 5:** Adaptive `1024`/`2048` Qwen4 prefill chunks (`pp2048` **`5,851 t/s`** plain / **`5,535 t/s`** MTP) + Windows Clang **AVX2+FMA+F16C** CPU MoE offload (`q4_moe_cpu.cpp`).
+  - **Phase 6 (Tier 2):** Optional `DFlash-2` companion auto-detect (`*.dflash2.strata`, `STRATA_Q4_DFLASH2_AUTO=0` opt-out) + full HIP port of `q4_dflash2_bw.cu` + verify-window graph check + silent Tier 1 fallback (`RC=0`, `1/1 IDENTICAL`).
+  - **CodeRabbit CLI & Local Static Analysis:** Initial pass (`16` findings) -> all fixed -> re-review dropped to `2` one-line items (both fixed & rebuilt); `ruff` clean, `bandit -ll` `0` High/Medium, `gitleaks` `0` leaks.
+  - **9-Arch Fat Release Build & GPU 0 Verification (`gfx1030..gfx1201`, `RC=0`):** `q4_specmoeoff_cpu_test`: `AVX2+FMA+F16C ALL PASS`; `q4_odce8_gpu_test`: Tests A–U `ALL PASS`; Qwen4 `e8p12` **`105.8–107.4` plain / `196.6–198.5 t/s` MTP2** (final 2-prompt `--tree 16` smoke: `105.89 plain / 194.25 MTP2`, **`2/2 IDENTICAL`**); `STRATA_Q4_NO_PACK=1` verified; Muse 1.5 `--max-tokens 2` fallback verified; all 5 Muse 1.5 `.strata v2` variants **`128/128` bit-exact** (`e8p12`: **`1,004.1 pp512 / 805.3 pp2048 / 37.3 plain / 54.2 std / 83.6 rep`**; `s4k`: `927.8 / 726.7 / 30.8 / 44.7 / 73.1`; `qtip30`: `849.6 / 675.3 / 26.4 / 33.8 / 60.5`; `qtip_mix`: `790.7 / 657.3 / 26.0 / 35.0 / 62.0`; `qtip25`: `846.4 / 703.1 / 25.6 / 36.3 / 63.0`). Regenerated & synced 200 DPI `muse15_strata_speed.png` (`SHA-256` match).
+- **Docs to update:** `README.md` (both repos), `benchmarks/T031_MUSE15_REPORT.md`, `CHANGES.md`
+
 ### T-036 — `v0.5.1` Release: Hero Banner Refresh, Windows Prebuilt Packaging, GitHub Releases & Hugging Face Sync
 - **Status:** CLOSED
 - **Opened:** 2026-12-31

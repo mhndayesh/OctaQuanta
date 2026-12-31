@@ -274,7 +274,7 @@ def parse_strata_line(text: str) -> dict[str, Any]:
     if m_pf:
         res["prefill_s"] = float(m_pf.group(1))
         res["prefill_tps"] = float(m_pf.group(2))
-    m_dec = re.search(r"plain decode\s+(\d+)\s+tokens\s+([0-9.]+)\s+s\s*\(([0-9.]+)\s+tok/s\)", text)
+    m_dec = re.search(r"(?:plain\s+)?decode\s+(\d+)\s+tokens\s+([0-9.]+)\s+s\s*\(([0-9.]+)\s+tok/s\)", text)
     if m_dec:
         res["decode_n"] = int(m_dec.group(1))
         res["decode_s"] = float(m_dec.group(2))

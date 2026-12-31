@@ -286,7 +286,23 @@ Measured live on AMD Radeon RX 9070 XT 16 GB (`gfx1201`) with `T-035` AutoTune v
 
 ---
 
-## Visual Benchmark Charts (200 DPI, T-035 AutoTune v4 Verified)
+## T-037 Addendum — Lossless Bit-Plane `lm_head` & Default Suffix-Copy Speculative Decode
+
+Measured live on AMD Radeon RX 9070 XT 16 GB (`gfx1201`) with the 9-arch fat build (`build-q4lite-hip-rdna234`): **100% lossless (zero re-quantization, 128/128 bit-exact greedy parity vs `suffix=0` on all 5 variants)**.
+
+### `Strata-odce8 v2` (`.strata v2`, 1-GPU RX 9070 XT, `--embed-host on --kv fp16`)
+
+| Variant (`.strata v2`) | Size (GiB) | `vhead_bp` | `pp512` (tok/s) | `pp2048` (tok/s) | Plain `vhead_bp` `tg128` | Default `std512` `tg128` | Repeating `rep512` `tg128` | `PARITY_128` |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`muse15_e8p12`** | **`9.11`** | `on` (`722.4 MiB`) | **`1,004.1`** | **`805.3`** | **`37.31`** | **`54.23`** *(82/82 acc)* | **`83.55`** *(2.24×, 112/112 acc)* | `True` |
+| **`muse15_s4k`** | `14.92` | `off` *(VRAM guard)* | `927.8` | `726.7` | `30.80` | `44.71` *(82/82 acc)* | `73.05` *(2.37×, 109/110 acc)* | `True` |
+| **`muse15_qtip30`** | `12.02` | `on` (`722.4 MiB`) | `849.6` | `675.3` | `26.41` | `33.81` *(80/80 acc)* | `60.50` *(2.29×, 109/110 acc)* | `True` |
+| **`muse15_qtip_mix`** | `11.33` | `on` (`722.4 MiB`) | `790.7` | `657.3` | `25.97` | `34.97` *(82/82 acc)* | `61.98` *(2.39×, 109/110 acc)* | `True` |
+| **`muse15_qtip25`** | `10.56` | `on` (`722.4 MiB`) | `846.4` | `703.1` | `25.61` | `36.30` *(82/82 acc)* | `62.95` *(2.46×, 109/110 acc)* | `True` |
+
+---
+
+## Visual Benchmark Charts (200 DPI, T-035/T-037 Verified)
 
 ![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](../assets/benchmarks/muse15_quality_vs_size.png)
 
