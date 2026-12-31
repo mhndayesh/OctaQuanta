@@ -12,6 +12,21 @@ _none_
 
 ## Closed
 
+### T-035 — Dense Planar `uint4` WMMA, Fast Warp `FWHT-256`, `BS=512` Pair-LUT QTIP Decode & AutoTune v4
+- **Status:** CLOSED
+- **Opened:** 2026-12-31
+- **Closed:** 2026-12-31
+- **Area:** `Strata-odce8` (`c777f0c95`: `engine/src/q4lite/{q4_odce8_v2.{hpp,cu},q4_odce8_dense.{hpp,cu}}`, `engine/src/v2/v2_engine.{hpp,cu}`, `README.md`, `assets/benchmarks/muse15_strata_speed.png`), `octaquanta-llama.cpp` (`8d3b30dd9`: `ggml/src/ggml-cuda/odce8.cu`, `README.md`, `docs/assets/muse15_llamacpp_speed.png`), `OctaQuanta` (`benchmarks/gen_t031_muse15_charts.py`, `assets/benchmarks/muse15_{llamacpp,strata}_speed.png`, `README.md`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - **`octaquanta-llama.cpp`:** Replaced 6-shuffle QTIP unpackers with pure 32-bit `__funnelshift_r` extractors (`odce8_qtip_extract_e5_32`/`e6_32`), added 16-warp `BS=512` persistent LDS pair-LUT decode kernel (`k_odce8_t2_mul_mat_vec_q8_persist512`, `dmode=5`), and bumped AutoTune schema to `v4`.
+  - **`Strata-odce8`:** Added planar `x_q`/`x_sc` Dense WMMA/IMMA/dp4a/decode kernels with 128-bit `uint4` coalesced loads (`odce8_dense_gemv_q8_planar`, `odce8_v2_dense_act_rht_q8_planar`), fast 3-barrier warp-register `FWHT-256`, `BS=512` persistent pair-LUT QTIP decode (`dmode=5` with `b2`/`b4`/`b8` tuning), `S8_K` Tensor Core prefill unlock (`g_tc_min_n = 16`), AutoTune v4, and fixed planar RHT pre-quantization for MoE shared experts (`sh_gate_proj`/`sh_up_proj`) and `lm_head.use_rht`. Zero Qwen4 `v1.1` MoE edits (`q4_moe.cu` untouched).
+  - **Verification:** `q4_specmoeoff_cpu_test.exe ALL PASS`, `q4_odce8_gpu_test.exe` Tests A–U `ALL PASS`, greedy parity `32/32 IDENTICAL` (`muse15_qtip30.strata` & `muse15_qtip25.strata` `dmode=5` vs `3`), `llama-cli.exe` identical text (`muse15_qtip30.gguf` `26.5` vs `21.4 t/s`), Qwen4 `v1.1` + PLE + MTP `--spec 2` **`1/1 IDENTICAL`** (`plain 103.84`, `spec K=2 107.13 tok/s`).
+  - **Benchmarks (RX 9070 XT, AutoTune v4):**
+    - `octaquanta-llama.cpp` 1G `pp512 / tg128` (`2G pp2048 / tg128`): `s4k` `1,176.7 / 37.0` (`1,751.4 / 35.6`), `qtip30` `1,038.6 / 29.3` (**+26.2% 1G / +37.3% 2G**, `1,547.9 / 28.5`), `qtip_mix` `1,033.4 / 28.6` (`1,538.8 / 26.1`), `qtip25` `1,023.3 / 28.6` (`1,524.4 / 27.4`), `e8p12` **`1,247.1 / 42.4`** (`+12.5%` 1G / `+34.2%` 2G vs Meta, `1,850.3 / 41.9`).
+    - `Strata-odce8 v2` 1G `pp512 / pp2048 / tg128`: `e8p12` **`980.7 / 804.2 / 35.2`** (+37.0% `pp512` vs R5), `s4k` **`921.0 / 725.5 / 29.9`** (+35.0%), `qtip30` **`850.9 / 676.9 / 25.6`** (+33.3% / **+22.9% tg**), `qtip_mix` **`788.3 / 656.9 / 25.0`** (+27.5% / **+17.4% tg**), `qtip25` **`846.6 / 699.6 / 24.6`** (+45.8% `pp512`, **2.90× vs R1** / +12.0% tg).
+  - Regenerated 200 DPI charts (`muse15_llamacpp_speed.png`, `muse15_strata_speed.png`) and synced READMEs across all 3 repos.
+- **Docs to update:** `CHANGES.md`
+
 ### T-034 — Cross-Repo Bug, Corruption & AutoTune Hardening (`Strata-odce8`, `octaquanta-llama.cpp`, `OctaQuanta`)
 - **Status:** CLOSED
 - **Opened:** 2026-12-31

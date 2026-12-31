@@ -148,15 +148,15 @@ def make_llamacpp_speed() -> None:
         "E8P12\n7.95 GiB",
     ]
     short_labels = ["Meta INT4-Q4_K", "S4_K", "QTIP-3.0", "QTIP-Mix", "QTIP-2.5", "E8P12"]
-    tg_1g = [37.68, 37.02, 23.21, 25.37, 28.44, 44.16]
-    tg_2g = [31.21, 30.02, 20.74, 22.18, 23.58, 39.26]
-    pp512_1g = [1494.01, 1126.34, 1008.83, 1014.29, 1016.94, 1250.50]
-    pp2048_2g = [2173.21, 1680.09, 1506.99, 1512.02, 1511.87, 1753.36]
+    tg_1g = [37.68, 37.00, 29.30, 28.59, 28.56, 42.38]
+    tg_2g = [31.21, 35.57, 28.47, 26.13, 27.35, 41.87]
+    pp512_1g = [1494.01, 1176.72, 1038.55, 1033.42, 1023.33, 1247.09]
+    pp2048_2g = [2173.21, 1751.38, 1547.92, 1538.81, 1524.38, 1850.27]
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.18, 1.05]})
     fig.patch.set_facecolor("white")
     fig.suptitle(
-        "octaquanta-llama.cpp — Muse-Glimmer-1.5-30B Speed vs. Meta INT4-Q4_K (T-031 Round 5)",
+        "octaquanta-llama.cpp — Muse-Glimmer-1.5-30B Speed vs. Meta INT4-Q4_K (T-035 AutoTune v4)",
         fontsize=13.9,
         fontweight="bold",
         color=DARK,
@@ -183,9 +183,20 @@ def make_llamacpp_speed() -> None:
                 color=col,
             )
     ax1.annotate(
-        "+17.2% 1G / +25.8% 2G\nvs Meta (nearly ½ size)",
-        xy=(5 - w / 2, 44.16),
-        xytext=(3.75, 49.0),
+        "+26.2% 1G / +37.3% 2G\nQTIP-3.0 vs T-031",
+        xy=(2 - w / 2, 32.5),
+        xytext=(2.35, 40.2),
+        ha="center",
+        fontsize=7.3,
+        fontweight="bold",
+        color=DARK,
+        bbox={"boxstyle": "round,pad=0.22", "facecolor": "#eef2ff", "edgecolor": BLUE, "linewidth": 0.9},
+        arrowprops={"arrowstyle": "->", "color": BLUE, "lw": 1.0},
+    )
+    ax1.annotate(
+        "+12.5% 1G / +34.2% 2G\nvs Meta (nearly ½ size)",
+        xy=(5 - w / 2, 45.6),
+        xytext=(4.15, 50.0),
         ha="center",
         fontsize=7.6,
         fontweight="bold",
@@ -226,9 +237,9 @@ def make_llamacpp_speed() -> None:
     fig.text(
         0.5,
         0.025,
-        "RX 9070 XT 16 GB (gfx1201, -ngl 99 -fa 1 -ub 512, Round 5 + uint2 LDS alignment fix, AutoTune v3). Zero -ot CPU offload on all 5 variants.",
+        "RX 9070 XT 16 GB (gfx1201, -ngl 99 -fa 1 -ub 512, -r 2). T-035: 32-bit funnelshift QTIP + BS=512 persistent Pair-LUT + AutoTune v4. Zero -ot CPU offload on all 5 variants.",
         ha="center",
-        fontsize=8.1,
+        fontsize=8.0,
         color=MUTED,
     )
     fig.subplots_adjust(left=0.06, right=0.97, top=0.83, bottom=0.15, wspace=0.28)
@@ -250,73 +261,78 @@ def make_strata_speed() -> None:
     # Left panel order: E8P12, S4_K, QTIP-3.0, QTIP-Mix, QTIP-2.5
     pf_r1 = [348.17, 331.23, 313.16, 304.92, 291.94]
     pf_r5_512 = [715.82, 682.37, 638.52, 618.27, 580.49]
-    pf_r5_2048 = [595.27, 571.10, 544.78, 530.48, 518.08]
+    pf_t35_512 = [980.69, 920.95, 850.91, 788.34, 846.58]
+    pf_t35_2048 = [804.20, 725.49, 676.91, 656.85, 699.58]
+    max_pf_x = max(p / r for p, r in zip(pf_t35_512, pf_r1, strict=True))
     # Right panel order: E8P12, S4_K, QTIP-2.5, QTIP-Mix, QTIP-3.0
     tg_r3 = [27.59, 22.95, 21.09, 20.92, 20.78]
     tg_r5 = [35.24, 30.23, 21.96, 21.28, 20.82]
+    tg_t35 = [35.23, 29.90, 24.59, 24.99, 25.58]
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.4, 5.6), dpi=200, gridspec_kw={"width_ratios": [1.14, 1.08]})
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14.8, 5.9), dpi=200, gridspec_kw={"width_ratios": [1.18, 1.08]})
     fig.patch.set_facecolor("white")
     fig.suptitle(
-        "Strata-odce8 v2 — Muse-Glimmer-1.5-30B Prefill & Decode Progression (1× RX 9070 XT)",
+        "Strata-odce8 v2 — Muse-Glimmer-1.5-30B Prefill & Decode Progression (1× RX 9070 XT, T-035)",
         fontsize=13.9,
         fontweight="bold",
         color=DARK,
         y=0.96,
     )
 
-    # Left: Prefill (R1 pp512 vs R5 pp512 vs R5 pp2048)
+    # Left: Prefill (R1 pp512 vs R5 pp512 vs T-035 pp512 vs T-035 pp2048)
     y = np.arange(len(labels))[::-1]
-    h = 0.25
+    h = 0.19
     ax1.set_facecolor(BG)
     ax1.grid(axis="x", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
-    b_r1 = ax1.barh(y + h, pf_r1, height=h, label="Round 1 pp512", color=SLATE, edgecolor="white", linewidth=0.6, zorder=3)
-    b_r5p = ax1.barh(y, pf_r5_512, height=h, label="Round 5 pp512 (WMMA + AutoTune v3)", color=BLUE, edgecolor="white", linewidth=0.6, zorder=3)
-    b_r5l = ax1.barh(y - h, pf_r5_2048, height=h, label="Round 5 pp2048 (BK=16 GQA)", color=TEAL, edgecolor="white", linewidth=0.6, zorder=3)
-    for bars, col in ((b_r1, DARK_SLATE), (b_r5p, BLUE), (b_r5l, TEAL)):
+    b_r1 = ax1.barh(y + 1.5 * h, pf_r1, height=h, label="Round 1 pp512", color=SLATE, edgecolor="white", linewidth=0.5, zorder=3)
+    b_r5p = ax1.barh(y + 0.5 * h, pf_r5_512, height=h, label="Round 5 pp512 (AoS v3)", color="#64748b", edgecolor="white", linewidth=0.5, zorder=3)
+    b_t35p = ax1.barh(y - 0.5 * h, pf_t35_512, height=h, label="T-035 pp512 (Planar WMMA v4)", color=BLUE, edgecolor="white", linewidth=0.5, zorder=3)
+    b_t35l = ax1.barh(y - 1.5 * h, pf_t35_2048, height=h, label="T-035 pp2048 (BK=16 GQA)", color=TEAL, edgecolor="white", linewidth=0.5, zorder=3)
+    for bars, col in ((b_r1, DARK_SLATE), (b_r5p, DARK_SLATE), (b_t35p, BLUE), (b_t35l, TEAL)):
         for bar in bars:
             val = bar.get_width()
-            ax1.text(val + 11, bar.get_y() + bar.get_height() / 2, f"{val:,.0f}", ha="left", va="center", fontsize=7.5, fontweight="bold", color=col)
+            ax1.text(val + 14, bar.get_y() + bar.get_height() / 2, f"{val:,.0f}", ha="left", va="center", fontsize=6.9, fontweight="bold", color=col)
     ax1.set_yticks(y)
     ax1.set_yticklabels(labels, fontsize=9.0, fontweight="bold", color=DARK)
     ax1.set_xlabel("Prefill (tok/s) → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
-    ax1.set_title("Prompt Prefill: Round 1 → Round 5 (up to 2.06×)", fontsize=11.4, fontweight="bold", color=DARK, pad=10)
-    ax1.set_xlim(0, 865)
-    ax1.set_ylim(-0.6, len(labels) + 0.6)
-    ax1.legend(loc="upper center", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=7.8, ncol=2)
+    ax1.set_title(f"Prompt Prefill: Round 1 → Round 5 → T-035 (up to {max_pf_x:.2f}×)", fontsize=11.1, fontweight="bold", color=DARK, pad=10)
+    ax1.set_xlim(0, 1170)
+    ax1.set_ylim(-0.65, len(labels) + 0.65)
+    ax1.legend(loc="upper center", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=7.6, ncol=2)
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
 
-    # Right: Decode tg128 (Round 3 vs Round 5)
+    # Right: Decode tg128 (Round 3 vs Round 5 vs T-035)
     x = np.arange(len(x_labels))
-    w = 0.36
+    w = 0.26
     ax2.set_facecolor(BG)
     ax2.grid(axis="y", color=GRID, linestyle="--", linewidth=0.8, zorder=0)
-    bd3 = ax2.bar(x - w / 2, tg_r3, w, label="Round 3 (tg128)", color=SLATE, edgecolor="white", linewidth=0.7, zorder=3)
-    bd5 = ax2.bar(x + w / 2, tg_r5, w, label="Round 5 (zero-LDS + AutoTune v3)", color=TEAL, edgecolor="white", linewidth=0.7, zorder=3)
-    for bars, col in ((bd3, DARK_SLATE), (bd5, TEAL)):
+    bd3 = ax2.bar(x - w, tg_r3, w, label="Round 3 (tg128)", color=SLATE, edgecolor="white", linewidth=0.6, zorder=3)
+    bd5 = ax2.bar(x, tg_r5, w, label="Round 5 (AutoTune v3)", color="#64748b", edgecolor="white", linewidth=0.6, zorder=3)
+    bdt = ax2.bar(x + w, tg_t35, w, label="T-035 (BS=512 Pair-LUT v4)", color=TEAL, edgecolor="white", linewidth=0.6, zorder=3)
+    for bars, col in ((bd3, DARK_SLATE), (bd5, DARK_SLATE), (bdt, TEAL)):
         for bar in bars:
-            ax2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.6, f"{bar.get_height():.1f}", ha="center", va="bottom", fontsize=8.0, fontweight="bold", color=col)
-    ax2.text(0 + w / 2, 35.24 + 2.8, "+27.7%", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color=GREEN)
-    ax2.text(1 + w / 2, 30.23 + 2.8, "+31.7%", ha="center", va="bottom", fontsize=7.6, fontweight="bold", color=GREEN)
+            ax2.text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 0.55, f"{bar.get_height():.1f}", ha="center", va="bottom", fontsize=7.1, fontweight="bold", color=col)
+    for idx, pct_lbl in ((2, "+12.0%"), (3, "+17.4%"), (4, "+22.9%")):
+        ax2.text(idx + w, tg_t35[idx] + 2.5, pct_lbl, ha="center", va="bottom", fontsize=7.2, fontweight="bold", color=GREEN)
     ax2.set_xticks(x)
     ax2.set_xticklabels(x_labels, fontsize=8.4, fontweight="bold", color=DARK)
     ax2.set_ylabel("Decode (tok/s) → Higher is better", fontsize=9.6, fontweight="bold", color=DARK)
-    ax2.set_title("Decode Speed: Round 3 → Round 5 (tg128)", fontsize=11.4, fontweight="bold", color=DARK, pad=10)
-    ax2.set_ylim(0, 44.0)
-    ax2.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=8.1)
+    ax2.set_title("Decode Speed: Round 3 → Round 5 → T-035 (tg128)", fontsize=11.1, fontweight="bold", color=DARK, pad=10)
+    ax2.set_ylim(0, 44.5)
+    ax2.legend(loc="upper right", frameon=True, facecolor="white", edgecolor="#cbd5e1", fontsize=7.8)
     ax2.spines["top"].set_visible(False)
     ax2.spines["right"].set_visible(False)
 
     fig.text(
         0.5,
         0.025,
-        "Strata-odce8 v2 (.strata v2, 1× RX 9070 XT, RDNA4 WMMA up to 48.4 TFLOPS, BK=16 GQA, AutoTune v3). 5/5 graph_parity_64: True; Qwen4 v1.1 MoE zero-regression verified.",
+        "Strata-odce8 v2 (.strata v2, 1× RX 9070 XT, T-035 planar uint4 WMMA + 3-barrier warp FWHT-256 + BS=512 Pair-LUT + S8_K TC + AutoTune v4). Qwen4 v1.1 MoE zero-regression verified.",
         ha="center",
-        fontsize=8.0,
+        fontsize=7.9,
         color=MUTED,
     )
-    fig.subplots_adjust(left=0.075, right=0.97, top=0.83, bottom=0.155, wspace=0.23)
+    fig.subplots_adjust(left=0.075, right=0.97, top=0.83, bottom=0.155, wspace=0.21)
     out = OUT_DIR / "muse15_strata_speed.png"
     fig.savefig(out, dpi=200)
     plt.close(fig)

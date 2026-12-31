@@ -128,19 +128,19 @@ Measured live with zero manual `STRATA_*` / `ODCE8_*` env vars on AMD Radeon RX 
 - **`qwen4_v5_ultra` (`19.92 GB` / `20.26 GB` s1, `S4_K` 4-bit):** **Best quality — beats Official FP8** (**`7.1689`** WT2 PPL `q8_0` / `7.1656` `f16` vs FP8 `7.2061`; 2× 16 GB: Strata `4,145` plain `pp512` / **`3,140` MTP `pp512`** / **`186.1 t/s`** `--spec 3` `auto_16k` / `132.8` @ 8K `q4_0` / **`141.8` @ 16K** `auto_16k`; `llama.cpp` `-sm layer` `84.4` plain / `75.9` @ 8K / `72.5–73.9` @ 16K, **`3,434`** `pp16384`).
 - **GGUF MTP flavors:** **`_mtp25`** (Hessian-calibrated `QTIP-2.5 blk.40`, `-283 MB` VRAM, **wins MTP acceptance on `Mix`, `QTIP-2.5`, & `QTIP-3.0`**) vs **`Q5_K blk.40`** (default folder, fastest on `E8P12`).
 
-## Dense Benchmark Showcase — `Muse-Glimmer-1.5-30B` (`T-031` / `v0.5.0`)
+## Dense Benchmark Showcase — `Muse-Glimmer-1.5-30B` (`T-035` / `v0.5.0`)
 
-Verified on `meta-models/Muse-Glimmer-1.5-30B` (27.85B Dense text LM, quantized directly from BF16 with `octaquanta-quantize` — no QAT). All 5 `e4l4` GGUFs fit **100% in 16 GB VRAM** (zero `-ot` CPU offload; use `-ub 512` on Windows 16 GB WDDM), pass **`20/20` needle/coding checks**, and pass **`5/5 graph_parity_64: True`**. Full report: [`benchmarks/T031_MUSE15_REPORT.md`](benchmarks/T031_MUSE15_REPORT.md).
+Verified on `meta-models/Muse-Glimmer-1.5-30B` (27.85B Dense text LM, quantized directly from BF16 with `octaquanta-quantize` — no QAT). All 5 `e4l4` GGUFs fit **100% in 16 GB VRAM** (zero `-ot` CPU offload; use `-ub 512` on Windows 16 GB WDDM), pass **`20/20` needle/coding checks**, and pass **`5/5 graph_parity_64: True`**. `T-035` adds planar `uint4` Dense WMMA + 3-barrier warp FWHT-256 + `S8_K` Tensor Core prefill in `Strata-odce8 v2` and pure 32-bit `__funnelshift_r` QTIP + `BS=512` persistent pair-LUT decode (`dmode=5`) + AutoTune v4 across both engines. Full report: [`benchmarks/T031_MUSE15_REPORT.md`](benchmarks/T031_MUSE15_REPORT.md).
 
 | Variant | Size (GiB) | WikiText-2 `60×512` PPL (KLD / Top-1) | `octaquanta-llama.cpp` 1G (`pp512 / tg128`) | `octaquanta-llama.cpp` 2G (`pp2048 / tg128`) | `Strata-odce8 v2` 1G (`pp512 / tg128`) |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Meta BF16** | `51.90` | `6.6908` *(base)* | — | — | — |
 | **Meta Official `INT4-Q4_K`** | `14.60` | `6.8444` | `1,494.0 / 37.7` | `2,173.2 / 31.2` | — |
-| **`muse15_s4k` (`e4l4`)** | **`13.78`** (`-0.82`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,126.3 / 37.0` | `1,680.1 / 30.0` | `682.4 / 30.2` |
-| **`muse15_qtip30` (`e4l4`)** | `10.87` (`-3.73`) | `6.9520` (`0.064` / `90.7%`) | `1,008.8 / 23.2` | `1,507.0 / 20.7` | `638.5 / 20.8` |
-| **`muse15_qtip_mix` (`e4l4`)** | `10.19` (`-4.41`) | `7.0435` (`0.086` / `89.0%`) | `1,014.3 / 25.4` | `1,512.0 / 22.2` | `618.3 / 21.3` |
-| **`muse15_qtip25` (`e4l4`)** | `9.42` (`-5.18`) | `7.2505` (`0.124` / `87.0%`) | `1,016.9 / 28.4` | `1,511.9 / 23.6` | `580.5 / 22.0` |
-| **`muse15_e8p12` (`e4l4`)** | **`7.96`** (`-6.64`) | `8.0740` (`0.271` / `80.2%`) | **`1,250.5 / 44.2`** (`+17.2%` vs Meta) | `1,753.4 / 39.3` (`+25.8%` vs Meta) | **`715.8 / 35.2`** |
+| **`muse15_s4k` (`e4l4`)** | **`13.78`** (`-0.82`) | **`6.7764`** *(beats Meta!, `0.027` / `93.6%`)* | `1,176.7 / 37.0` | `1,751.4 / 35.6` | `921.0 / 29.9` |
+| **`muse15_qtip30` (`e4l4`)** | `10.87` (`-3.73`) | `6.9520` (`0.064` / `90.7%`) | `1,038.6 / 29.3` | `1,547.9 / 28.5` | `850.9 / 25.6` |
+| **`muse15_qtip_mix` (`e4l4`)** | `10.19` (`-4.41`) | `7.0435` (`0.086` / `89.0%`) | `1,033.4 / 28.6` | `1,538.8 / 26.1` | `788.3 / 25.0` |
+| **`muse15_qtip25` (`e4l4`)** | `9.42` (`-5.18`) | `7.2505` (`0.124` / `87.0%`) | `1,023.3 / 28.6` | `1,524.4 / 27.4` | `846.6 / 24.6` |
+| **`muse15_e8p12` (`e4l4`)** | **`7.96`** (`-6.64`) | `8.0740` (`0.271` / `80.2%`) | **`1,247.1 / 42.4`** (`+12.5%` vs Meta) | `1,850.3 / 41.9` (`+34.2%` vs Meta) | **`980.7 / 35.2`** |
 
 ![Muse-Glimmer-1.5-30B Size & Quality vs. Meta BF16 and INT4-Q4_K](assets/benchmarks/muse15_quality_vs_size.png)
 
