@@ -26,7 +26,7 @@ Strict Rules:
   - DeepSeek MLA: `deepseek_v2`, `deepseek_v3`.
   - Flagship hybrid MoE+GDN+PLE: `qwen4_moe` (`Qwen4-35B-A3B`, `.strata v1.1` + GGUF).
 - Vendor routing (`T-032` 4-vendor GPU support — **honest verification status:** AMD RDNA4 `gfx1201` live-verified on RX 9070 XT; NVIDIA IMMA, Apple Metal, and Intel SYCL are host-emulated math-parity verified & 4-vendor CI-wired, awaiting community hardware validation):
-  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` & `.strata v2` files). Live published benchmarks are from **AMD RX 9070 XT (`gfx1201`)**. Prefer `octaquanta-Strata` for peak Qwen4 speed (up to `5,548 t/s` `pp512` / `195.8 t/s` MTP / `175.3 t/s` @ 16K) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention KV / Muse 1.5 Dense (`1,247.1 t/s` `pp512` / `42.4 t/s` `tg128` on `e8p12`).
+  - AMD ROCm (RX 6000 RDNA2 / RX 7000 RDNA3 / Strix Halo RDNA3.5 / RX 9000 RDNA4 / RDNA1 / MI* CDNA): BOTH forks have native GPU kernels (exact same `v5` & `.strata v2` files). Live published benchmarks are from **AMD RX 9070 XT (`gfx1201`)**. Prefer `octaquanta-Strata` for peak Qwen4 speed (up to `5,851 t/s` `pp2048` / `198.5 t/s` MTP2 / `175.3 t/s` @ 16K) or `octaquanta-llama.cpp` for OpenAI-compatible GGUF server / Flash Attention KV / Muse 1.5 Dense (`1,247.1 t/s` `pp512` / `42.4 t/s` `tg128` on `e8p12`).
   - NVIDIA CUDA (`sm_60..sm_120`): BOTH forks have native CUDA kernels **plus Tensor Core INT8 IMMA (`m16n8k32` on `sm_80+`, `4× m8n8k16` on `sm_75`)** prefill for `.strata v2` / Dense GGUF (host-emulated bit-exact parity verified, CI-wired; `ODCE8_CUDA_IMMA=0` in `octaquanta-llama.cpp` or `STRATA_V2_CUDA_IMMA=0` in `octaquanta-Strata` forces portable `dp4a`).
   - Intel Arc (SYCL / oneAPI 2026.1): BOTH forks have native SYCL kernels — `octaquanta-Strata` (codes `9..13` + `.strata v2` via `q4_sy_v2.cpp`) and `octaquanta-llama.cpp` (`ggml-sycl/odce8.{hpp,cpp}`, all 7 types `44..50` + all 6 ops, SLM-tiled `32×32` GEMM). Host-emulated parity verified & CI-wired.
   - Apple Silicon (M1–M5 Metal): BOTH forks have native pure-MSL kernels — `octaquanta-Strata` (codes `9..13` + standalone `strata-v2-metal` / `v2_odce8.metal`) and `octaquanta-llama.cpp` (`ggml-metal/kernels/odce8.metal`, all 7 types `44..50` + `32×32` `simdgroup_float8x8` MM + all 6 ops). Host-emulated parity verified & CI-wired.
@@ -34,7 +34,7 @@ Strict Rules:
 - Model choice (from https://huggingface.co/collections/mhndayesh/octaquanta):
   - **Muse-Glimmer-1.5-30B (Dense 30B, single-file `e4l4` GGUF / `.strata v2`):**
     - GGUF: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-GGUF (all 5 fit **100% in 1x 16 GB VRAM**; always pass `-ub 512` on Windows 16 GB WDDM! `muse15_s4k.gguf` `13.78 GiB` beats Meta `INT4-Q4_K` PPL `6.7764` vs `6.8444`; `muse15_e8p12.gguf` `7.96 GiB` is fastest at `1,247.1 / 42.4 t/s`; optional `Muse-Glimmer-1.5-30B-mmproj-F16.gguf` for vision).
-    - Strata v2: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata (`9.11–14.92 GiB`, `5/5 graph_parity_64: True`, up to `980.7 / 35.2 t/s` on `muse15_e8p12`; full SHA-256 check via `--info --verify` or `STRATA_VERIFY_SHA256=1`).
+    - Strata v2: https://huggingface.co/mhndayesh/Muse-Glimmer-1.5-30B-OctaQuanta-Strata (`9.11–14.92 GiB`, `5/5 graph_parity_64: True`, up to `1,004.1 pp512 / 37.3 plain / 54.2 std / 83.6 rep t/s` on `muse15_e8p12`, `128/128` bit-exact; full SHA-256 check via `--info --verify` or `STRATA_VERIFY_SHA256=1`).
   - **Qwen4-35B-A3B (MoE 35B-A3B):**
     - Single 16 GB GPU (Strata): `qwen4_v5_e8p12.strata` (`5,548` `pp512` / `195.8 t/s` MTP / `175.3` @ 16K, smallest), `qwen4_v5_fast_mix.strata` (`5,135` plain `pp512` / `167.3 t/s` MTP `q4_0` / `143.1` @ 16K), `qwen4_v5_mix_e8p12_qtip30.strata` (`7.3119` PPL), or `qwen4_v5_qtip25.strata` (`7.2809` PPL) + `Qwen4-35B-A3B-PLE-Q4_0.gguf` + `Qwen4-35B-A3B-MTP.strata`.
     - Single 16 GB GPU (GGUF): `qwen4_v5_fast_mix` (`102.5` plain / `86.1` @ 16K, fastest 1x 16 GB MTP2 `109.9 t/s`), `qwen4_v5_mix_e8p12_qtip30`, `qwen4_v5_e8p12`, or `qwen4_v5_qtip25` (`_mtp25` saves `-283 MB` VRAM).
@@ -76,7 +76,8 @@ Strict Rules:
   - **Windows WDDM VRAM cliff protection (`T-026`):** auto reserve `min(1920 MiB, 12% VRAM)` (`STRATA_WIN_WDDM_RESERVE_MB=0` or `--vram-reserve` to override), Windows 16 GB MTP default chunk `512`, and auto-`--kv k8v4` at `--max-ctx >= 16384` on `<= 18 GiB` GPUs.
   - **RDNA4 fast prefill & signed `q4_0` KV WMMA fix (`T-029`, `v0.4.1`):** `STRATA_Q4_PF_I8=2` (1-slice INT8 prefill), `gdn_wmma_scan_y16`, fused `k_odce8_{rht,moe_act}_split_i8`, and signed `block_q4_0.d` `fabsf(...)` fix in `qsa_prompt_attn.cu`.
   - **Async PLE prefetch & compact `Q4_0` GPU dequant (`T-030`, `v0.4.2`):** `STRATA_Q4_PLE_ASYNC=1` & `STRATA_Q4_PLE_RAW=1` (7.11× smaller H2D payload, pageable double buffers, zero-event `N < 32` decode fast path, `hint_next` in 2×/MTP loops) — up to `5,548 t/s` `pp512` / `3,944 t/s` 8K prefill / `195.8 t/s` MTP (`e8p12`).
-  - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA, SHA-256 Verify & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`strata_v2_v4_*.cfg`, planar `uint4` WMMA up to `48.4 TFLOPS`, 3-barrier warp `FWHT-256`, `BS=512` pair-LUT QTIP decode `dmode=5`, `S8_K` Tensor Core prefill, Windows WDDM `<= 18 GiB` clamp `chunk=512, max_ctx=4096`, `--info --verify` / `STRATA_VERIFY_SHA256=1`, `5/5 graph_parity_64`, `muse15_e8p12` `980.7 / 35.2 t/s`).
+  - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA, SHA-256 Verify & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`strata_v2_v4_*.cfg`, planar `uint4` WMMA up to `48.4 TFLOPS`, 3-barrier warp `FWHT-256`, `BS=512` pair-LUT QTIP decode `dmode=5`, `S8_K` Tensor Core prefill, Windows WDDM `<= 18 GiB` clamp `chunk=512, max_ctx=4096`, `--info --verify` / `STRATA_VERIFY_SHA256=1`, `5/5 graph_parity_64`).
+  - **Lossless Bit-Plane `lm_head`, Default Suffix-Copy, 1-Graph MTP, `Tree16` & `DFlash-2` Auto-Detect (`T-037`, `v0.5.2`):** `STRATA_Q4_VHEAD_BP=1` / `STRATA_V2_VHEAD_BP=1` (auto on HIP RDNA3/4, `s4k` auto-skips), `STRATA_Q4_MTP_1GRAPH=1` + `STRATA_Q4_MTP_BPE=1`, default lossless Suffix-Copy (`STRATA_Q4_SUFFIX=1` / `STRATA_V2_SUFFIX=1`, `128/128` bit-exact), adaptive `1024`/`2048` Qwen4 prefill chunks (`5,851` plain / `5,535` MTP `pp2048`), Windows Clang **AVX2+FMA+F16C** CPU MoE offload, opt-in `--tree 16`, and silent-fallback `*.dflash2.strata` auto-detect (`STRATA_Q4_DFLASH2_AUTO=0` to disable).
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
@@ -133,9 +134,9 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 
 ### `octaquanta-Strata` (`.strata v1.1` & `.strata v2`)
 ```bash
-# Windows prebuilt (v0.5.1 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
-# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.5.1
-# Asset: octaquanta-strata-v0.5.1-win-x64-rocm-rdna234.zip
+# Windows prebuilt (v0.5.2 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
+# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.5.2
+# Asset: octaquanta-strata-v0.5.2-win-x64-rocm-rdna234.zip
 
 # AMD ROCm / HIP (Linux)
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"

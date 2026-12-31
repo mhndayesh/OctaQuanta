@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-038 — `v0.5.2` Release: `T-037` Hero Refresh, Strata Prebuilt Packaging, GitHub Releases & Hugging Face Sync
+- **Status:** CLOSED
+- **Opened:** 2026-12-31
+- **Closed:** 2026-12-31
+- **Area:** `OctaQuanta` (`pyproject.toml`, `octaquanta/__init__.py`, `README.md`, `AGENT_SETUP.md`, `assets/benchmarks/octaquanta_v5_hero.png`, `TICKETS.md`, `CHANGES.md`), `Strata-odce8` (`README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`, `assets/benchmarks/octaquanta_v5_hero.png`), `octaquanta-llama.cpp` (`docs/{AGENT_SETUP.md,assets/octaquanta_v5_hero.png}`)
+- **Resolution:**
+  - Refreshed the dual-model EffectCraft hero banner (`octaquanta_v5_hero.png`, `v0.5.2`, `Lossless Bit-Plane Head • Suffix-Copy • AutoTune v4`, `54.2 t/s` / `83.6 rep`, `198.5 t/s` / `5,851 pp2048`) and synced 3-way byte-identically + `Downloads\01_v052_hero.png..04_v052_*`.
+  - Bumped `OctaQuanta` to `0.5.2`, closed remaining `T-037` doc gaps in `Strata-odce8/README.md`, `ODCE8_STANDARD.md`, `OctaQuanta/README.md`, and 4-way `AGENT_SETUP.md` (exact SHA-256 parity).
+  - Staged, clean-`PATH` verified (`AVX2+FMA+F16C ALL PASS`, `strata-q4-lite 0.1.78`), and packaged `octaquanta-strata-v0.5.2-win-x64-rocm-rdna234.zip` from the fresh `14:50:09` `T-037` 9-arch binaries.
+  - Pushed all 3 `mhndayesh` forks, published `v0.5.2` (`Latest`) GitHub Releases on `mhndayesh/OctaQuanta` and `mhndayesh/octaquanta-Strata` (keeping `octaquanta-llama.cpp` prebuilt at `v0.5.1` since it had 0 C++ changes), and updated all 4 Hugging Face model cards, hero banners, and the `T-037` `muse15_strata_speed.png` chart (zero weight re-uploads).
+- **Docs to update:** `CHANGES.md`
+
 ### T-037 — Lossless Qwen4 `v1.1` & Muse 1.5 `.strata v2` Speedup Stack (Phases 1–6)
 - **Status:** CLOSED
 - **Opened:** 2026-12-31
