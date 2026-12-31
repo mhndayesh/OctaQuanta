@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-036 — `v0.5.1` Release: Hero Banner Refresh, Windows Prebuilt Packaging, GitHub Releases & Hugging Face Sync
+- **Status:** CLOSED
+- **Opened:** 2026-12-31
+- **Closed:** 2026-12-31
+- **Area:** `OctaQuanta` (`pyproject.toml`, `octaquanta/__init__.py`, `README.md`, `AGENT_SETUP.md`, `assets/benchmarks/octaquanta_v5_hero.png`, `TICKETS.md`, `CHANGES.md`), `Strata-odce8` (`README.md`, `AGENT_SETUP.md`, `assets/benchmarks/octaquanta_v5_hero.png`), `octaquanta-llama.cpp` (`README.md`, `docs/{OCTAQUANTA.md,AGENT_SETUP.md,assets/octaquanta_v5_hero.png}`)
+- **Resolution:**
+  - Refreshed the dual-model EffectCraft hero banner (`octaquanta_v5_hero.png`, `v0.5.1`, `AutoTune v4`, `42.4 t/s`, `1,247 t/s pp512`, `Strata 981/35.2`) and synced 3-way byte-identically across all repos + `Downloads\01_v051_hero.png..04_v051_*`.
+  - Bumped `OctaQuanta` to `0.5.1`, updated all `v0.5.1` release links & zip names across all 3 repos + hub docs (4-way exact SHA-256 parity on `AGENT_SETUP.md`).
+  - Staged, clean-`PATH` verified (`q4_specmoeoff_cpu_test: ALL PASS`, `strata-q4-lite 0.1.78`, `llama-cli` ROCm & CPU `--version`, `AST_PARSE_ERRORS=0`), and packaged `octaquanta-strata-v0.5.1-win-x64-rocm-rdna234.zip`, `octaquanta-llama-v0.5.1-win-x64-rocm-rdna234.zip`, and `octaquanta-llama-v0.5.1-win-x64-cpu-avx2.zip` using the fresh `12/31` `T-035` 9-arch binaries.
+  - Published `v0.5.1` (`Latest`) GitHub Releases on `mhndayesh/OctaQuanta`, `mhndayesh/octaquanta-Strata`, and `mhndayesh/octaquanta-llama.cpp`, and updated all 4 Hugging Face model cards, hero banners, and `T-035` Muse 1.5 speed charts (zero weight re-uploads).
+- **Docs to update:** `CHANGES.md`
+
 ### T-035 — Dense Planar `uint4` WMMA, Fast Warp `FWHT-256`, `BS=512` Pair-LUT QTIP Decode & AutoTune v4
 - **Status:** CLOSED
 - **Opened:** 2026-12-31
