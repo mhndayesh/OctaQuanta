@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-039 — Merge & Harden `octaquanta-llama.cpp#1` (NVIDIA CUDA `ctx.stream()` Fix + RTX 5070 Ti Community Verification)
+- **Status:** CLOSED
+- **Opened:** 2027-01-01
+- **Closed:** 2027-01-01
+- **Area:** `octaquanta-llama.cpp` (`ggml/src/ggml-cuda/odce8.cu`, `README.md`, `docs/{OCTAQUANTA.md,AGENT_SETUP.md}`), `Strata-odce8` (`AGENT_SETUP.md`), `OctaQuanta` (`AGENT_SETUP.md`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Reviewed and merged PR [`mhndayesh/octaquanta-llama.cpp#1`](https://github.com/mhndayesh/octaquanta-llama.cpp/pull/1) (`c34309638`, preserving `@Aishor`'s commit `e9d83d87b` fixing the `const ctx.stream()` NVIDIA CUDA compile error).
+  - Follow-up hardening in `odce8.cu`: changed `odce8_has_cuda_imma_dev` and `odce8_log_device_once` to take non-const `ggml_backend_cuda_context & ctx` (removing `const_cast`), added `odce8_stream_is_capturing(stream)` early-return guard before allocating/synchronizing during CUDA Graph capture, and added `ggml_cuda_set_device(dev)` before the probe allocation.
+  - Recorded the first community NVIDIA hardware benchmarks (`RTX 5070 Ti 16 GB`, `CUDA 13.1`, Windows 11, `32K` ctx filled `32,240p + 512g`, `-fa on -ub 512`, KV `f16`): `s4k` `1,220 / 46.6`, `qtip30` `612 / 41.4` (`224` pp with `ODCE8_CUDA_IMMA=0`, **2.73× IMMA speedup**), `qtip_mix` `730 / 40.3`, `qtip25` `894 / 38.4`, `e8p12` `1,118 / 60.4 t/s`.
+  - Synced 4-way `AGENT_SETUP.md` (exact SHA-256 parity) and hub `docs/OCTAQUANTA_LLAMACPP.md`.
+- **Docs to update:** `README.md`, `docs/OCTAQUANTA.md`, `AGENT_SETUP.md`, `CHANGES.md`
+
 ### T-038 — `v0.5.2` Release: `T-037` Hero Refresh, Strata Prebuilt Packaging, GitHub Releases & Hugging Face Sync
 - **Status:** CLOSED
 - **Opened:** 2026-12-31
