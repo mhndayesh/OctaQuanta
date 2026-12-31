@@ -30,8 +30,8 @@ def pack_q4_k_np(w: np.ndarray, chunk_rows: int = 8192) -> np.ndarray:
         max_m = mins.max(axis=1, keepdims=True)
         d = np.where(max_sc > 0.0, max_sc / 63.0, 0.0)
         dmin = np.where(max_m > 0.0, max_m / 63.0, 0.0)
-        inv_d = np.where(d > 0.0, 1.0 / d, 0.0)
-        inv_dmin = np.where(dmin > 0.0, 1.0 / dmin, 0.0)
+        inv_d = np.divide(1.0, d, out=np.zeros_like(d), where=d > 0.0)
+        inv_dmin = np.divide(1.0, dmin, out=np.zeros_like(dmin), where=dmin > 0.0)
         sc_q = np.clip(np.round(scales * inv_d), 0, 63).astype(np.uint8)     # (nb, 8)
         m_q = np.clip(np.round(mins * inv_dmin), 0, 63).astype(np.uint8)     # (nb, 8)
 
@@ -40,7 +40,7 @@ def pack_q4_k_np(w: np.ndarray, chunk_rows: int = 8192) -> np.ndarray:
         dmin_f16 = dmin.astype(np.float16)
         eff_sc = d_f16.astype(np.float32) * sc_q.astype(np.float32)          # (nb, 8)
         eff_m = dmin_f16.astype(np.float32) * m_q.astype(np.float32)         # (nb, 8)
-        inv_eff = np.where(eff_sc > 0.0, 1.0 / eff_sc, 0.0)
+        inv_eff = np.divide(1.0, eff_sc, out=np.zeros_like(eff_sc), where=eff_sc > 0.0)
         q = np.clip(np.round((x + eff_m[:, :, None]) * inv_eff[:, :, None]), 0, 15).astype(np.uint8)
 
         # Pack scales[12] per GGML get_scale_min_k4 layout:
@@ -84,10 +84,10 @@ def pack_q6_k_np(w: np.ndarray, chunk_rows: int = 8192) -> np.ndarray:
         d = np.where(max_sc > 0.0, max_sc / 127.0, 0.0)
         d_f16 = d.astype(np.float16)
         d_r = d_f16.astype(np.float32)
-        inv_d = np.where(d_r > 0.0, 1.0 / d_r, 0.0)
+        inv_d = np.divide(1.0, d_r, out=np.zeros_like(d_r), where=d_r > 0.0)
         scales_i8 = np.clip(np.round(sc_f * inv_d), 0, 127).astype(np.int8)
         eff = d_r * scales_i8.astype(np.float32)      # (nb, 16)
-        inv_eff = np.where(eff > 0.0, 1.0 / eff, 0.0)
+        inv_eff = np.divide(1.0, eff, out=np.zeros_like(eff), where=eff > 0.0)
         q = np.clip(np.round(x * inv_eff[:, :, None]), -32, 31).astype(np.int32) + 32  # [0..63]
         q256 = q.reshape(nb, 2, 4, 32).astype(np.uint8)  # 2 halves of 128, 4 groups of 32
 

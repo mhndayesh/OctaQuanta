@@ -318,21 +318,30 @@ class StreamingGGUFWriter:
     def finalize(self) -> None:
         self._tmp_f.close()
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.path, "wb") as f:
-            f.write(struct.pack("<4sIQQ", b"GGUF", 3, len(self.tensors), len(self.kvs)))
-            for k, t, raw in self.kvs:
-                _write_kv_entry(f, k, t, raw)
-            for name, dims, gtype, offset in self.tensors:
-                _write_str(f, name)
-                f.write(struct.pack("<I", len(dims)))
-                for d in dims:
-                    f.write(struct.pack("<Q", int(d)))
-                f.write(struct.pack("<IQ", int(gtype), int(offset)))
-            _pad32(f)
-            with open(self._tmp_path, "rb") as tf:
-                shutil.copyfileobj(tf, f, length=64 * 1024 * 1024)
-        self._tmp_path.unlink(missing_ok=True)
-        self._finalized = True
+        out_tmp = self.path.with_suffix(self.path.suffix + ".tmp")
+        try:
+            with open(out_tmp, "wb") as f:
+                f.write(struct.pack("<4sIQQ", b"GGUF", 3, len(self.tensors), len(self.kvs)))
+                for k, t, raw in self.kvs:
+                    _write_kv_entry(f, k, t, raw)
+                for name, dims, gtype, offset in self.tensors:
+                    _write_str(f, name)
+                    f.write(struct.pack("<I", len(dims)))
+                    for d in dims:
+                        f.write(struct.pack("<Q", int(d)))
+                    f.write(struct.pack("<IQ", int(gtype), int(offset)))
+                _pad32(f)
+                with open(self._tmp_path, "rb") as tf:
+                    shutil.copyfileobj(tf, f, length=64 * 1024 * 1024)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(out_tmp, self.path)
+            self._finalized = True
+        except Exception:
+            out_tmp.unlink(missing_ok=True)
+            raise
+        finally:
+            self._tmp_path.unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------

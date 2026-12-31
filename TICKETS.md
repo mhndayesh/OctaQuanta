@@ -12,6 +12,19 @@ _none_
 
 ## Closed
 
+### T-034 — Cross-Repo Bug, Corruption & AutoTune Hardening (`Strata-odce8`, `octaquanta-llama.cpp`, `OctaQuanta`)
+- **Status:** CLOSED
+- **Opened:** 2026-12-31
+- **Closed:** 2026-12-31
+- **Area:** `Strata-odce8` (`09378ee05`: `engine/include/strata/artifact/strata_reader.hpp`, `engine/src/artifact/strata_reader.cpp`, `engine/metal/src/v2/v2_metal_engine.cpp`, `engine/metal/kernels/v2_odce8.metal`, `engine/src/v2/{v2_engine.{hpp,cu},v2_model.cu}`, `engine/src/q4lite/{q4_main.cpp,q4_odce8_dense.cu}`, `engine/src/q4lite/sycl/port/sycl/q4_sy_v2.cpp`), `octaquanta-llama.cpp` (`196ad0075`: `ggml/src/ggml-cuda/odce8.cu`, `scripts/octaquanta/{octaquanta-build.ps1,octaquanta-launch.ps1,octaquanta-launch.sh}`), `OctaQuanta` (`octaquanta/{export_odce8_qwen4_gguf.py,kquant_pack.py}`, `tests/test_bugfix_integrity.py`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Hardened Metal `.strata v2` loader/kernels (`find_v2_tensor`, bounds/size/`±1` RHT sign checks, `lm_head` `allow_rht=true`, optional `pre_ffn_norm` fallback before requiring `post_attn_norm`, `threadgroup` `c_buf`/`p_buf` + barrier in `v2_mla_prep_write`, `--verify`, chunked prefill, `v2_rope_freq` guard, ring-buffer KV, interleaved NORM RoPE, safe `v2_moe_topk_route`).
+  - Added self-contained FIPS 180-4 SHA-256 verification to `StrataFileReader` (`read_section()` + `verify_all_sections()` + `STRATA_VERIFY_SHA256=1`; fixed `Sha256::k[60]` typo `0x90beffafu` -> `0x90befffau` and removed duplicate hooks), exact bounds/shape checks in `V2Model`, GPU-free `--info --verify`, Windows WDDM `<=18 GiB` `.strata v2` clamp (`chunk=512, max_ctx=4096`), and mutex-guarded SYCL LUT init.
+  - Fixed AutoTune `TILE=2` (`128×128`) VGPR spilling regression in both engines (default `0`/`1`, reject `2`, validate `gpu_arch`/`cu_count`/codec header fields, 8-iter warmup, atomic PID-unique `.tmp` + rename). Fixed Windows `0xC0000135` missing `hipblas.dll` discovery via `Get-RocmRuntimeDirs` (standard Python vs venv `$pyRoot`, avoids shadowing inherited `PATH` with unrelated `.venvs`), removed local path leak in `octaquanta-build.ps1`, and added `-ub 512` for Muse 1.5 on `<=16 GB` GPUs in `octaquanta-launch.sh`.
+  - Made `StreamingGGUFWriter.finalize()` atomic (`.tmp` + `fsync` + `os.replace`) and fixed eager zero-divide warnings in `kquant_pack.py`. Added `tests/test_bugfix_integrity.py`.
+  - **Verification:** `Strata-odce8` & `octaquanta-llama.cpp` 9-arch builds `rc=0`, Metal `clang++ -std=c++17 -fsyntax-only -Wall -Wextra` `rc=0`, `q4_specmoeoff_cpu_test.exe ALL PASS`, `muse15_e8p12.strata` & `qwen4_v5_e8p12.strata` `--info --verify` `rc=0`, synthetic 1-byte corruption negative tests `ALL PASS`, `OctaQuanta` `pytest` `22/22 PASSED`, `ruff`/`bandit`/`shellcheck`/`PSScriptAnalyzer` clean, RX 9070 XT GPU smokes PASS (`muse15_e8p12.strata` `711.05`/`35.96 tok/s`, `muse15_s4k.strata` WDDM clamp `680.44`/`28.94 tok/s`, `qwen4_v5_e8p12.strata` `1/1 IDENTICAL`, `muse15_e8p12.gguf` `1240.46`/`42.66 tok/s`). CodeRabbit CLI reviewed all 3 repos (`OctaQuanta`: 0 findings; `octaquanta-llama.cpp`: 3 findings fixed & re-verified; `Strata-odce8`: 3 findings fixed & syntax-verified).
+- **Docs to update:** `CHANGES.md`
+
 ### T-033 — Pre-Release Cross-Check, 4-Vendor Launcher/Builder Updates, `Muse-Glimmer-1.5-30B` HF Release & `v0.5.0` Ship
 - **Status:** CLOSED
 - **Opened:** 2026-12-30
