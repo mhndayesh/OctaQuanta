@@ -648,8 +648,9 @@ class CompiledKernelModule:
             return []
         return [int(arr[i]) for i in range(n.value)]
 
-    def _compile_nvrtc(self, source: str) -> Tuple[bytes, str]:
-        dev_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
+    def _compile_nvrtc(self, source: str, dev_cc: Optional[int] = None) -> Tuple[bytes, str]:
+        if dev_cc is None:
+            dev_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
         has_cubin = hasattr(self._rtc, "nvrtcGetCUBINSize") and hasattr(self._rtc, "nvrtcGetCUBIN")
         supported = self._query_nvrtc_supported_archs()
         arch_opt, fmt = _select_nvrtc_target(dev_cc, supported, has_cubin)
@@ -759,7 +760,9 @@ class CompiledKernelModule:
             self._configure_nvrtc_ctypes()
             _ = torch.empty(1, device=self.profile.device_str)
 
-            dev_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
+            self._source = source
+            self._code_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
+            dev_cc = self._code_cc
             has_cubin = hasattr(self._rtc, "nvrtcGetCUBINSize") and hasattr(self._rtc, "nvrtcGetCUBIN")
             _, pref_fmt = _select_nvrtc_target(dev_cc, self._query_nvrtc_supported_archs(), has_cubin)
             c_path = self.cache.cache_path(self.module_name, self.profile, "nvrtc", self.src_hash, pref_fmt)
@@ -829,11 +832,20 @@ class CompiledKernelModule:
         if self.backend == "hiprtc":
             ok = self._load_hip_module(self._code_bytes, self._function_names, dev_idx=dev_idx)
         elif self.backend == "nvrtc":
+            fmt = getattr(self, "_code_fmt", "ptx")
+            code_bytes = self._code_bytes
+            src = getattr(self, "_source", None)
+            base_cc = getattr(self, "_code_cc", None)
+            if fmt == "cubin" and src is not None and base_cc is not None and torch.cuda.is_available():
+                cap = torch.cuda.get_device_capability(dev_idx)
+                dev_cc = int(f"{cap[0]}{cap[1]}")
+                if dev_cc != base_cc:
+                    code_bytes, fmt = self._compile_nvrtc(src, dev_cc=dev_cc)
             ok = self._load_cuda_module(
-                self._code_bytes,
+                code_bytes,
                 self._function_names,
                 dev_idx=dev_idx,
-                fmt=getattr(self, "_code_fmt", "ptx"),
+                fmt=fmt,
             )
         else:
             ok = False
