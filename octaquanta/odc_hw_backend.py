@@ -17,13 +17,16 @@ Designed for zero-config public deployment across any GPU generation:
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 import glob
 import hashlib
 import json
 import os
 import platform
+import site
 import sys
 import time
+import warnings
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -224,14 +227,20 @@ def apply_hardware_env(profile: HardwareProfile) -> None:
                 pass
 
 
-def _first_match(dirs: Sequence[Path], patterns: Sequence[str]) -> Optional[Path]:
+def _first_match(
+    dirs: Sequence[Path],
+    patterns: Sequence[str],
+    exclude_substrings: Sequence[str] = (),
+) -> Optional[Path]:
     for d in dirs:
         if not d or not d.exists():
             continue
         for pat in patterns:
             matches = sorted(glob.glob(str(d / pat)), reverse=True)
-            if matches:
-                return Path(matches[0])
+            for m in matches:
+                if exclude_substrings and any(ex in Path(m).name.lower() for ex in exclude_substrings):
+                    continue
+                return Path(m)
     return None
 
 
@@ -251,38 +260,80 @@ def find_hip_libraries() -> Optional[Tuple[Path, Path]]:
         search_dirs.extend([Path("/opt/rocm/lib"), Path("/opt/rocm/hip/lib"), Path("/usr/lib")])
 
     if os.name == "nt":
-        hiprtc = _first_match(search_dirs, ("hiprtc*.dll",))
+        hiprtc = _first_match(search_dirs, ("hiprtc*.dll",), exclude_substrings=("builtins",))
         hip = _first_match(search_dirs, ("amdhip64*.dll",))
     else:
-        hiprtc = _first_match(search_dirs, ("libhiprtc.so*",))
+        hiprtc = _first_match(search_dirs, ("libhiprtc.so*",), exclude_substrings=("builtins",))
         hip = _first_match(search_dirs, ("libamdhip64.so*",))
     if hiprtc and hip:
         return hiprtc, hip
     return None
 
 
+def _select_nvrtc_target(dev_cc: int, supported_archs: Sequence[int], has_cubin: bool) -> Tuple[str, str]:
+    """Choose CUBIN (exact match) or clamped forward-compatible PTX for NVRTC."""
+    if supported_archs:
+        uniq = sorted(set(int(a) for a in supported_archs))
+        if has_cubin and dev_cc in uniq:
+            return (f"--gpu-architecture=sm_{dev_cc}", "cubin")
+        lower_or_eq = [a for a in uniq if a <= dev_cc]
+        arch = max(lower_or_eq) if lower_or_eq else min(uniq)
+        return (f"--gpu-architecture=compute_{arch}", "ptx")
+    return (f"--gpu-architecture=compute_{dev_cc}", "ptx")
+
+
 def find_cuda_libraries() -> Optional[Tuple[Path, Path]]:
-    """Dynamically locate `nvrtc` and CUDA driver (`nvcuda`/`libcuda`) libraries."""
-    py_root = Path(sys.executable).resolve().parent.parent
+    """Dynamically locate `nvrtc` (excluding `builtins`) and CUDA driver (`nvcuda`/`libcuda`)."""
     torch_lib = Path(torch.__file__).resolve().parent / "lib"
     search_dirs: List[Path] = [torch_lib]
-    for sp in (py_root / "Lib" / "site-packages", py_root / "lib" / "site-packages"):
-        if sp.exists():
+    site_roots: List[Path] = [
+        Path(torch.__file__).resolve().parent.parent,
+        Path(sys.prefix) / "Lib" / "site-packages",
+        Path(sys.prefix) / "lib" / "site-packages",
+        Path(sys.prefix) / "lib" / f"python{sys.version_info.major}.{sys.version_info.minor}" / "site-packages",
+    ]
+    for getter in (site.getsitepackages, site.getusersitepackages):
+        try:
+            res = getter()
+        except (AttributeError, OSError):
+            continue
+        if isinstance(res, str):
+            site_roots.append(Path(res))
+        else:
+            site_roots.extend(Path(p) for p in res)
+    seen_roots = set()
+    for sp in site_roots:
+        sp_s = str(sp)
+        if sp_s in seen_roots or not sp.exists():
+            continue
+        seen_roots.add(sp_s)
+        for pkg in ("cuda_nvrtc", "cu13", "cu12"):
             search_dirs.extend([
-                sp / "nvidia" / "cuda_nvrtc" / "bin",
-                sp / "nvidia" / "cuda_nvrtc" / "lib",
+                sp / "nvidia" / pkg / "bin",
+                sp / "nvidia" / pkg / "lib",
             ])
     cuda_env = os.environ.get("CUDA_PATH") or os.environ.get("CUDA_HOME")
     if cuda_env:
-        search_dirs.extend([Path(cuda_env) / "bin", Path(cuda_env) / "lib64", Path(cuda_env) / "lib"])
+        cpath = Path(cuda_env)
+        search_dirs.extend([cpath / "bin" / "x64", cpath / "bin", cpath / "lib64", cpath / "lib"])
     if os.name == "nt":
         sys32 = Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32"
-        nvrtc = _first_match(search_dirs, ("nvrtc64_*.dll", "nvrtc*.dll"))
+        nvrtc = _first_match(search_dirs, ("nvrtc64_*.dll", "nvrtc*.dll"), exclude_substrings=("builtins",))
         drv = _first_match([sys32] + search_dirs, ("nvcuda.dll",))
     else:
-        search_dirs.extend([Path("/usr/local/cuda/lib64"), Path("/usr/lib/x86_64-linux-gnu"), Path("/usr/lib")])
-        nvrtc = _first_match(search_dirs, ("libnvrtc.so*",))
+        search_dirs.extend([
+            Path("/usr/local/cuda/lib64"),
+            Path("/usr/lib/x86_64-linux-gnu"),
+            Path("/usr/lib/aarch64-linux-gnu"),
+            Path("/usr/lib64"),
+            Path("/usr/lib"),
+        ])
+        nvrtc = _first_match(search_dirs, ("libnvrtc.so*",), exclude_substrings=("builtins",))
         drv = _first_match(search_dirs, ("libcuda.so.1", "libcuda.so*"))
+        if drv is None:
+            found = ctypes.util.find_library("cuda")
+            if found:
+                drv = Path(found)
     if nvrtc and drv:
         return nvrtc, drv
     return None
@@ -484,6 +535,7 @@ class CompiledKernelModule:
             self.module = mod
             self.funcs = funcs
         self._code_bytes = code_bytes
+        self._code_fmt = "hsaco"
         return True
 
     def _init_hiprtc(self, source: str, function_names: Sequence[str]) -> bool:
@@ -549,21 +601,67 @@ class CompiledKernelModule:
             self.fallback_reason = f"hiprtc_error: {exc}"
             return False
 
-    def _compile_nvrtc(self, source: str) -> bytes:
-        # Provide minimal CUDA compatibility typedef/macro header for shared HIP/CUDA C++ source
-        cuda_compat = (
-            "#ifndef __CUDACC__\n#define __CUDACC__\n#endif\n"
-            + source
-        )
+    def _configure_nvrtc_ctypes(self) -> None:
+        self._rtc.nvrtcCreateProgram.argtypes = [
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        self._rtc.nvrtcCreateProgram.restype = ctypes.c_int
+        self._rtc.nvrtcCompileProgram.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_char_p)]
+        self._rtc.nvrtcCompileProgram.restype = ctypes.c_int
+        self._rtc.nvrtcGetProgramLogSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)]
+        self._rtc.nvrtcGetProgramLogSize.restype = ctypes.c_int
+        self._rtc.nvrtcGetProgramLog.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        self._rtc.nvrtcGetProgramLog.restype = ctypes.c_int
+        self._rtc.nvrtcGetPTXSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)]
+        self._rtc.nvrtcGetPTXSize.restype = ctypes.c_int
+        self._rtc.nvrtcGetPTX.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+        self._rtc.nvrtcGetPTX.restype = ctypes.c_int
+        self._rtc.nvrtcDestroyProgram.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
+        self._rtc.nvrtcDestroyProgram.restype = ctypes.c_int
+        if hasattr(self._rtc, "nvrtcGetCUBINSize") and hasattr(self._rtc, "nvrtcGetCUBIN"):
+            self._rtc.nvrtcGetCUBINSize.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t)]
+            self._rtc.nvrtcGetCUBINSize.restype = ctypes.c_int
+            self._rtc.nvrtcGetCUBIN.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+            self._rtc.nvrtcGetCUBIN.restype = ctypes.c_int
+        self._drv.cuModuleLoadData.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p]
+        self._drv.cuModuleLoadData.restype = ctypes.c_int
+        self._drv.cuModuleGetFunction.argtypes = [ctypes.POINTER(ctypes.c_void_p), ctypes.c_void_p, ctypes.c_char_p]
+        self._drv.cuModuleGetFunction.restype = ctypes.c_int
+
+    def _query_nvrtc_supported_archs(self) -> List[int]:
+        if not (hasattr(self._rtc, "nvrtcGetNumSupportedArchs") and hasattr(self._rtc, "nvrtcGetSupportedArchs")):
+            return []
+        self._rtc.nvrtcGetNumSupportedArchs.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        self._rtc.nvrtcGetNumSupportedArchs.restype = ctypes.c_int
+        self._rtc.nvrtcGetSupportedArchs.argtypes = [ctypes.POINTER(ctypes.c_int)]
+        self._rtc.nvrtcGetSupportedArchs.restype = ctypes.c_int
+        n = ctypes.c_int(0)
+        if self._rtc.nvrtcGetNumSupportedArchs(ctypes.byref(n)) != 0 or n.value <= 0:
+            return []
+        arr = (ctypes.c_int * n.value)()
+        if self._rtc.nvrtcGetSupportedArchs(arr) != 0:
+            return []
+        return [int(arr[i]) for i in range(n.value)]
+
+    def _compile_nvrtc(self, source: str) -> Tuple[bytes, str]:
+        dev_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
+        has_cubin = hasattr(self._rtc, "nvrtcGetCUBINSize") and hasattr(self._rtc, "nvrtcGetCUBIN")
+        supported = self._query_nvrtc_supported_archs()
+        arch_opt, fmt = _select_nvrtc_target(dev_cc, supported, has_cubin)
+
         prog = ctypes.c_void_p()
         rc = self._rtc.nvrtcCreateProgram(
-            ctypes.byref(prog), cuda_compat.encode("utf-8"), f"{self.module_name}.cu".encode("utf-8"), 0, None, None
+            ctypes.byref(prog), source.encode("utf-8"), f"{self.module_name}.cu".encode("utf-8"), 0, None, None
         )
         if rc != 0:
             raise RuntimeError(f"nvrtcCreateProgram failed: {rc}")
-        cc = f"{self.profile.cc_major}{self.profile.cc_minor}"
-        opts = (ctypes.c_char_p * 2)(f"--gpu-architecture=compute_{cc}".encode("utf-8"), b"--use_fast_math")
-        rc = self._rtc.nvrtcCompileProgram(prog, 2, opts)
+        opts = (ctypes.c_char_p * 1)(arch_opt.encode("utf-8"))
+        rc = self._rtc.nvrtcCompileProgram(prog, 1, opts)
         if rc != 0:
             log_sz = ctypes.c_size_t()
             self._rtc.nvrtcGetProgramLogSize(prog, ctypes.byref(log_sz))
@@ -571,19 +669,50 @@ class CompiledKernelModule:
             self._rtc.nvrtcGetProgramLog(prog, buf)
             self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
             raise RuntimeError(f"nvrtcCompileProgram failed ({rc}):\n{buf.value.decode('utf-8', errors='replace')}")
-        ptx_sz = ctypes.c_size_t()
-        self._rtc.nvrtcGetPTXSize(prog, ctypes.byref(ptx_sz))
-        ptx = ctypes.create_string_buffer(ptx_sz.value)
-        self._rtc.nvrtcGetPTX(prog, ptx)
+        if fmt == "cubin":
+            sz = ctypes.c_size_t()
+            rc_sz = self._rtc.nvrtcGetCUBINSize(prog, ctypes.byref(sz))
+            if rc_sz != 0 or sz.value == 0:
+                self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
+                raise RuntimeError(f"nvrtcGetCUBINSize failed: {rc_sz}")
+            out_buf = ctypes.create_string_buffer(sz.value)
+            rc_get = self._rtc.nvrtcGetCUBIN(prog, out_buf)
+            if rc_get != 0:
+                self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
+                raise RuntimeError(f"nvrtcGetCUBIN failed: {rc_get}")
+        else:
+            sz = ctypes.c_size_t()
+            rc_sz = self._rtc.nvrtcGetPTXSize(prog, ctypes.byref(sz))
+            if rc_sz != 0 or sz.value == 0:
+                self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
+                raise RuntimeError(f"nvrtcGetPTXSize failed: {rc_sz}")
+            out_buf = ctypes.create_string_buffer(sz.value)
+            rc_get = self._rtc.nvrtcGetPTX(prog, out_buf)
+            if rc_get != 0:
+                self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
+                raise RuntimeError(f"nvrtcGetPTX failed: {rc_get}")
         self._rtc.nvrtcDestroyProgram(ctypes.byref(prog))
-        return ptx.raw
+        return out_buf.raw, fmt
 
-    def _load_cuda_module(self, ptx_bytes: bytes, function_names: Sequence[str], dev_idx: Optional[int] = None) -> bool:
+    def _default_profile_dev_idx(self) -> int:
+        if self.profile.device_str.startswith("cuda:"):
+            try:
+                return int(self.profile.device_str.split(":", 1)[1])
+            except ValueError:
+                pass
+        return int(torch.cuda.current_device()) if torch.cuda.is_available() else 0
+
+    def _load_cuda_module(
+        self, code_bytes: bytes, function_names: Sequence[str], dev_idx: Optional[int] = None, fmt: str = "ptx"
+    ) -> bool:
         if dev_idx is None:
-            dev_idx = int(torch.cuda.current_device()) if torch.cuda.is_available() else 0
+            dev_idx = self._default_profile_dev_idx()
         with torch.cuda.device(dev_idx):
             _ = torch.empty(1, device=f"cuda:{dev_idx}")
-            buf = ctypes.create_string_buffer(ptx_bytes, len(ptx_bytes))
+            payload = code_bytes
+            if fmt == "ptx" and not payload.endswith(b"\x00"):
+                payload = payload + b"\x00"
+            buf = ctypes.create_string_buffer(payload, len(payload))
             mod = ctypes.c_void_p()
             rc = self._drv.cuModuleLoadData(ctypes.byref(mod), buf)
             if rc != 0:
@@ -600,26 +729,45 @@ class CompiledKernelModule:
         if not self.funcs:
             self.module = mod
             self.funcs = funcs
-        self._code_bytes = ptx_bytes
+        self._code_bytes = code_bytes
+        self._code_fmt = fmt
         return True
 
     def _init_nvrtc(self, source: str, function_names: Sequence[str]) -> bool:
         libs = find_cuda_libraries()
         if libs is None:
             self.fallback_reason = "nvrtc_libraries_not_found"
+            warnings.warn(
+                f"[OctaQuanta] {self.module_name}: falling back to PyTorch ({self.fallback_reason})",
+                RuntimeWarning,
+                stacklevel=2,
+            )
             return False
         try:
             nvrtc_path, drv_path = libs
+            self._dll_dir_handles = getattr(self, "_dll_dir_handles", [])
+            if os.name == "nt" and hasattr(os, "add_dll_directory"):
+                self._dll_dir_handles.append(os.add_dll_directory(str(nvrtc_path.parent)))
+            elif os.name != "nt":
+                for bpath in sorted(nvrtc_path.parent.glob("libnvrtc-builtins.so*")):
+                    try:
+                        ctypes.CDLL(str(bpath), mode=ctypes.RTLD_GLOBAL)
+                    except OSError:
+                        pass
             self._rtc = ctypes.CDLL(str(nvrtc_path))
             self._drv = ctypes.CDLL(str(drv_path))
+            self._configure_nvrtc_ctypes()
             _ = torch.empty(1, device=self.profile.device_str)
 
-            c_path = self.cache.cache_path(self.module_name, self.profile, "nvrtc", self.src_hash, "ptx")
+            dev_cc = int(f"{self.profile.cc_major}{self.profile.cc_minor}")
+            has_cubin = hasattr(self._rtc, "nvrtcGetCUBINSize") and hasattr(self._rtc, "nvrtcGetCUBIN")
+            _, pref_fmt = _select_nvrtc_target(dev_cc, self._query_nvrtc_supported_archs(), has_cubin)
+            c_path = self.cache.cache_path(self.module_name, self.profile, "nvrtc", self.src_hash, pref_fmt)
             self.cached_file = c_path
             cached = self.cache.read_cached(c_path)
             if cached is not None:
                 t0 = time.perf_counter()
-                if self._load_cuda_module(cached, function_names):
+                if self._load_cuda_module(cached, function_names, fmt=pref_fmt):
                     self.load_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                     self.cache_hit = True
                     self.backend = "nvrtc"
@@ -630,18 +778,21 @@ class CompiledKernelModule:
 
             if cached is None:
                 t0 = time.perf_counter()
-                ptx_bytes = self._compile_nvrtc(source)
+                code_bytes, actual_fmt = self._compile_nvrtc(source)
                 self.compile_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+                c_path = self.cache.cache_path(self.module_name, self.profile, "nvrtc", self.src_hash, actual_fmt)
+                self.cached_file = c_path
                 t1 = time.perf_counter()
-                if not self._load_cuda_module(ptx_bytes, function_names):
-                    raise RuntimeError("cuModuleLoadData failed on freshly compiled PTX")
+                if not self._load_cuda_module(code_bytes, function_names, fmt=actual_fmt):
+                    raise RuntimeError(f"cuModuleLoadData failed on freshly compiled {actual_fmt.upper()}")
                 self.load_ms = round((time.perf_counter() - t1) * 1000.0, 2)
                 self.cache.write_cached_atomic(
                     c_path,
-                    ptx_bytes,
+                    code_bytes,
                     {
                         "module": self.module_name,
                         "backend": "nvrtc",
+                        "format": actual_fmt,
                         "vendor": self.profile.vendor,
                         "arch": self.profile.arch,
                         "runtime": self.profile.runtime_version,
@@ -663,6 +814,11 @@ class CompiledKernelModule:
             return True
         except Exception as exc:
             self.fallback_reason = f"nvrtc_error: {exc}"
+            warnings.warn(
+                f"[OctaQuanta] {self.module_name}: falling back to PyTorch ({self.fallback_reason})",
+                RuntimeWarning,
+                stacklevel=2,
+            )
             return False
 
     def _ensure_device_loaded(self, dev_idx: int) -> Dict[str, ctypes.c_void_p]:
@@ -673,7 +829,12 @@ class CompiledKernelModule:
         if self.backend == "hiprtc":
             ok = self._load_hip_module(self._code_bytes, self._function_names, dev_idx=dev_idx)
         elif self.backend == "nvrtc":
-            ok = self._load_cuda_module(self._code_bytes, self._function_names, dev_idx=dev_idx)
+            ok = self._load_cuda_module(
+                self._code_bytes,
+                self._function_names,
+                dev_idx=dev_idx,
+                fmt=getattr(self, "_code_fmt", "ptx"),
+            )
         else:
             ok = False
         assert ok, f"{self.module_name}: failed to load module on cuda:{dev_idx}"
@@ -708,7 +869,9 @@ class CompiledKernelModule:
                 )
                 assert rc == 0, f"{fn_name} (nvrtc, cuda:{dev_idx}) launch failed: {rc}"
             else:
-                raise RuntimeError(f"Cannot launch native kernel {fn_name} on backend={self.backend}")
+                raise RuntimeError(
+                    f"Cannot launch native kernel {fn_name} on backend={self.backend} ({self.fallback_reason})"
+                )
 
     @property
     def status(self) -> dict:

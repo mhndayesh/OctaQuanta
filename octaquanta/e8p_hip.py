@@ -1360,7 +1360,7 @@ def opt_scale_e8p_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size
         ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_gs), ctypes.c_void_p),
     )
-    suite.launch("e8p_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch("e8p_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params, device_index=W_rot.device.index)
     return out
 
 
@@ -1413,7 +1413,7 @@ def _run_cd_sweeps_e8p(
                 ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
                 ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
             )
-            suite.launch("e8p_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+            suite.launch("e8p_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=Q_rot.device.index)
             G.addmm_(Delta, H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
 
@@ -1469,7 +1469,7 @@ def gptq_e8p_pack_2bit_hip(
             ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
         )
-        suite.launch("e8p_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+        suite.launch("e8p_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=W_work.device.index)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
 
@@ -1709,7 +1709,7 @@ def opt_scale_e8p12_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_si
         ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_gs), ctypes.c_void_p),
     )
-    suite.launch("e8p12_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch("e8p12_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params, device_index=W_rot.device.index)
     return out
 
 
@@ -1764,7 +1764,7 @@ def _run_cd_sweeps_e8p12(
                 ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
                 ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
             )
-            suite.launch("e8p12_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+            suite.launch("e8p12_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=Q_rot.device.index)
             G.addmm_(Delta, H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
 
@@ -1822,7 +1822,7 @@ def gptq_e8p12_pack_2bit_hip(
             ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
         )
-        suite.launch("e8p12_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+        suite.launch("e8p12_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=W_work.device.index)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
 

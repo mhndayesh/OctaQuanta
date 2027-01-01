@@ -534,18 +534,22 @@ class ODCE8MoEExperts(nn.Module):
         orig_dtype = hidden_states.dtype
         x = hidden_states.to(torch.bfloat16)
         if self.use_fused_top8 and self.split_gu and x.is_cuda and x.dtype == torch.bfloat16 and x.size(0) <= 4:
-            from e8_moe_fused_hip import get_e8_moe_suite, moe_top8_forward_3bit_hip
-            if get_e8_moe_suite().backend in ("hiprtc", "nvrtc"):
-                s_H, m_H, p2_H = self.rht_cache.get(self.hidden_dim)
-                s_I, m_I, p2_I = self.rht_cache.get(self.intermediate_dim)
-                out = moe_top8_forward_3bit_hip(
-                    x, top_k_index, top_k_weights,
-                    self.gate_packed, self.gate_inv_scale,
-                    self.up_packed, self.up_inv_scale,
-                    self.dn_packed, self.dn_inv_scale,
-                    s_H, m_H, p2_H, s_I, m_I, p2_I,
-                )
-                return out.to(orig_dtype)
+            try:
+                from e8_moe_fused_hip import get_e8_moe_suite, moe_top8_forward_3bit_hip
+            except ImportError:
+                self.use_fused_top8 = False
+            else:
+                if get_e8_moe_suite().backend in ("hiprtc", "nvrtc"):
+                    s_H, m_H, p2_H = self.rht_cache.get(self.hidden_dim)
+                    s_I, m_I, p2_I = self.rht_cache.get(self.intermediate_dim)
+                    out = moe_top8_forward_3bit_hip(
+                        x, top_k_index, top_k_weights,
+                        self.gate_packed, self.gate_inv_scale,
+                        self.up_packed, self.up_inv_scale,
+                        self.dn_packed, self.dn_inv_scale,
+                        s_H, m_H, p2_H, s_I, m_I, p2_I,
+                    )
+                    return out.to(orig_dtype)
         final_out = torch.zeros_like(x)
         H = self.hidden_dim
         I = self.intermediate_dim
@@ -633,18 +637,22 @@ class ODCE8MixedMoEExperts(nn.Module):
         orig_dtype = hidden_states.dtype
         x = hidden_states.to(torch.bfloat16)
         if self.use_fused_top8 and x.is_cuda and x.dtype == torch.bfloat16 and x.size(0) <= 4:
-            from e8_moe_fused_hip import get_e8_moe_suite, moe_top8_forward_mixed_hip
-            if get_e8_moe_suite().backend in ("hiprtc", "nvrtc"):
-                s_H, m_H, p2_H = self.rht_cache.get(self.hidden_dim)
-                s_I, m_I, p2_I = self.rht_cache.get(self.intermediate_dim)
-                out = moe_top8_forward_mixed_hip(
-                    x, top_k_index, top_k_weights,
-                    self.is_2bit, self.slot_map,
-                    self.h3_gate_pk, self.h3_gate_sc, self.h3_up_pk, self.h3_up_sc, self.h3_dn_pk, self.h3_dn_sc,
-                    self.c2_gate_pk, self.c2_gate_sc, self.c2_up_pk, self.c2_up_sc, self.c2_dn_pk, self.c2_dn_sc,
-                    s_H, m_H, p2_H, s_I, m_I, p2_I,
-                )
-                return out.to(orig_dtype)
+            try:
+                from e8_moe_fused_hip import get_e8_moe_suite, moe_top8_forward_mixed_hip
+            except ImportError:
+                self.use_fused_top8 = False
+            else:
+                if get_e8_moe_suite().backend in ("hiprtc", "nvrtc"):
+                    s_H, m_H, p2_H = self.rht_cache.get(self.hidden_dim)
+                    s_I, m_I, p2_I = self.rht_cache.get(self.intermediate_dim)
+                    out = moe_top8_forward_mixed_hip(
+                        x, top_k_index, top_k_weights,
+                        self.is_2bit, self.slot_map,
+                        self.h3_gate_pk, self.h3_gate_sc, self.h3_up_pk, self.h3_up_sc, self.h3_dn_pk, self.h3_dn_sc,
+                        self.c2_gate_pk, self.c2_gate_sc, self.c2_up_pk, self.c2_up_sc, self.c2_dn_pk, self.c2_dn_sc,
+                        s_H, m_H, p2_H, s_I, m_I, p2_I,
+                    )
+                    return out.to(orig_dtype)
         final_out = torch.zeros_like(x)
         H, I = self.hidden_dim, self.intermediate_dim
         s_H, m_H, p2_H = self.rht_cache.get(H)

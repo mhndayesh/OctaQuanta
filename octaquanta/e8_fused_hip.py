@@ -1383,7 +1383,7 @@ def gptq_e8_fused_hip(W_rot: torch.Tensor, U: torch.Tensor, r2_max: float, c_sca
             ctypes.cast(ctypes.byref(c_M), ctypes.c_void_p), ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p), ctypes.cast(ctypes.byref(c_r2), ctypes.c_void_p),
         )
-        suite._launch("e8_gptq_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+        suite._launch("e8_gptq_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=W_work.device.index)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U[j0:j1, j1:], beta=1.0, alpha=-1.0)
     return Q_rot
@@ -1444,7 +1444,7 @@ def opt_scale_e8_3bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size:
         ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_gs), ctypes.c_void_p),
     )
-    suite._launch("e8_voronoi_opt_scale_3bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite._launch("e8_voronoi_opt_scale_3bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params, device_index=W_c.device.index)
     return out
 
 
@@ -1548,7 +1548,7 @@ def _run_cd_sweeps_3bit(
                 ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p), ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
                 ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
             )
-            suite._launch("e8_voronoi_cd_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+            suite._launch("e8_voronoi_cd_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=Q_rot.device.index)
             G.addmm_(Delta, H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
 
@@ -1592,7 +1592,7 @@ def gptq_e8_voronoi_pack_hip(
             ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p), ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
         )
-        suite._launch("e8_voronoi_gptq_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+        suite._launch("e8_voronoi_gptq_panel64_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=W_rot.device.index)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U[j0:j1, j1:], beta=1.0, alpha=-1.0)
 
@@ -1702,7 +1702,7 @@ def decode_e8_voronoi_f32_hip(
         ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
     )
     total = M * n_blk
-    suite._launch("e8_voronoi_decode_3bit_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite._launch("e8_voronoi_decode_3bit_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params, device_index=packed_u8.device.index)
     return out_f32
 
 
@@ -1855,7 +1855,7 @@ def dequant_fp8_block_to_f32_hip(
         ctypes.cast(ctypes.byref(c_sc), ctypes.c_void_p),
     )
     total = M * N
-    suite._launch("dequant_fp8_block_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite._launch("dequant_fp8_block_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params, device_index=w_u8.device.index)
     return out
 
 
@@ -1893,7 +1893,7 @@ def dequant_int8_row_to_f32_hip(
         ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
     )
     total = M * N
-    suite._launch("dequant_int8_row_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite._launch("dequant_int8_row_to_f32", ((total + 255) // 256, 1, 1), (256, 1, 1), params, device_index=w_c.device.index)
     return out
 
 

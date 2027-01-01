@@ -447,11 +447,11 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
             pass
     hw = detect_hardware(args.device)
     apply_hardware_env(hw)
-    device = torch.device("cuda" if hw.vendor in ("amd_rocm", "nvidia_cuda") and torch.cuda.is_available() else "cpu")
+    device = torch.device(hw.device_str if hw.vendor in ("amd_rocm", "nvidia_cuda") and torch.cuda.is_available() else "cpu")
     vram_cap_frac = float(getattr(args, "vram_cap_frac", 0.78))
     low_vram = device.type == "cuda" and 0.0 < vram_cap_frac <= 0.50
     if device.type == "cuda" and 0.0 < vram_cap_frac < 1.0:
-        torch.cuda.set_per_process_memory_fraction(vram_cap_frac, device=0)
+        torch.cuda.set_per_process_memory_fraction(vram_cap_frac, device=device.index or 0)
     print(f"[OctaQuanta] src={src_dir.name} codec={args.codec} fmt={args.format} device={device} ({hw.vendor}/{hw.arch}) vram_cap={vram_cap_frac:.2f} ram_cap={args.ram_cap_gb:.1f}GB")
 
     config = json.loads((src_dir / "config.json").read_text(encoding="utf-8"))

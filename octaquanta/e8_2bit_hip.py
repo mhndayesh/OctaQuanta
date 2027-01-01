@@ -814,27 +814,29 @@ __global__ void e8_voronoi_gemv_2bit_bf16(
 ) {
     const int row = blockIdx.x * 4 + (threadIdx.x >> 6);
     const int lane64 = threadIdx.x & 63;
-    if (row >= M) return;
-    const float sc = bf16_to_f(inv_scale[row]);
+    const bool valid_row = (row < M);
+    const float sc = valid_row ? bf16_to_f(inv_scale[row]) : 0.0f;
     const int N = n_blk << 3;
-    const unsigned char* p_row = packed_in + (size_t)row * n_blk * 2;
+    const unsigned char* p_row = valid_row ? (packed_in + (size_t)row * n_blk * 2) : nullptr;
 
     for (int b = 0; b < B; ++b) {
         const unsigned short* x_b = x_rot + (size_t)b * N;
         float acc = 0.0f;
-        for (int blk = lane64; blk < n_blk; blk += 64) {
-            float p[8];
-            decode_2bytes_to_e8(p_row[blk * 2], p_row[blk * 2 + 1], p);
-            const unsigned short* xb = x_b + (blk << 3);
-            #pragma unroll
-            for (int i = 0; i < 8; ++i) acc += p[i] * bf16_to_f(xb[i]);
+        if (valid_row) {
+            for (int blk = lane64; blk < n_blk; blk += 64) {
+                float p[8];
+                decode_2bytes_to_e8(p_row[blk * 2], p_row[blk * 2 + 1], p);
+                const unsigned short* xb = x_b + (blk << 3);
+                #pragma unroll
+                for (int i = 0; i < 8; ++i) acc += p[i] * bf16_to_f(xb[i]);
+            }
         }
         // Wave32/64 reduction via shared memory
         __shared__ float smem[4][64];
         const int rloc = threadIdx.x >> 6;
         smem[rloc][lane64] = acc;
         __syncthreads();
-        if (lane64 == 0) {
+        if (valid_row && lane64 == 0) {
             float s = 0.0f;
             for (int k = 0; k < 64; ++k) s += smem[rloc][k];
             y_rot[(size_t)b * M + row] = f_to_bf16(s * sc);
@@ -959,7 +961,7 @@ def opt_scale_e8_2bit_hip(W_rot: torch.Tensor, h_diag: torch.Tensor, group_size:
         ctypes.cast(ctypes.byref(c_N), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_gs), ctypes.c_void_p),
     )
-    suite.launch("e8_voronoi_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch("e8_voronoi_opt_scale_2bit_f32", ((M * n_grp + 255) // 256, 1, 1), (256, 1, 1), params, device_index=W_c.device.index)
     return out
 
 
@@ -1007,7 +1009,7 @@ def _run_cd_sweeps_2bit(
                 ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
                 ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
             )
-            suite.launch("e8_voronoi_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+            suite.launch("e8_voronoi_cd_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=Q_rot.device.index)
             G.addmm_(Delta, H_c[j0:j1, :], beta=1.0, alpha=1.0)
 
 
@@ -1056,7 +1058,7 @@ def gptq_e8_voronoi_pack_2bit_hip(
             ctypes.cast(ctypes.byref(c_j0), ctypes.c_void_p),
             ctypes.cast(ctypes.byref(c_ng), ctypes.c_void_p),
         )
-        suite.launch("e8_voronoi_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params)
+        suite.launch("e8_voronoi_gptq_panel64_2bit_f32", ((M + 63) // 64, 1, 1), (64, 1, 1), params, device_index=W_work.device.index)
         if j1 < N:
             W_work[:, j1:].addmm_(Err_scaled, U_c[j0:j1, j1:], beta=1.0, alpha=-1.0)
 
@@ -1214,7 +1216,7 @@ def pack_rows_e8_3bit_hip(
         ctypes.cast(ctypes.byref(c_R), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_nb), ctypes.c_void_p),
     )
-    suite.launch("e8_voronoi_pack_rows_3bit_f32", ((R * n_blk + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch("e8_voronoi_pack_rows_3bit_f32", ((R * n_blk + 255) // 256, 1, 1), (256, 1, 1), params, device_index=W_rot_f32.device.index)
     return pk
 
 
@@ -1240,7 +1242,7 @@ def decode_rows_e8_3bit_f32_hip(
         ctypes.cast(ctypes.byref(c_R), ctypes.c_void_p),
         ctypes.cast(ctypes.byref(c_nb), ctypes.c_void_p),
     )
-    suite.launch("e8_voronoi_decode_rows_3bit_to_f32", ((R * n_blk + 255) // 256, 1, 1), (256, 1, 1), params)
+    suite.launch("e8_voronoi_decode_rows_3bit_to_f32", ((R * n_blk + 255) // 256, 1, 1), (256, 1, 1), params, device_index=packed_u8.device.index)
     return out
 
 
