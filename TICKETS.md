@@ -12,6 +12,18 @@ _none_
 
 ## Closed
 
+### T-041 — Cross-Platform Portability Polish (Strict `nvcc` `__constant__` QTIP Half-LUT & ARMv7 `__aarch64__` Guard) + `v0.5.4` Release
+- **Status:** CLOSED
+- **Opened:** 2027-01-02
+- **Closed:** 2027-01-02
+- **Area:** `Strata-odce8` (`9400d62af`: `engine/src/q4lite/q4_odce8_dense.cu`), `octaquanta-llama.cpp` (`97abc353d`: `ggml/src/ggml-cuda/odce8.cu`, `ggml/src/ggml-cpu/{ops.cpp,quants.c}`), `OctaQuanta` (`pyproject.toml`, `octaquanta/__init__.py`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - Moved `static constexpr uint32_t kHalf[32]` out of `__device__` functions (`d_qtip_half_lut_word` and `odce8_qtip_half_lut_word`) into file-scope `alignas(16) __device__ __constant__` arrays (`c_d_qtip_half_lut` / `c_odce8_qtip_half_lut`) for strict `nvcc` compatibility without `--expt-relaxed-constexpr`.
+  - Guarded `vaddvq_f32` NEON paths in `ggml/src/ggml-cpu/ops.cpp` (`odce8_dot_f32_cpu`) and `ggml/src/ggml-cpu/quants.c` (`odce8_dot_f32_simd`) with `#elif defined(__ARM_NEON) && defined(__aarch64__)` for clean 32-bit ARMv7 fallback.
+  - Bumped `OctaQuanta` to `0.5.4` and prepared `v0.5.4` source releases across all 3 repos (covering `T-040` + `T-041`).
+  - **Verification (strictly CPU-only — zero GPU usage):** `Strata-odce8` `build-q4lite-hip-win` clean (`rc=0`), `q4_specmoeoff_cpu_test: ALL PASS` (`cuda_imma+cv: imma_i32_mismatch=0 rht_b256_max_err=1.49e-07 s4k_bad=0`), `q4_mtp_q4math_test: ok`; `octaquanta-llama.cpp` `build-hip-win-t2` & `build-cpu-win-rel` clean (`rc=0`), `llama-cli.exe --version` `rc=0`; `OctaQuanta` `py_compile`, `ruff --select F821,E9,F401`, `bandit -ll` clean, CPU-only `pytest` `20/20` passed.
+- **Docs to update:** `CHANGES.md`
+
 ### T-040 — Cross-Vendor & All-AMD Lossless Performance Stack (Phases 1–6 + Post-Audit)
 - **Status:** CLOSED
 - **Opened:** 2027-01-01
