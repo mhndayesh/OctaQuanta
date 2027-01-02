@@ -12,6 +12,23 @@ _none_
 
 ## Closed
 
+### T-042 — `v0.5.4` 9-Arch Windows Prebuilt Packaging, Clean-`PATH` Verification, Doc Sync & Release Asset Upload
+- **Status:** CLOSED
+- **Opened:** 2027-01-02
+- **Closed:** 2027-01-02
+- **Area:** `OctaQuanta` (`README.md`, `AGENT_SETUP.md`, `TICKETS.md`, `CHANGES.md`), `Strata-odce8` (`README.md`, `AGENT_SETUP.md`, `docs/ODCE8_STANDARD.md`), `octaquanta-llama.cpp` (`README.md`, `docs/{OCTAQUANTA.md,AGENT_SETUP.md}`), hub `docs/` (`AGENT_SETUP.md`, `ODCE8_STANDARD.md`, `OCTAQUANTA_LLAMACPP.md`)
+- **Resolution:**
+  - Incrementally rebuilt all 3 `v0.5.4` Windows binary sets with `-j 28` (zero heavy GPU usage):
+    - `Strata-odce8` 9-arch (`gfx1030..gfx1201`): `strata-q4-lite.exe`, `q4_odce8_gpu_test.exe`, `q4_specmoeoff_cpu_test.exe`, `q4_mtp_q4math_test.exe` (`rc=0`, synced SHA-256 to primary worktree).
+    - `octaquanta-llama.cpp` 9-arch (`gfx1030..gfx1201`): all 16 `bin/*.{dll,exe}` (`rc=0`, synced SHA-256 to primary worktree).
+    - `octaquanta-llama.cpp` CPU AVX2 (`build-cpu-win-rel`, MSVC `19.44.35228.0`, commit `97abc353d`): `llama-cli`, `llama-server`, `llama-bench`, `llama-perplexity` (`rc=0`).
+  - Staged, clean-`PATH` verified (`PATH=C:\Windows\System32;C:\Windows`, `HIP_VISIBLE_DEVICES=""`, `q4_specmoeoff_cpu_test: ALL PASS`, `strata-q4-lite 0.1.78`, `llama-cli`/`llama-server`/`llama-bench` `rc=0`, `AST_PARSE_ERRORS=0`), and zipped with `testzip()` integrity check:
+    - `octaquanta-strata-v0.5.4-win-x64-rocm-rdna234.zip` (`200,999,837 B`, SHA-256 `48f81159c541964963680e8eb774a31f4884cdc74dfdf6eda1cf9b43e3a3728f`).
+    - `octaquanta-llama-v0.5.4-win-x64-rocm-rdna234.zip` (`439,732,808 B`, SHA-256 `c02d588e52d666f28fe5b60cd847633e5708531c5aa01f8262b6e0bf9429f185`).
+    - `octaquanta-llama-v0.5.4-win-x64-cpu-avx2.zip` (`10,836,508 B`, SHA-256 `8b6e7159303002135d7b7b90dda1eb1b82b7725ccc3d82e785fa647e051ffc60`).
+  - Updated all READMEs, `ODCE8_STANDARD.md`, `OCTAQUANTA.md`, and 4-way exact-SHA-256 `AGENT_SETUP.md` (`70D11F1094726B034DC9E63C02670E4F706FEE878CC0687D924D1B69314DD2EC`) to `v0.5.4` + `T-040`/`T-041`; uploaded prebuilt zips + `SHA256SUMS.txt` and refreshed all 3 `v0.5.4` (`Latest`) GitHub Release notes.
+- **Docs to update:** `CHANGES.md`
+
 ### T-041 — Cross-Platform Portability Polish (Strict `nvcc` `__constant__` QTIP Half-LUT & ARMv7 `__aarch64__` Guard) + `v0.5.4` Release
 - **Status:** CLOSED
 - **Opened:** 2027-01-02

@@ -78,6 +78,7 @@ Strict Rules:
   - **Async PLE prefetch & compact `Q4_0` GPU dequant (`T-030`, `v0.4.2`):** `STRATA_Q4_PLE_ASYNC=1` & `STRATA_Q4_PLE_RAW=1` (7.11× smaller H2D payload, pageable double buffers, zero-event `N < 32` decode fast path, `hint_next` in 2×/MTP loops) — up to `5,548 t/s` `pp512` / `3,944 t/s` 8K prefill / `195.8 t/s` MTP (`e8p12`).
   - **Dense `.strata v2` RDNA3/4 WMMA, `BK=16` GQA, SHA-256 Verify & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `STRATA_V2_AUTOTUNE=auto|0|force` + `OCTAQUANTA_CACHE_DIR` (`strata_v2_v4_*.cfg`, planar `uint4` WMMA up to `48.4 TFLOPS`, 3-barrier warp `FWHT-256`, `BS=512` pair-LUT QTIP decode `dmode=5`, `S8_K` Tensor Core prefill, Windows WDDM `<= 18 GiB` clamp `chunk=512, max_ctx=4096`, `--info --verify` / `STRATA_VERIFY_SHA256=1`, `5/5 graph_parity_64`).
   - **Lossless Bit-Plane `lm_head`, Default Suffix-Copy, 1-Graph MTP, `Tree16` & `DFlash-2` Auto-Detect (`T-037`, `v0.5.2`):** `STRATA_Q4_VHEAD_BP=1` / `STRATA_V2_VHEAD_BP=1` (auto on HIP RDNA3/4, `s4k` auto-skips), `STRATA_Q4_MTP_1GRAPH=1` + `STRATA_Q4_MTP_BPE=1`, default lossless Suffix-Copy (`STRATA_Q4_SUFFIX=1` / `STRATA_V2_SUFFIX=1`, `128/128` bit-exact), adaptive `1024`/`2048` Qwen4 prefill chunks (`5,851` plain / `5,535` MTP `pp2048`), Windows Clang **AVX2+FMA+F16C** CPU MoE offload, opt-in `--tree 16`, and silent-fallback `*.dflash2.strata` auto-detect (`STRATA_Q4_DFLASH2_AUTO=0` to disable).
+  - **1-VGPR `QTIP` `reglut` (AutoTune `v5`), Fused `norm+RHT+Q8`, `G<=16` KV Halving & Strict `nvcc` Fix (`T-040` / `T-041`, `v0.5.4`):** `strata_v2_v5_*.cfg` (`dmode=6/7`, `0 B` spill on `gfx1201`), fused `.strata v2` `norm+RHT+Q8` / `add+norm+RHT+Q8` / `sigmoid_mul+RHT+Q8`, `G<=16` 2-heads-per-warp KV-read halving, 2-stage batched argmax, `k_route_rdna23` routing (`E<=256`), and file-scope `alignas(16) __device__ __constant__` QTIP half-LUT for strict `nvcc`.
   - `--split-layer 24` — auto-selected when `--gpu2` is passed.
 - **`octaquanta-llama.cpp` (`.gguf`):**
   - `ODCE8_HOT_CACHE_MB=auto` (WDDM-safe `int8` hot-weight cache) — ON by default.
@@ -86,6 +87,7 @@ Strict Rules:
   - `ODCE8_MTP_HEAD_Q4=1` (`S-005` Q4 MTP draft head, `1.86x` faster) — **auto ON** (`0` to disable).
   - **All 10 valid Flash Attention KV pairs (`T-026`):** `-fa 1 -ctk/-ctv` verified for `f16`, `bf16`, `q8_0`, `q8_0-q4_0`, `q4_0`, `q4_1`, `q5_0`, `q5_1`, `f16-q8_0`, and `q8_0-f16`.
   - **Dense Block-256 GPU RHT, `64×128` WMMA, Fused Dense FFN & Persistent AutoTune v4 (`T-031` / `T-034` / `T-035`):** `ODCE8_AUTOTUNE=auto|0|force`, `ODCE8_FUSED_DENSE_FFN=1`, `OCTAQUANTA_CACHE_DIR` (`llama_odce8_v4_*.cfg`), pure 32-bit `__funnelshift_r` QTIP & `BS=512` persistent pair-LUT decode (`dmode=5`) (`muse15_s4k` `13.78 GiB` PPL `6.7764` beating Meta `INT4-Q4_K` `6.8444`, `muse15_e8p12` `7.96 GiB` `1,247.1 / 42.4 t/s`).
+  - **Per-Graph RHT Dedup, 1-VGPR `QTIP` `reglut` (AutoTune `v5`), `2.00×` CPU `tg16` & Strict `nvcc`/ARMv7 Fixes (`T-040` / `T-041`, `v0.5.4`):** `odce8_rht_cache` in `llama-graph.{h,cpp}`, `llama_odce8_v5_*.cfg` (`dmode=6/7`), single-pass QTIP edge decode + AVX2/NEON `vec_dot`/FWHT-256/`KT*I` MoE (`e8p12` 28t CPU `tg16` `0.35 → 0.70`), `32×68` Metal/SYCL tiled GEMM padding, file-scope `__constant__` QTIP half-LUT for strict `nvcc`, and `__aarch64__` guard on `vaddvq_f32`.
   - Async D2D `h_nextn` MTP persistence, per-`buft` multi-GPU `-sm layer` RHT signs, and automatic Windows ROCm multi-GPU HIP Graph safety (`ODCE8_FORCE_MULTIGPU_GRAPHS=1` to override) — always ON.
 
 ### Optional Overrides (Only If Needed)
@@ -106,8 +108,9 @@ Strict Rules:
 # Linux / macOS auto-detect (builds if needed, downloads model, launches Web UI)
 ./scripts/octaquanta/octaquanta-launch.sh
 
-# Windows 1-click launcher (prebuilt v0.5.1 9-arch ROCm `rdna234` or CPU AVX2 zip from GitHub Releases)
-# https://github.com/mhndayesh/octaquanta-llama.cpp/releases/tag/v0.5.1
+# Windows 1-click launcher (prebuilt v0.5.4 9-arch ROCm `rdna234` or CPU AVX2 zip from GitHub Releases)
+# https://github.com/mhndayesh/octaquanta-llama.cpp/releases/tag/v0.5.4
+# Assets: octaquanta-llama-v0.5.4-win-x64-rocm-rdna234.zip, octaquanta-llama-v0.5.4-win-x64-cpu-avx2.zip
 Start-OctaQuanta-Chat.bat
 
 # Manual AMD ROCm (Linux)
@@ -134,9 +137,9 @@ cmake --build build --target llama-server llama-cli llama-bench -j
 
 ### `octaquanta-Strata` (`.strata v1.1` & `.strata v2`)
 ```bash
-# Windows prebuilt (v0.5.2 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
-# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.5.2
-# Asset: octaquanta-strata-v0.5.2-win-x64-rocm-rdna234.zip
+# Windows prebuilt (v0.5.4 9-arch ROCm RDNA2/3/3.5/4, bundled runtime DLLs):
+# https://github.com/mhndayesh/octaquanta-Strata/releases/tag/v0.5.4
+# Asset: octaquanta-strata-v0.5.4-win-x64-rocm-rdna234.zip
 
 # AMD ROCm / HIP (Linux)
 cmake -S engine/src/q4lite -B build-q4lite-hip -G Ninja -DQ4LITE_HIP=ON -DQ4LITE_HIP_ARCH="gfx1201"
