@@ -12,6 +12,23 @@ _none_
 
 ## Closed
 
+### T-040 — Cross-Vendor & All-AMD Lossless Performance Stack (Phases 1–6 + Post-Audit)
+- **Status:** CLOSED
+- **Opened:** 2027-01-01
+- **Closed:** 2027-01-02
+- **Area:** `Strata-odce8` (`c52d8dc9f`: `engine/src/q4lite/{CMakeLists.txt,q4_odce8_dense.cu,q4_odce8_v2.{hpp,cu},q4_moe.cu}`, `engine/src/v2/v2_engine.{hpp,cu}`, `engine/metal/kernels/{sk_codes,v2_odce8}.metal`, `engine/src/q4lite/sycl/port/sycl/q4_sy_v2.cpp`), `octaquanta-llama.cpp` (`51b7d71a4`: `ggml/src/ggml-hip/CMakeLists.txt`, `src/llama-graph.{h,cpp}`, `ggml/src/ggml-cuda/odce8.cu`, `ggml/src/ggml-cpu/{quants.c,ops.cpp}`, `ggml/src/ggml-quants.c`, `ggml/src/ggml-metal/kernels/odce8.metal`, `ggml/src/ggml-sycl/odce8.cpp`), `OctaQuanta` (`octaquanta/quantize_model.py`, `TICKETS.md`, `CHANGES.md`)
+- **Resolution:**
+  - **100% lossless** (zero format/size/PPL change) across AMD Wave32/Wave64, NVIDIA, Apple Metal, Intel SYCL, and AVX2/NEON CPU.
+  - **Phase 1:** Zero-LDS 1-register odd-symmetric `QTIP` decode (`dmode=6/7` + AutoTune `v5`) across CUDA/HIP, Metal (simdgroup-uniform `reglut` helpers; non-shuffle preserved for divergent prefill), SYCL (subgroup-size-agnostic 128 B half-LUT) + fixed `smalln_planar<13,8>` `1,492 B` private scratch spill (`0 B` on `gfx1201`).
+  - **Phase 2:** Per-graph `odce8_rht_cache` in `llm_graph_context` (`build_lora_mm`/`build_moe_ffn`) + `.strata v2` fused `odce8_rmsnorm_rht_b256_q8_planar`, `odce8_add_rmsnorm_rht_b256_q8_planar`, and `odce8_sigmoid_mul_rht_b256_q8_planar`.
+  - **Phase 3:** `.strata v2` `G in (8,16]` 2-heads-per-warp fast path in `k_v2_gqa_prefill_shared_kv_bk16` (`-50%` KV reads/barriers on Muse 1.5 `G=16`) + 2-stage multi-CTA batched fused `scale+softcap+argmax`.
+  - **Phase 4:** Qwen4 `v1.1` `k_route_rdna23` routing for `E <= 256` in `grouped_route`/`grouped_tc_route`.
+  - **Phase 5:** Single-pass sliding QTIP edge decode (`ggml-quants.c`), AVX2+FMA/NEON `odce8_dot_f32_simd` (`quants.c`), AVX2/NEON FWHT-256 + `KT*I` MoE thread partitioning (`ops.cpp`), and `32×68` shared/local stride padding in Metal & SYCL.
+  - **Phase 6:** Bounded 1-shard `StreamingSafetensorsReader._handle()` cache reused across `get_tensor`/`load_layer_weights` (closed on success and failure) + `TORCH_BLAS_PREFER_HIPBLASLT=1` default before `import torch` in `quantize_model.py`.
+  - **Audit & CodeRabbit CLI:** 9-arch release builds (`Strata-odce8` `592.5s`, `octaquanta-llama.cpp` `1197.3s`, RC `0`); `gfx1201` `0` spills on `odce8.cu.obj` (`210`), `q4_odce8_v2.cu.obj` (`6`), `v2_engine.cu.obj` (`25`); `q4_specmoeoff_cpu_test` & `q4_odce8_gpu_test` `ALL PASS`; `OctaQuanta` `pytest` `28 passed`; `bandit -ll` `0` issues; `gitleaks` `0` leaks. Fixed all actionable CodeRabbit CLI findings across all 3 repos (bounded shard mapping, pre-import BLAS env, `reader.close()` in `try/except`+`finally`, guarded `--offload-jobs=9` with `-parallel-jobs=9` fallback, removed duplicate final `rmsnorm` in `v2_engine.cu`).
+  - **Post-CR Benchmark #2 (RX 9070 XT GPU 0 + 28-thread i7-14700F CPU):** `octaquanta-llama.cpp` GPU 0 `s4k` `1178.51 / 37.10`, `qtip30` `1039.52 / 29.33` (`+3.3%` pp), `qtip_mix` `1046.57 / 28.94`, `qtip25` `1048.93 / 28.63` (`+3.2%` pp), `e8p12` `1252.23 / 42.67`; CPU 28-thread `e8p12` (`-ngl 0 -t 28 -p 64 -n 16`) `pp64` `34.96 -> 39.19` (`+12.1%`), `tg16` **`0.35 -> 0.70` (`2.00×`)**; `Strata-odce8 v2` `s4k` `925.82 / 30.60`, `qtip30` `859.86 / 26.15`, `qtip_mix` `866.37 / 25.83`, `qtip25` `859.63 / 25.53`, `e8p12` `1028.39 / 36.98` (`graph_parity_64: EXACT_MATCH`); Qwen4 `v1.1 e8p12` + PLE + MTP `--spec 2` **`107.54 plain / 181.96 tok/s IDENTICAL`**.
+- **Docs to update:** `CHANGES.md`
+
 ### T-039 — Merge & Harden `octaquanta-llama.cpp#1` (NVIDIA CUDA `ctx.stream()` Fix + RTX 5070 Ti Community Verification)
 - **Status:** CLOSED
 - **Opened:** 2027-01-01

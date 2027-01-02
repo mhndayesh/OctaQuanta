@@ -25,6 +25,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+os.environ.setdefault("TORCH_BLAS_PREFER_HIPBLASLT", "1")
 import torch
 import torch.nn.functional as F
 from safetensors import safe_open
@@ -155,23 +157,29 @@ class StreamingSafetensorsReader:
         return key in self.weight_map
 
     def _handle(self, path: Path):
-        return safe_open(str(path), framework="pt", device="cpu")
+        h = self._handles.get(path)
+        if h is None:
+            # Keep at most one live full-file shard mapping at a time (RLIMIT_AS safe).
+            self._handles.clear()
+            h = safe_open(str(path), framework="pt", device="cpu")
+            self._handles[path] = h
+        return h
+
+    def close(self) -> None:
+        self._handles.clear()
 
     def get_tensor(self, key: str, dequant_fp8: bool = True) -> torch.Tensor:
         if key not in self.weight_map:
             raise KeyError(f"Tensor not found in {self.src_dir}: {key}")
         raw_key = self._alias_map.get(key, key)
-        with safe_open(str(self.weight_map[key]), framework="pt", device="cpu") as f:
-            w = f.get_tensor(raw_key).clone()
+        w = self._handle(self.weight_map[key]).get_tensor(raw_key).clone()
         if dequant_fp8 and w.dtype in (torch.float8_e4m3fn, torch.float8_e4m3fnuz):
             sc_key = f"{key}_scale_inv"
             raw_sc_key = f"{raw_key}_scale_inv"
             if sc_key in self.weight_map:
-                with safe_open(str(self.weight_map[sc_key]), framework="pt", device="cpu") as fsc:
-                    sc = fsc.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
+                sc = self._handle(self.weight_map[sc_key]).get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
             elif raw_sc_key in self.weight_map:
-                with safe_open(str(self.weight_map[raw_sc_key]), framework="pt", device="cpu") as fsc:
-                    sc = fsc.get_tensor(raw_sc_key).clone()
+                sc = self._handle(self.weight_map[raw_sc_key]).get_tensor(raw_sc_key).clone()
             else:
                 raise KeyError(
                     f"FP8 weight {key!r} is missing required scale tensor {sc_key!r} "
@@ -188,31 +196,31 @@ class StreamingSafetensorsReader:
             by_shard.setdefault(self.weight_map[k], []).append(k)
         out: dict[str, torch.Tensor] = {}
         for shard_path, shard_keys in by_shard.items():
-            with safe_open(str(shard_path), framework="pt", device="cpu") as f:
-                for k in shard_keys:
-                    raw_key = self._alias_map.get(k, k)
-                    w = f.get_tensor(raw_key).clone()
-                    if w.dtype in (torch.float8_e4m3fn, torch.float8_e4m3fnuz):
-                        sc_key = f"{k}_scale_inv"
-                        raw_sc_key = f"{raw_key}_scale_inv"
-                        if sc_key in self.weight_map and self.weight_map[sc_key] == shard_path:
-                            sc = f.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
-                        elif sc_key in self.weight_map:
-                            with safe_open(str(self.weight_map[sc_key]), framework="pt", device="cpu") as fsc:
-                                sc = fsc.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
-                        elif raw_sc_key in self.weight_map and self.weight_map[raw_sc_key] == shard_path:
-                            sc = f.get_tensor(raw_sc_key).clone()
-                        elif raw_sc_key in self.weight_map:
-                            with safe_open(str(self.weight_map[raw_sc_key]), framework="pt", device="cpu") as fsc:
-                                sc = fsc.get_tensor(raw_sc_key).clone()
-                        else:
-                            raise KeyError(
-                                f"FP8 weight {k!r} is missing required scale tensor {sc_key!r} "
-                                f"(refusing to return unscaled raw FP8 values)"
-                            )
-                        out[k] = _dequant_fp8_block(w, sc, self.fp8_block_size)
+            f = self._handle(shard_path)
+            for k in shard_keys:
+                raw_key = self._alias_map.get(k, k)
+                w = f.get_tensor(raw_key).clone()
+                if w.dtype in (torch.float8_e4m3fn, torch.float8_e4m3fnuz):
+                    sc_key = f"{k}_scale_inv"
+                    raw_sc_key = f"{raw_key}_scale_inv"
+                    if sc_key in self.weight_map and self.weight_map[sc_key] == shard_path:
+                        sc = f.get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
+                    elif sc_key in self.weight_map:
+                        sc = self._handle(self.weight_map[sc_key]).get_tensor(self._alias_map.get(sc_key, sc_key)).clone()
+                        f = self._handle(shard_path)
+                    elif raw_sc_key in self.weight_map and self.weight_map[raw_sc_key] == shard_path:
+                        sc = f.get_tensor(raw_sc_key).clone()
+                    elif raw_sc_key in self.weight_map:
+                        sc = self._handle(self.weight_map[raw_sc_key]).get_tensor(raw_sc_key).clone()
+                        f = self._handle(shard_path)
                     else:
-                        out[k] = w
+                        raise KeyError(
+                            f"FP8 weight {k!r} is missing required scale tensor {sc_key!r} "
+                            f"(refusing to return unscaled raw FP8 values)"
+                        )
+                    out[k] = _dequant_fp8_block(w, sc, self.fp8_block_size)
+                else:
+                    out[k] = w
         return out
 
 
@@ -468,58 +476,61 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
     wbs = qcfg.get("weight_block_size", [128, 128])
     fp8_bs = (int(wbs[0]), int(wbs[1])) if isinstance(wbs, (list, tuple)) and len(wbs) == 2 else (128, 128)
     reader = StreamingSafetensorsReader(src_dir, fp8_block_size=fp8_bs)
+    try:
+        # Collect unique RHT dimensions used by quantizable projections
+        rht_dims = set()
+        for il in range(spec.n_layers):
+            for pr in adapter.layer_projections(il):
+                if pr.quantizable:
+                    rht_dims.add(pr.in_dim)
+                    rht_dims.add(pr.out_dim)
+        signs_cpu: dict[int, torch.Tensor] = {
+            d: make_rht_signs_for_dim(d, torch.device("cpu")) for d in sorted(rht_dims)
+        }
+        print(f"[OctaQuanta] Block-256 RHT dims: {sorted(signs_cpu.keys()) or '(none - fallback only)'}")
 
-    # Collect unique RHT dimensions used by quantizable projections
-    rht_dims = set()
-    for il in range(spec.n_layers):
-        for pr in adapter.layer_projections(il):
-            if pr.quantizable:
-                rht_dims.add(pr.in_dim)
-                rht_dims.add(pr.out_dim)
-    signs_cpu: dict[int, torch.Tensor] = {
-        d: make_rht_signs_for_dim(d, torch.device("cpu")) for d in sorted(rht_dims)
-    }
-    print(f"[OctaQuanta] Block-256 RHT dims: {sorted(signs_cpu.keys()) or '(none - fallback only)'}")
+        # Load calibration token IDs and compute initial hidden states from embed_tokens on CPU
+        calib_ids = _load_calib_ids(src_dir, args.calib_seqs, args.calib_len)
+        g_map = adapter.global_tensors()
+        emb_w = reader.get_tensor(g_map["embed_tokens"], dequant_fp8=True).float()
+        h_cur = torch.nn.functional.embedding(calib_ids, emb_w).to(torch.float32)
+        if spec.embed_norm:
+            h_cur = h_cur * torch.rsqrt(h_cur.pow(2).mean(dim=-1, keepdim=True) + spec.rms_norm_eps)
+        if spec.embed_scale != 1.0:
+            h_cur = h_cur * spec.embed_scale
+        print(f"[OctaQuanta] calib={tuple(calib_ids.shape)} embed={tuple(emb_w.shape)} embed_scale={spec.embed_scale:.4f} embed_norm={spec.embed_norm}")
 
-    # Load calibration token IDs and compute initial hidden states from embed_tokens on CPU
-    calib_ids = _load_calib_ids(src_dir, args.calib_seqs, args.calib_len)
-    g_map = adapter.global_tensors()
-    emb_w = reader.get_tensor(g_map["embed_tokens"], dequant_fp8=True).float()
-    h_cur = torch.nn.functional.embedding(calib_ids, emb_w).to(torch.float32)
-    if spec.embed_norm:
-        h_cur = h_cur * torch.rsqrt(h_cur.pow(2).mean(dim=-1, keepdim=True) + spec.rms_norm_eps)
-    if spec.embed_scale != 1.0:
-        h_cur = h_cur * spec.embed_scale
-    print(f"[OctaQuanta] calib={tuple(calib_ids.shape)} embed={tuple(emb_w.shape)} embed_scale={spec.embed_scale:.4f} embed_norm={spec.embed_norm}")
-
-    # Initialize writers
-    do_gguf = args.format in ("gguf", "both")
-    do_strata = args.format in ("strata", "both")
-    if spec.is_moe and do_strata and not _is_odce8_quantizable("moe_expert", spec.hidden_size, spec.moe_intermediate_size):
-        raise ValueError(
-            f"MoE model {spec.model_type!r} has non-256 expert dims "
-            f"(H={spec.hidden_size}, moe_I={spec.moe_intermediate_size}); "
-            f"`.strata v2` MoE requires dims divisible by 256. Use --format gguf for F16 fallback."
-        )
-    gguf_path = out_dir / f"{name}.gguf"
-    strata_path = out_dir / f"{name}.strata"
-    gguf_writer: StreamingGGUFWriter | None = None
-    strata_writer: StrataV2Writer | None = None
-
-    if do_gguf:
-        tmpl_kvs = _get_template_kvs(src_dir, Path(args.src_gguf) if args.src_gguf else None, Path(args.llama_dir) if args.llama_dir else None)
-        kvs = _build_gguf_kvs(tmpl_kvs, signs_cpu, args.codec)
-        gguf_writer = StreamingGGUFWriter(gguf_path, kvs)
-
-    if do_strata:
-        strata_writer = StrataV2Writer(strata_path, spec.to_dict(), name, f"odce8-v2-{args.codec}")
-        if spec.is_moe:
-            n_moe_layers = max(0, spec.n_layers - spec.first_k_dense_replace)
-            strata_writer.set_moe_geometry(n_moe_layers, spec.n_experts)
-        for d, s_t in signs_cpu.items():
-            strata_writer.add_trunk_tensor(
-                f"odce8.rht_signs.{d}", "I8", [d], s_t.cpu().numpy().astype(np.int8).tobytes()
+        # Initialize writers
+        do_gguf = args.format in ("gguf", "both")
+        do_strata = args.format in ("strata", "both")
+        if spec.is_moe and do_strata and not _is_odce8_quantizable("moe_expert", spec.hidden_size, spec.moe_intermediate_size):
+            raise ValueError(
+                f"MoE model {spec.model_type!r} has non-256 expert dims "
+                f"(H={spec.hidden_size}, moe_I={spec.moe_intermediate_size}); "
+                f"`.strata v2` MoE requires dims divisible by 256. Use --format gguf for F16 fallback."
             )
+        gguf_path = out_dir / f"{name}.gguf"
+        strata_path = out_dir / f"{name}.strata"
+        gguf_writer: StreamingGGUFWriter | None = None
+        strata_writer: StrataV2Writer | None = None
+
+        if do_gguf:
+            tmpl_kvs = _get_template_kvs(src_dir, Path(args.src_gguf) if args.src_gguf else None, Path(args.llama_dir) if args.llama_dir else None)
+            kvs = _build_gguf_kvs(tmpl_kvs, signs_cpu, args.codec)
+            gguf_writer = StreamingGGUFWriter(gguf_path, kvs)
+
+        if do_strata:
+            strata_writer = StrataV2Writer(strata_path, spec.to_dict(), name, f"odce8-v2-{args.codec}")
+            if spec.is_moe:
+                n_moe_layers = max(0, spec.n_layers - spec.first_k_dense_replace)
+                strata_writer.set_moe_geometry(n_moe_layers, spec.n_experts)
+            for d, s_t in signs_cpu.items():
+                strata_writer.add_trunk_tensor(
+                    f"odce8.rht_signs.{d}", "I8", [d], s_t.cpu().numpy().astype(np.int8).tobytes()
+                )
+    except Exception:
+        reader.close()
+        raise
 
     try:
         # Global token embeddings
@@ -962,6 +973,7 @@ def quantize_model(args: argparse.Namespace) -> dict[str, Any]:
             strata_writer.close_abort()
         raise
     finally:
+        reader.close()
         gc.collect()
         if device.type == "cuda":
             torch.cuda.empty_cache()
